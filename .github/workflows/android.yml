@@ -70,19 +70,24 @@ jobs:
           echo "SIGNING_PASSWORD=$PW"
         } >> "$GITHUB_ENV"
 
-    - name: Sign APK
+    - name: Sign APK with signing-center keystore
       id: sign
       if: steps.fetchcreds.outcome == 'success'
       continue-on-error: true
-      uses: r0adkll/sign-android-release@v1
-      with:
-        releaseDirectory: ${{ github.workspace }}/app/build/outputs/apk/release
-        signingKeyBase64: ${{ env.SIGNINGKEYBASE64 }}
-        alias: ${{ env.SIGNING_ALIAS }}
-        keyStorePassword: ${{ env.SIGNING_PASSWORD }}
-        keyPassword: ${{ env.SIGNING_PASSWORD }}
-      env:
-        BUILD_TOOLS_VERSION: ${{ env.BUILD_TOOL_VERSION }}
+      shell: bash
+      run: |
+        BT="/usr/local/lib/android/sdk/build-tools/${{ env.BUILD_TOOL_VERSION }}"
+        SRC="app/build/outputs/apk/release/app-release-unsigned.apk"
+        DST="app/build/outputs/apk/release/app-release-signed.apk"
+        echo "$SIGNINGKEYBASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+        "$BT/zipalign" -f 4 "$SRC" /tmp/aligned.apk
+        "$BT/apksigner" sign \
+          --ks "$RUNNER_TEMP/release.jks" \
+          --ks-key-alias "$SIGNING_ALIAS" \
+          --ks-pass "pass:$SIGNING_PASSWORD" \
+          --key-pass "pass:$SIGNING_PASSWORD" \
+          --out "$DST" /tmp/aligned.apk
+        "$BT/apksigner" verify --print-certs "$DST" | head -8
 
     - name: Fallback one-off self-signed APK
       if: steps.fetchcreds.outcome != 'success' || steps.sign.outcome == 'failure'
@@ -107,7 +112,10 @@ jobs:
       run: |
         BT="/usr/local/lib/android/sdk/build-tools/${{ env.BUILD_TOOL_VERSION }}"
         APK=$(ls app/build/outputs/apk/release/fcmfix-ci-*.apk | head -n 1)
-        "$BT/apksigner" verify --print-certs "$APK" | head -8 > SIGNING_INFO.txt || true
+        {
+          echo "pipeline: fetch-credentials=${{ steps.fetchcreds.outcome }} / sign=${{ steps.sign.outcome }}"
+          "$BT/apksigner" verify --print-certs "$APK" | head -8
+        } > SIGNING_INFO.txt 2>&1 || true
 
     - name: Upload built apk
       uses: actions/upload-artifact@v4
