@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: write   # own-repo releases via the built-in GITHUB_TOKEN
+  id-token: write   # fetch signing credentials from uuapi-signing-center
 
 jobs:
   build:
@@ -49,36 +50,42 @@ jobs:
         echo "BUILD_TOOL_VERSION=$BUILD_TOOL_VERSION" >> $GITHUB_ENV
         echo Last build tool version is: $BUILD_TOOL_VERSION
 
-    # 正式签名依赖手动配置的四个 secret；fork 时 Actions secrets 不会随仓库带过来。
-    # 缺失时降级为一次性自签，保证 CI 依旧产出可安装的 APK（代价：每次构建签名不同，升级需先卸载重装）。
-    - name: Check signing secrets
-      id: signcheck
+    # 从 uuapi-signing-center 取签名凭据：OIDC 令牌证明本次运行属于 uuapi 名下仓库，
+    # 无需在任何仓库配置签名 secret。失败时降级一次性自签。
+    - name: Fetch signing credentials from signing-center
+      id: fetchcreds
+      continue-on-error: true
       env:
-        SK: ${{ secrets.SIGNINGKEYBASE64 }}
+        WORKER_URL: https://uuapi-signing-center.apiuvw.workers.dev/keystore
       run: |
-        if [ -n "$SK" ]; then
-          echo "available=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "available=false" >> "$GITHUB_OUTPUT"
-          echo "::warning::SIGNINGKEYBASE64/ALIAS/KEYSTOREPASSWORD/KEYPASSWORD not configured — falling back to one-off self-signed APK"
-        fi
+        JWT=$(curl -sS "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=uuapi-signing" \
+          -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          | python3 -c "import sys,json;print(json.load(sys.stdin)['value'])")
+        curl -sS --fail -H "Authorization: Bearer $JWT" "$WORKER_URL" > "$RUNNER_TEMP/creds.json"
+        {
+          echo "SIGNINGKEYBASE64=$(jq -r .keystore_base64 "$RUNNER_TEMP/creds.json")"
+          echo "SIGNING_ALIAS=$(jq -r .alias "$RUNNER_TEMP/creds.json")"
+          PW=$(jq -r .password "$RUNNER_TEMP/creds.json")
+          echo "::add-mask::$PW"
+          echo "SIGNING_PASSWORD=$PW"
+        } >> "$GITHUB_ENV"
 
     - name: Sign APK
       id: sign
-      if: steps.signcheck.outputs.available == 'true'
+      if: steps.fetchcreds.outcome == 'success'
       continue-on-error: true
       uses: r0adkll/sign-android-release@v1
       with:
         releaseDirectory: ${{ github.workspace }}/app/build/outputs/apk/release
-        signingKeyBase64: ${{ secrets.SIGNINGKEYBASE64 }}
-        alias: ${{ secrets.ALIAS }}
-        keyStorePassword: ${{ secrets.KEYSTOREPASSWORD }}
-        keyPassword: ${{ secrets.KEYPASSWORD }}
+        signingKeyBase64: ${{ env.SIGNINGKEYBASE64 }}
+        alias: ${{ env.SIGNING_ALIAS }}
+        keyStorePassword: ${{ env.SIGNING_PASSWORD }}
+        keyPassword: ${{ env.SIGNING_PASSWORD }}
       env:
         BUILD_TOOLS_VERSION: ${{ env.BUILD_TOOL_VERSION }}
 
     - name: Fallback one-off self-signed APK
-      if: steps.signcheck.outputs.available != 'true' || steps.sign.outcome == 'failure'
+      if: steps.fetchcreds.outcome != 'success' || steps.sign.outcome == 'failure'
       shell: bash
       run: |
         BT="/usr/local/lib/android/sdk/build-tools/${{ env.BUILD_TOOL_VERSION }}"
@@ -96,6 +103,12 @@ jobs:
         APK=$(ls app/build/outputs/apk/release/*-signed.apk | head -n 1)
         mv "$APK" "app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk"
 
+    - name: Record signing certificate
+      run: |
+        BT="/usr/local/lib/android/sdk/build-tools/${{ env.BUILD_TOOL_VERSION }}"
+        APK=$(ls app/build/outputs/apk/release/fcmfix-ci-*.apk | head -n 1)
+        "$BT/apksigner" verify --print-certs "$APK" | head -8 > SIGNING_INFO.txt || true
+
     - name: Upload built apk
       uses: actions/upload-artifact@v4
       with:
@@ -108,6 +121,7 @@ jobs:
         name: "Auto Release ${{ env.VERSION_NAME }}"
         tag_name: ${{ env.VERSION_CODE }}-${{ env.VERSION_NAME }}
         token: "${{ github.token }}"
+        body_path: SIGNING_INFO.txt
         generate_release_notes: true
         files: |
           ${{ github.workspace }}/app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk
