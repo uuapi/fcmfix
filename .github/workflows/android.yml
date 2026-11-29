@@ -75,7 +75,7 @@ jobs:
       env:
         BUILD_TOOLS_VERSION: ${{ env.BUILD_TOOL_VERSION }}
 
-    - name: Fallback: one-off self-signed APK
+    - name: Fallback one-off self-signed APK
       if: steps.signcheck.outputs.available == 'false'
       shell: bash
       run: |
