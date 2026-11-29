@@ -4,12 +4,15 @@ on:
   push:
     branches: [ "master" ]
 
+permissions:
+  contents: write   # own-repo releases via the built-in GITHUB_TOKEN
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: set up JDK 21
       uses: actions/setup-java@v4
       with:
@@ -35,7 +38,7 @@ jobs:
 
     - name: Set version name
       run: sed -i "s/versionName \".*\"/versionName \"${{ env.VERSION_NAME }}\"/" ${{ github.workspace }}/app/build.gradle
-      
+
     - name: Build with Gradle
       run: ./gradlew assembleRelease
 
@@ -46,7 +49,22 @@ jobs:
         echo "BUILD_TOOL_VERSION=$BUILD_TOOL_VERSION" >> $GITHUB_ENV
         echo Last build tool version is: $BUILD_TOOL_VERSION
 
+    # 正式签名依赖手动配置的四个 secret；fork 时 Actions secrets 不会随仓库带过来。
+    # 缺失时降级为一次性自签，保证 CI 依旧产出可安装的 APK（代价：每次构建签名不同，升级需先卸载重装）。
+    - name: Check signing secrets
+      id: signcheck
+      env:
+        SK: ${{ secrets.SIGNINGKEYBASE64 }}
+      run: |
+        if [ -n "$SK" ]; then
+          echo "available=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "available=false" >> "$GITHUB_OUTPUT"
+          echo "::warning::SIGNINGKEYBASE64/ALIAS/KEYSTOREPASSWORD/KEYPASSWORD not configured — falling back to one-off self-signed APK"
+        fi
+
     - name: Sign APK
+      if: steps.signcheck.outputs.available == 'true'
       uses: r0adkll/sign-android-release@v1
       with:
         releaseDirectory: ${{ github.workspace }}/app/build/outputs/apk/release
@@ -57,8 +75,24 @@ jobs:
       env:
         BUILD_TOOLS_VERSION: ${{ env.BUILD_TOOL_VERSION }}
 
+    - name: Fallback: one-off self-signed APK
+      if: steps.signcheck.outputs.available == 'false'
+      shell: bash
+      run: |
+        BT="/usr/local/lib/android/sdk/build-tools/${{ env.BUILD_TOOL_VERSION }}"
+        SRC="app/build/outputs/apk/release/app-release-unsigned.apk"
+        DST="app/build/outputs/apk/release/app-release-signed.apk"
+        keytool -genkeypair -v -keystore /tmp/fallback.jks -storepass android -keypass android \
+          -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+          -dname "CN=fcmfix CI,O=fcmfix,C=US"
+        "$BT/zipalign" -f 4 "$SRC" /tmp/aligned.apk
+        "$BT/apksigner" sign --ks /tmp/fallback.jks --ks-key-alias androiddebugkey \
+          --ks-pass pass:android --key-pass pass:android --out "$DST" /tmp/aligned.apk
+
     - name: Rename APK
-      run: mv ${{ github.workspace }}/app/build/outputs/apk/release/app-release-unsigned-signed.apk ${{ github.workspace }}/app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk
+      run: |
+        APK=$(ls app/build/outputs/apk/release/*-signed.apk | head -n 1)
+        mv "$APK" "app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk"
 
     - name: Upload built apk
       uses: actions/upload-artifact@v4
@@ -71,7 +105,8 @@ jobs:
       with:
         name: "Auto Release ${{ env.VERSION_NAME }}"
         tag_name: ${{ env.VERSION_CODE }}-${{ env.VERSION_NAME }}
-        token: "${{ secrets.TOKEN }}"
+        token: "${{ github.token }}"
+        generate_release_notes: true
         files: |
           ${{ github.workspace }}/app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk
 
