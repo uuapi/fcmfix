@@ -64,7 +64,9 @@ jobs:
         fi
 
     - name: Sign APK
+      id: sign
       if: steps.signcheck.outputs.available == 'true'
+      continue-on-error: true
       uses: r0adkll/sign-android-release@v1
       with:
         releaseDirectory: ${{ github.workspace }}/app/build/outputs/apk/release
@@ -76,7 +78,7 @@ jobs:
         BUILD_TOOLS_VERSION: ${{ env.BUILD_TOOL_VERSION }}
 
     - name: Fallback one-off self-signed APK
-      if: steps.signcheck.outputs.available == 'false'
+      if: steps.signcheck.outputs.available != 'true' || steps.sign.outcome == 'failure'
       shell: bash
       run: |
         BT="/usr/local/lib/android/sdk/build-tools/${{ env.BUILD_TOOL_VERSION }}"
