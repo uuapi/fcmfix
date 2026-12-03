@@ -48,6 +48,7 @@ fun SettingsScreen(
     val config = state.config
     val editable = config != null
     var confirmAllowAll by rememberSaveable { mutableStateOf(false) }
+    var confirmClearAll by rememberSaveable { mutableStateOf(false) }
     val fcmApps = state.apps?.filter { it.includeFcm }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -92,6 +93,28 @@ fun SettingsScreen(
                         },
                         enabled = editable && !auto && fcmApps != null,
                     ) { confirmAllowAll = true }
+                    RowDivider()
+                    ActionRow(
+                        R.drawable.ic_close, "清除全部放行",
+                        when {
+                            !editable -> "模块未激活"
+                            config?.autoAllowFcm == true -> "将关闭自动放行，并清空手动放行"
+                            config?.allowList.isNullOrEmpty() -> "当前没有手动放行的应用"
+                            else -> "取消 ${config?.allowList?.size} 个手动放行"
+                        },
+                        enabled = editable &&
+                            (config?.autoAllowFcm == true || !config?.allowList.isNullOrEmpty()),
+                    ) { confirmClearAll = true }
+                }
+            }
+            item { SectionHeader("报告") }
+            item {
+                GroupCard {
+                    SwitchRow(
+                        R.drawable.ic_report, "导出时打码包名",
+                        "把已安装应用的包名替换成“应用 1、应用 2”，方便公开发布",
+                        state.maskReport, true, actions::setMaskReport,
+                    )
                 }
             }
             item { SectionHeader("关于") }
@@ -114,6 +137,20 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+    if (confirmClearAll) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            title = { Text("清除全部放行？") },
+            text = { Text("将取消所有手动放行，并关闭自动放行。之后只有系统原本的启动策略生效。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearAll = false
+                    actions.clearAllowed()
+                }) { Text("清除") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearAll = false }) { Text("取消") } },
+        )
     }
     if (confirmAllowAll && fcmApps != null) {
         AlertDialog(

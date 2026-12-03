@@ -92,7 +92,9 @@ fun timeline(rows: List<Row>): Timeline {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: Modifier = Modifier) {
-    var hidden by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    // Which filters are visible. Storing the visible set (not the hidden one) keeps the stored
+    // value and the chip's selected state the same thing, so a renamed filter cannot invert them.
+    var visible by rememberSaveable { mutableStateOf(EventFilter.entries.map { it.name }.toSet()) }
     val rows = state.report?.rows(Page.EVENTS).orEmpty()
     val timeline = remember(rows) { timeline(rows) }
     TabScaffold(
@@ -117,10 +119,12 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         for (filter in EventFilter.entries) {
-                            val shown = filter.name !in hidden
+                            val shown = filter.name in visible
                             FilterChip(
                                 selected = shown,
-                                onClick = { hidden = if (shown) hidden + filter.name else hidden - filter.name },
+                                onClick = {
+                                    visible = if (shown) visible - filter.name else visible + filter.name
+                                },
                                 label = { Text(filter.label) },
                             )
                         }
@@ -137,7 +141,9 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                     }
                     else -> {
                         timeline.intro.forEach { item { NoteText(it) } }
-                        val kinds = EventFilter.entries.filter { it.name in hidden }.flatMap { it.kinds }.toSet()
+                        // Event kinds whose chip is off are hidden; kinds no chip covers (OTHER)
+                        // stay visible, which is what the inverted set used to do implicitly.
+                        val kinds = EventFilter.entries.filter { it.name !in visible }.flatMap { it.kinds }.toSet()
                         for (day in timeline.days) {
                             val events = day.events.filter { it.eventKind !in kinds }
                             if (events.isEmpty()) continue

@@ -10,8 +10,9 @@ import com.kooritea.fcmfix.ui.theme.FcmFixTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // After super.onCreate: the window is attached by then, which is what it configures.
+        enableEdgeToEdge()
         setContent {
             FcmFixTheme {
                 FcmFixApp(viewModel())

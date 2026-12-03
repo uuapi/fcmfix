@@ -8,7 +8,7 @@
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-Compose%20Material%203-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
 [![minSdk](https://img.shields.io/badge/minSdk-29-blue)](app/build.gradle)
-[![Version](https://img.shields.io/badge/versionCode-63-orange)](app/build.gradle)
+[![Version](https://img.shields.io/badge/versionCode-64-orange)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
 *基于 [kooritea/fcmfix](https://github.com/kooritea/fcmfix) · 参考 [FCMFix ColorOS](https://github.com/Artifical0/fcmfix-oneplus15-coloros16) · 独立签名维护*
@@ -147,7 +147,7 @@ Jetpack Compose + Material 3 全新实现（参考 ColorOS 版设计语言）：
 | **状态** | 顶部结论卡（首项问题或 FCM 连接判定）→ 模块/hook 组状态（生效 / 失配 / 不适用，**失配原因逐条列出**）→ 配置同步 → FCM 连接（sock_diag 实时判定：重传卡死 / 静默超时 / 断线史）→ GMS 联网策略、待机分组、电池优化白名单 → 反馈（复制结果 / Root 导出完整报告） |
 | **应用** | 搜索 + 筛选 chips（全部 / 包含 FCM / 已放行 / 需要注意）；**自动放行开关**（放行 + excludeList 排除语义，新装应用自动纳入）；放行开关；每行显示 FCM / 自动放行徽标、待处理问题或最近推送；详情弹层含通知 / 待机分组 / 推送次数 / 进程状态 |
 | **时间线** | 亮灭屏、深度 Doze、网络切换、FCM 连接变化、推送事件按天分组（sticky header），按类型筛选着色 |
-| **设置** | 阻止停止时清除通知、放行所有包含 FCM 的应用、关于 |
+| **设置** | 阻止停止时清除通知、自动放行时开启通知、放行所有包含 FCM 的应用、清除全部放行、导出时打码包名、关于 |
 
 ### 诊断后端
 
@@ -165,7 +165,8 @@ flowchart LR
 ```
 
 - **FCM 连接监测**（`FcmConnectionMonitor`）：netlink `sock_diag` 每 60s 采样（uptime Handler，不唤醒设备），识别 5228–5230 直连与 mtalk.google.com 的 443 回退（地址自学习）；无响应判定 = 连续重传 ≥3 次或 30 分钟无数据；连接更换计“重连”、采样窗口内消失计“断线”；
-- **Hook 组状态**（`HookStatus`）：每组闸门安装结果（active / failed: 原因 / skipped: 不适用）逐条上报，失配在状态页可见、`hook error` 同步写入 logcat；
+- **Hook 组状态**（`HookStatus`）：每组闸门安装结果（active / failed: 原因 / skipped: 不适用）逐条上报，失配在状态页可见、`hook error` 同步写入 logcat；同时上报**命中计数**（装了但从未命中会单独提示，可区分"还没收到推送"与"签名不匹配"）、**回调异常次数**（回调在该固件上抛异常时按未干预处理并计数）与**该进程实际加载的 versionCode**（应用更新后未重启会显示"系统框架运行 vX，当前安装 vY"）；
+- **模块日志**：状态页「查看模块日志」直接读取各进程的日志环（无需 Root，也不受 logcat 缓冲区限制），可一键复制用于反馈；
 - **时间线与推送**：内存环（事件 300 条 / 推送 150 条，重启清空）+ `PushRecords` LRU（256 应用），不落盘；
 - **报告导出**：Root 运行打包在 APK 内的 `collect-report.sh`（只读状态与日志），附自查文本与各进程 GZIP 日志环。
 
@@ -260,7 +261,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 | 诊断 | logcat | 状态/应用/时间线三页 + 报告导出 | **同左**（电池进程行裁剪，国际版无电池作用域） |
 | 一键开启通知 | ✗ | ✗ | **✓** |
 | 自动放行 | ✗ | ✓ | **✓（完整移植，含 excludeList）** |
-| libxposed API | 101 | 100+ | **102**（min 100 保持兼容） |
+| libxposed API | 101 | 100+ | **102**（min 101 保持兼容） |
 | 界面 | 旧式列表 | Compose M3 | **Compose M3（同设计语言重实现）** |
 | 签名 | 官方发布 | 官方发布 | **独立密钥（CN=uuapi fcmfix）** |
 

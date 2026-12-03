@@ -54,16 +54,16 @@ object ModuleConnection {
     }
 
     /** Binder calls: run off the main thread. */
-    fun moduleInfo(service: XposedService): ModuleInfo {
+    fun moduleInfo(service: XposedService, targetApi: Int = XposedInterface.LIB_API): ModuleInfo {
         val framework = try {
             service.frameworkName + " " + service.frameworkVersion
         } catch (e: Throwable) {
             Log.w(TAG, e.toString())
             "LSPosed"
         }
-        // The module runs against the API it was built for (targetApiVersion in module.prop),
-        // not the newest one the framework supports.
-        return ModuleInfo(framework, XposedInterface.LIB_API, missingScopes(service))
+        // targetApi is module.prop's targetApiVersion (see ModuleManifest): the API level the
+        // hook side targets, not the level of the interface library this app links against.
+        return ModuleInfo(framework, targetApi, missingScopes(service))
     }
 
     /** The scopes FCMFix needs that are not ticked, or null when the scope cannot be read. */

@@ -20,7 +20,7 @@ public class OplusProxyFix extends XposedModule {
     private static volatile boolean s_useFourParams = false;
     private static volatile boolean s_signatureDetected = false;
 
-    private static final long FCM_DELIVERY_WINDOW_MS = 20_000L;
+    private static final long FCM_DELIVERY_WINDOW_MS = com.kooritea.fcmfix.util.FcmDeliveryWindow.WINDOW_MS;
 
     /**
      * ColorOS can unfreeze an FCM target, deliver the broadcast and freeze it again about
@@ -101,6 +101,7 @@ public class OplusProxyFix extends XposedModule {
                 // positive sample: caller=com.google.android.gms, action=com.google.android.c2dm.intent.RECEIVE
                 if (isFCMAction(action) && targetIsAllow(pkgName)) {
                     printLog("shouldProxy: bypass pkg="+pkgName+", caller="+callingPkg+", action="+action);
+                    recordHookHit("shouldProxy");
                     param.setResult(notIncludeValue);
                 }
             }
@@ -171,11 +172,13 @@ public class OplusProxyFix extends XposedModule {
             try {
                 XposedHelpers.callMethod(s_oplusProxyWakeLock, "unfreezeIfNeed", uid, ws, tag, "FCMFix");
                 s_useFourParams = true;
+                recordHookHit("unfreezeIfNeed");
             } catch (Throwable e) {
                 // 降级用3参
                 try {
                     XposedHelpers.callMethod(s_oplusProxyWakeLock, "unfreezeIfNeed", uid, ws, tag);
                     s_useFourParams = false;
+                    recordHookHit("unfreezeIfNeed");
                 } catch (Throwable fallbackError) {
                     // Neither signature exists (renamed or moved on this firmware): stay
                     // fail-safe instead of throwing into the broadcast hook caller.
@@ -193,6 +196,7 @@ public class OplusProxyFix extends XposedModule {
                     XposedHelpers.callMethod(s_oplusProxyWakeLock, "unfreezeIfNeed", uid, ws, tag);
                     printLog("unfreeze " + target + ", uid=" + uid);
                 }
+                recordHookHit("unfreezeIfNeed");
             } catch (Throwable ignored) {
                 // 静默或log
             }

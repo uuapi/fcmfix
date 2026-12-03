@@ -51,6 +51,9 @@ android {
     }
     buildFeatures {
         compose true
+        // The hook side reports the versionCode compiled into the code a process actually loaded,
+        // which is how a stale system_server after an app update becomes visible.
+        buildConfig true
     }
     kotlin {
         compilerOptions {
@@ -68,6 +71,10 @@ dependencies {
     implementation 'io.github.libxposed:interface:101.0.0'
     implementation 'io.github.libxposed:service:101.0.0'
     implementation fileTree(dir: "libs", include: ["*.jar"])
+
+    // The hook-side helpers (ConfigSnapshot, FcmTrust, SelfCheck, LogRing, …) are plain Java with
+    // no Android dependencies, so the delivery rules can be tested on the JVM without a device.
+    testImplementation 'junit:junit:4.13.2'
 
     def composeBom = platform('androidx.compose:compose-bom:2026.06.01')
     implementation composeBom

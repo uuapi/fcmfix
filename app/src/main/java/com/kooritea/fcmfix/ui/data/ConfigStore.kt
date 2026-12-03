@@ -67,7 +67,6 @@ object ConfigStore {
      */
     fun save(context: Context, service: XposedService, config: ModuleConfig): Boolean {
         val saved = service.getRemotePreferences(PREFERENCES).edit()
-            .putBoolean("init", true)
             .putStringSet("allowList", HashSet(config.allowList))
             .putStringSet("excludeList", HashSet(config.excludeList))
             .putBoolean(ConfigSnapshot.AUTO_ALLOW_FCM, config.autoAllowFcm)
@@ -76,8 +75,21 @@ object ConfigStore {
             .commit()
         check(saved) { "配置写入失败" }
         if (Build.VERSION.SDK_INT < 34) return false
+        return requestReload(context)
+    }
+
+    /**
+     * Asks the hooked processes to re-read the config, on the same checked channel as save().
+     * Returns false on Android 13 and older, where a reload needs a reboot.
+     */
+    fun requestReload(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 34) return false
+        // Receiver-permission gated like the status query: only the system framework (the holder
+        // of WRITE_SECURE_SETTINGS) receives the reload request, so no third-party app can make
+        // every hooked process reload its config. The hook still re-checks the sender identity.
         context.sendBroadcast(
-            Intent(context.packageName + ".update.config"), null,
+            Intent(context.packageName + ".update.config"),
+            "android.permission.WRITE_SECURE_SETTINGS",
             BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle(),
         )
         return true

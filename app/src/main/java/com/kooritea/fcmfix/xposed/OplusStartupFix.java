@@ -75,6 +75,7 @@ public class OplusStartupFix extends XposedModule {
                     if (trustedDelivery(intent, target, param)) {
                         printLog("Oplus classify restriction bypass: pkg=" + target
                                 + ", action=" + intent.getAction(), true);
+                        recordHookHit("isAppClassifyRestricted");
                         param.setResult(false);
                     }
                 }
@@ -113,6 +114,7 @@ public class OplusStartupFix extends XposedModule {
                     String target = findCalleePackage(param.args);
                     if (trustedDelivery(findIntentArgument(param.args), target, param)) {
                         printLog("Oplus GCM bind-service bypass: pkg=" + target, true);
+                        recordHookHit("isAllowStartFromBindService");
                         param.setResult(true);
                     }
                 }
@@ -148,6 +150,7 @@ public class OplusStartupFix extends XposedModule {
                     if (trustedDelivery(intent, target, param)) {
                         printLog("Oplus FCM start-service bypass: pkg=" + target
                                 + ", action=" + intent.getAction(), true);
+                        recordHookHit("isAllowStartFromStartService");
                         param.setResult(true);
                     }
                 }
@@ -168,7 +171,7 @@ public class OplusStartupFix extends XposedModule {
      * allowlisted explicit target before the gate is told not to block.
      */
     private int hookTrustedBroadcastGate(String className, String methodName, Object allowResult,
-                                         TargetResolver resolver) {
+                                         TargetResolver resolver, String hitGroup) {
         Class<?> clazz = XposedHelpers.findClassIfExists(className, classLoader);
         if (clazz == null) throw new NoClassDefFoundError(className);
         int hooks = 0;
@@ -192,6 +195,7 @@ public class OplusStartupFix extends XposedModule {
                     }
                     if (trustedDelivery(intent, target, param)) {
                         printLog("Oplus " + methodName + " bypass: pkg=" + target, true);
+                        recordHookHit(hitGroup);
                         param.setResult(allowResult);
                     }
                 }
@@ -226,14 +230,14 @@ public class OplusStartupFix extends XposedModule {
         hookTrustedBroadcastGate(OPLUS_APP_STARTUP_MANAGER, "validStartProcessFromBroadcast", false, args -> {
             for (Object arg : args) if (arg instanceof String) return (String) arg;
             return null;
-        });
+        }, "validStartProcessFromBroadcast");
     }
 
     /** Cloud "malicious app" lists can block a whole package's receivers, FCM included. */
     private void startHookMaliciousBroadcast() throws NotApplicable {
         requireMaliciousPolicy();
         hookTrustedBroadcastGate(OPLUS_MALICIOUS_RESTRICT_POLICY, "shouldPreventBroadcastByMaliciousCheck",
-                false, OplusStartupFix::receiverPackage);
+                false, OplusStartupFix::receiverPackage, "malicious broadcast check");
     }
 
     /** Older firmware without the policy class checks the list for activity starts only. */
@@ -248,7 +252,7 @@ public class OplusStartupFix extends XposedModule {
     /** Link-start limits count GMS as the launcher when it wakes many apps with FCM. */
     private void startHookLinkStartBroadcast() {
         hookTrustedBroadcastGate(OPLUS_LINK_START_MANAGER, "handleProcessBroadcastStartLocked",
-                false, OplusStartupFix::receiverPackage);
+                false, OplusStartupFix::receiverPackage, "link-start broadcast check");
     }
 
     /**
@@ -298,6 +302,7 @@ public class OplusStartupFix extends XposedModule {
                             if (gms) OplusProxyFix.beginFcmDeliveryWindow(target);
                             printLog("Oplus malicious service bypass: pkg=" + target
                                     + ", action=" + intent.getAction(), true);
+                            recordHookHit("malicious service check");
                             param.setResult(false);
                         }
                     } catch (Throwable e) {

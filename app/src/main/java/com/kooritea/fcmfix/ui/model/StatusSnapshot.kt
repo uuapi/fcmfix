@@ -4,11 +4,20 @@ import android.os.Bundle
 import com.kooritea.fcmfix.util.HookStatus
 import com.kooritea.fcmfix.util.SelfCheck
 
+/** One hook group's hit count and the wall time it last fired. */
+data class HookHit(val count: Int, val lastWall: Long)
+
 /** Hook groups of one process; active and failed are null when the module did not load there. */
 data class HookGroups(
     val active: List<String>?,
     val failed: List<String>?,
     val skipped: List<String>?,
+    /** Groups that actually fired, keyed by group name: installed-but-never-hit is visible here. */
+    val hits: Map<String, HookHit> = emptyMap(),
+    /** Hook callbacks that threw in that process; the module keeps the host behavior. */
+    val errors: Int = 0,
+    /** versionCode compiled into the code that process loaded, or -1 when it did not report. */
+    val version: Int = -1,
 )
 
 /** What system_server reports for one allowed app. */
@@ -56,6 +65,8 @@ data class StatusSnapshot(
     val appChecks: Map<String, AppCheck> = emptyMap(),
     val events: List<String>? = null,
     val pushEvents: List<String>? = null,
+    /** Why the framework's last config load failed; null when it loaded fine. */
+    val configError: String? = null,
 ) {
     fun hooks(process: String): HookGroups = hooks[process] ?: HookGroups(null, null, null)
 
@@ -65,25 +76,13 @@ data class StatusSnapshot(
     )
 
     companion object {
-        val PROCESSES = listOf("android" to "系统框架")
+        val PROCESSES = listOf("android" to "系统框架", "com.miui.powerkeeper" to "电量与性能")
 
         fun from(status: Bundle): StatusSnapshot {
             val apps = status.getStringArrayList(SelfCheck.KEY_APPS)
             val checks = LinkedHashMap<String, AppCheck>()
             apps?.forEach { name ->
-                val app = status.getBundle(SelfCheck.APP_PREFIX + name) ?: return@forEach
-                checks[name] = AppCheck(
-                    auto = app.getBoolean(SelfCheck.APP_AUTO),
-                    notify = app.getInt(SelfCheck.APP_NOTIFY, SelfCheck.UNKNOWN),
-                    blockedChannels = app.getInt(SelfCheck.APP_BLOCKED_CHANNELS, SelfCheck.UNKNOWN),
-                    bucket = app.getInt(SelfCheck.APP_BUCKET, SelfCheck.UNKNOWN),
-                    running = app.getBoolean(SelfCheck.APP_RUNNING),
-                    stopped = app.getBoolean(SelfCheck.APP_STOPPED),
-                    lastPush = app.getLong(SelfCheck.APP_LAST_PUSH),
-                    pushCount = app.getLong(SelfCheck.APP_PUSH_COUNT),
-                    lastNotify = app.getLong(SelfCheck.APP_LAST_NOTIFY),
-                    notifyCount = app.getLong(SelfCheck.APP_NOTIFY_COUNT),
-                )
+                appCheck(status, name)?.let { checks[name] = it }
             }
             return StatusSnapshot(
                 answered = status.containsKey(SelfCheck.KEY_CONFIG_LOADED),
@@ -92,6 +91,9 @@ data class StatusSnapshot(
                         status.getStringArrayList(process + HookStatus.ACTIVE_SUFFIX),
                         status.getStringArrayList(process + HookStatus.FAILED_SUFFIX),
                         status.getStringArrayList(process + HookStatus.SKIPPED_SUFFIX),
+                        parseHits(status.getStringArrayList(process + HookStatus.HITS_SUFFIX)),
+                        errors = status.getInt(process + HookStatus.ERRORS_SUFFIX, 0),
+                        version = status.getInt(process + HookStatus.VERSION_SUFFIX, -1),
                     )
                 },
                 configLoaded = status.getBoolean(SelfCheck.KEY_CONFIG_LOADED),
@@ -115,6 +117,44 @@ data class StatusSnapshot(
                 appChecks = checks,
                 events = status.getStringArrayList(SelfCheck.KEY_EVENTS),
                 pushEvents = status.getStringArrayList(SelfCheck.KEY_PUSH_EVENTS),
+                configError = status.getString(PROCESSES.first().first + HookStatus.CONFIG_ERROR_SUFFIX),
+            )
+        }
+
+        /**
+         * "group|count|wallMillis" lines from the hooked process. Unparseable lines are skipped:
+         * an older module build answers without this key at all.
+         */
+        private fun parseHits(lines: List<String>?): Map<String, HookHit> {
+            if (lines.isNullOrEmpty()) return emptyMap()
+            val result = LinkedHashMap<String, HookHit>()
+            for (line in lines) {
+                val parts = line.split('|')
+                if (parts.size != 3) continue
+                val count = parts[1].toIntOrNull() ?: continue
+                val wall = parts[2].toLongOrNull() ?: continue
+                result[parts[0]] = HookHit(count, wall)
+            }
+            return result
+        }
+
+        /**
+         * One app's bundle, from the bulk answer or from a targeted query. Null when
+         * system_server did not report that app (not allowed, or not scanned).
+         */
+        fun appCheck(status: Bundle, packageName: String): AppCheck? {
+            val app = status.getBundle(SelfCheck.APP_PREFIX + packageName) ?: return null
+            return AppCheck(
+                auto = app.getBoolean(SelfCheck.APP_AUTO),
+                notify = app.getInt(SelfCheck.APP_NOTIFY, SelfCheck.UNKNOWN),
+                blockedChannels = app.getInt(SelfCheck.APP_BLOCKED_CHANNELS, SelfCheck.UNKNOWN),
+                bucket = app.getInt(SelfCheck.APP_BUCKET, SelfCheck.UNKNOWN),
+                running = app.getBoolean(SelfCheck.APP_RUNNING),
+                stopped = app.getBoolean(SelfCheck.APP_STOPPED),
+                lastPush = app.getLong(SelfCheck.APP_LAST_PUSH),
+                pushCount = app.getLong(SelfCheck.APP_PUSH_COUNT),
+                lastNotify = app.getLong(SelfCheck.APP_LAST_NOTIFY),
+                notifyCount = app.getLong(SelfCheck.APP_NOTIFY_COUNT),
             )
         }
     }

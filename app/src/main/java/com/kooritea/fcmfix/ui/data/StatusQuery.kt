@@ -23,7 +23,11 @@ object StatusQuery {
      * SelfCheck.EXTRA_CHECK or HookStatus.EXTRA_LOGS. The answer is empty when no hooked
      * process answers, or on Android 13 and older.
      */
-    suspend fun query(context: Context, extra: String = SelfCheck.EXTRA_CHECK): Bundle {
+    suspend fun query(
+        context: Context,
+        extra: String = SelfCheck.EXTRA_CHECK,
+        packageName: String? = null,
+    ): Bundle {
         if (Build.VERSION.SDK_INT < 34) return Bundle()
         return withTimeoutOrNull(TIMEOUT_MS) {
             suspendCancellableCoroutine { continuation ->
@@ -40,6 +44,7 @@ object StatusQuery {
                 // against manifest receivers and finishes the call with zero dispatches.
                 val query = Intent(context.packageName + HookStatus.QUERY_ACTION_SUFFIX)
                     .putExtra(extra, true)
+                    .apply { if (packageName != null) putExtra(SelfCheck.EXTRA_PACKAGE, packageName) }
                 val options = BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle()
                 val receiver = object : BroadcastReceiver() {
                     override fun onReceive(context: Context, intent: Intent) {

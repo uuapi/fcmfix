@@ -72,6 +72,8 @@ data class AppItem(
     val auto: Boolean,
     /** Only for allowed apps system_server already reported. */
     val check: AppCheck?,
+    /** An on-demand detail query for this app is still running. */
+    val pending: Boolean = false,
 ) {
     val verdict: AppVerdict? = check?.let { AppVerdict.of(it) }
     val attention: Boolean get() = allowed && verdict?.attention == true
@@ -87,6 +89,7 @@ fun appItems(state: AppUiState): List<AppItem> {
             app, allowed,
             auto = config?.allowsAutomatically(app.packageName, app.includeFcm) == true,
             check = if (allowed) checks[app.packageName] else null,
+            pending = app.packageName in state.appCheckPending,
         )
     }
 }
@@ -110,7 +113,7 @@ fun AppItem.matches(query: String): Boolean {
 
 /** "5 分钟前收到推送". */
 @Composable
-fun pushText(lastPush: Long): String = LocalRelativeTime.current(lastPush) + "收到推送"
+fun pushText(lastPush: Long): String = relativeTime(lastPush) + "收到推送"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,7 +121,7 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(AppFilter.ALL) }
-    val items = remember(state.apps, state.config, state.report) { appItems(state) }
+    val items = remember(state.apps, state.config, state.report, state.appCheckPending) { appItems(state) }
     val shown = remember(items, query, filter) { items.filter { filter.matches(it) && it.matches(query) } }
     val editable = state.config != null
     val focus = remember { FocusRequester() }
@@ -327,6 +330,7 @@ fun AppDetailSheet(item: AppItem, state: AppUiState, actions: AppActions, nav: N
                 onDismiss()
                 actions.export(item.app.packageName)
             },
+            onLoadCheck = { actions.loadAppCheck(item.app.packageName) },
             exportable = state.connection is ModuleConnection.State.Bound,
         )
     }
@@ -342,6 +346,7 @@ fun AppDetailContent(
     onOpenSettings: () -> Unit,
     onExport: () -> Unit,
     exportable: Boolean,
+    onLoadCheck: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -388,6 +393,10 @@ fun AppDetailContent(
         }
         val check = item.check
         val verdict = item.verdict
+        // The bulk answer stops at a time budget, so ask for this one app when it is missing.
+        if (check == null && item.allowed) {
+            LaunchedEffect(item.app.packageName) { onLoadCheck() }
+        }
         if (check != null && verdict != null) {
             SectionHeader("开机以来")
             GroupCard {
@@ -419,7 +428,11 @@ fun AppDetailContent(
             NoteText("“收到推送”表示 GMS 已把消息交给该应用。收到了推送却没有弹出通知，问题通常在应用自己的通知设置或应用本身")
         } else {
             NoteText(
-                if (item.allowed) "系统框架还没有报告这个应用，稍后刷新“状态”再看" else "放行后，这里会显示通知状态和推送记录",
+                when {
+                    !item.allowed -> "放行后，这里会显示通知状态和推送记录"
+                    item.pending -> "正在向系统框架查询这个应用…"
+                    else -> "系统框架没有报告这个应用的状态，请刷新“状态”页再试"
+                },
                 Modifier.padding(top = 8.dp),
             )
         }

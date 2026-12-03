@@ -73,6 +73,8 @@ final class FcmPackages {
     /** Re-checks one package after it was installed, updated, changed or removed. */
     static void onPackageChanged(Context context, String packageName) {
         if (packageName == null || context == null) return;
+        // A UID's package list may have changed with this install/update/removal.
+        XposedModule.invalidateUidPackages();
         worker.execute(() -> {
             Set<String> snapshot = packages;
             if (snapshot == null) return;

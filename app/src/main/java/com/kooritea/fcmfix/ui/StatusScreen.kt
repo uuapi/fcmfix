@@ -26,6 +26,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -98,6 +101,9 @@ fun StatusTab(
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item { SummaryCard(if (state.loading) null else report?.summary()) }
                 if (report == null || state.loading) return@LazyColumn
+                if (state.lastRefresh > 0) {
+                    item { RefreshStamp(state.lastRefresh) }
+                }
                 item {
                     val tiles = report.summaryTiles()
                     Column(
@@ -151,10 +157,21 @@ fun StatusTab(
                     }
                 }
                 item { SectionHeader("反馈问题") }
-                item { FeedbackCard(onCopy = nav.copy, onExport = actions::startExport) }
+                item { FeedbackCard(onCopy = nav.copy, onExport = actions::startExport, onLogs = actions::openLogs) }
             }
         }
     }
+}
+
+/** When the last query answered; the status tab re-queries on its own every minute. */
+@Composable
+private fun RefreshStamp(at: Long) {
+    Text(
+        "更新于 " + SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(at)) + " · 每分钟自动刷新",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 6.dp),
+    )
 }
 
 /** The verdict at the top: the first problem, or the FCM connection when all is well. */
@@ -194,7 +211,7 @@ fun SummaryCard(summary: Summary?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FeedbackCard(onCopy: () -> Unit, onExport: () -> Unit) {
+private fun FeedbackCard(onCopy: () -> Unit, onExport: () -> Unit, onLogs: () -> Unit) {
     GroupCard {
         Text(
             "反馈问题时请附上自查结果。有 Root 时可以导出完整报告，其中还有系统日志。",
@@ -216,6 +233,16 @@ private fun FeedbackCard(onCopy: () -> Unit, onExport: () -> Unit) {
                 Spacer(Modifier.width(8.dp))
                 Text("导出完整报告")
             }
+        }
+        // The module keeps its own log ring per process, so this works without Root and survives
+        // logcat's buffer: the same lines an exported report would contain.
+        OutlinedButton(
+            onClick = onLogs,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_code), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("查看模块日志")
         }
     }
 }

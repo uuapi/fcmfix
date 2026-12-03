@@ -10,6 +10,10 @@ import com.kooritea.fcmfix.libxposed.XposedHelpers;
 
 public class KeepNotification extends XposedModule{
 
+    /** ColorOS/OxygenOS reasons for "the app was stopped"; not in the public API. */
+    private static final int REASON_OOS_APP_STOPPED = 10020;
+    private static final int REASON_OOS_APP_FORCE_STOPPED = 10021;
+
     public KeepNotification(ClassLoader classLoader) {
         super(classLoader);
         try {
@@ -131,10 +135,10 @@ public class KeepNotification extends XposedModule{
                     }
                     if(getBooleanConfig("disableAutoCleanNotification",false) && targetIsAllow((String) param.args[finalPkg_args_index])){
                         int reason = (int)param.args[finalReason_args_index];
-                        if(reason == NotificationListenerService.REASON_PACKAGE_CHANGED){
-                            param.setResult(null);
-                        }
-                        if(reason == 10020 || reason == 10021){ // cos15/oos15
+                        if (reason == NotificationListenerService.REASON_PACKAGE_CHANGED
+                                || reason == REASON_OOS_APP_STOPPED
+                                || reason == REASON_OOS_APP_FORCE_STOPPED) {
+                            recordHookHit("cancelAllNotificationsInt");
                             param.setResult(null);
                         }
                     }

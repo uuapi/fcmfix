@@ -7,8 +7,20 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class XposedHelpers {
+
+    /**
+     * Resolved members, per class. Every delivery path reads the same handful of framework
+     * fields (BroadcastRecord.intent, ServiceRecord.appInfo, …) through getObjectField, and the
+     * uncached walk called Class.getDeclaredField on every push; caching turns that into a map
+     * lookup. Keys are field/method names and exact argument types, so a hit is always the same
+     * member the walk would have returned.
+     */
+    private static final ConcurrentHashMap<Class<?>, ConcurrentHashMap<String, Field>> FIELDS =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Method> METHODS = new ConcurrentHashMap<>();
 
     private XposedHelpers() {
     }
@@ -167,11 +179,18 @@ public final class XposedHelpers {
     }
 
     private static Field findField(Class<?> clazz, String fieldName) {
+        ConcurrentHashMap<String, Field> cached =
+                FIELDS.computeIfAbsent(clazz, key -> new ConcurrentHashMap<>());
+        Field hit = cached.get(fieldName);
+        if (hit != null) {
+            return hit;
+        }
         Class<?> current = clazz;
         while (current != null) {
             try {
                 Field field = current.getDeclaredField(fieldName);
                 field.setAccessible(true);
+                cached.put(fieldName, field);
                 return field;
             } catch (NoSuchFieldException ignored) {
                 current = current.getSuperclass();
@@ -181,6 +200,12 @@ public final class XposedHelpers {
     }
 
     private static Method findBestMethod(Class<?> clazz, String methodName, Object[] args) {
+        // Selection depends only on the runtime argument classes, so that is the cache key.
+        String cacheKey = bestMethodKey(clazz, methodName, args);
+        Method cached = METHODS.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
         Method best = null;
         int bestScore = -1;
         for (Method m : clazz.getDeclaredMethods()) {
@@ -216,7 +241,19 @@ public final class XposedHelpers {
             throw new NoSuchMethodError(clazz.getName() + "#" + methodName);
         }
         best.setAccessible(true);
+        METHODS.put(cacheKey, best);
         return best;
+    }
+
+    private static String bestMethodKey(Class<?> clazz, String methodName, Object[] args) {
+        StringBuilder key = new StringBuilder(clazz.getName()).append('#').append(methodName).append('(');
+        for (int i = 0; i < args.length; i++) {
+            if (i > 0) {
+                key.append(',');
+            }
+            key.append(args[i] == null ? "null" : args[i].getClass().getName());
+        }
+        return key.append(')').toString();
     }
 
     private static Class<?> boxPrimitive(Class<?> cls) {

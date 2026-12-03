@@ -1,0 +1,144 @@
+package com.kooritea.fcmfix.util;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.util.List;
+
+/** The verdicts the status page shows: thresholds and wording live here, so they are pinned. */
+public class SelfCheckTest {
+
+    @Test
+    public void unknownInputsBecomeUnknownVerdicts() {
+        assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.gmsPolicy(SelfCheck.UNKNOWN).level);
+        assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.gmsBucket(SelfCheck.UNKNOWN).level);
+        assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.gmsDoze(SelfCheck.UNKNOWN).level);
+    }
+
+    @Test
+    public void gmsPolicyReadsTheOplusBitmask() {
+        assertEquals(SelfCheck.Level.OK, SelfCheck.gmsPolicy(0).level);
+
+        SelfCheck.Verdict all = SelfCheck.gmsPolicy(4);
+        assertEquals(SelfCheck.Level.FAIL, all.level);
+        assertTrue(all.text, all.text.startsWith("全部禁止"));
+
+        assertTrue(SelfCheck.gmsPolicy(3).text.contains("和移动数据"));
+        assertTrue(SelfCheck.gmsPolicy(2).text.startsWith("禁止"));
+        assertTrue(SelfCheck.gmsPolicy(1).text.startsWith("禁止"));
+    }
+
+    @Test
+    public void standbyBucketThresholds() {
+        assertEquals(SelfCheck.Level.OK, SelfCheck.gmsBucket(10).level);
+        assertEquals(SelfCheck.Level.OK, SelfCheck.gmsBucket(30).level);
+        assertEquals(SelfCheck.Level.FAIL, SelfCheck.gmsBucket(40).level);
+        assertEquals(SelfCheck.Level.FAIL, SelfCheck.gmsBucket(50).level);
+    }
+
+    @Test
+    public void dozeWhitelistVerdicts() {
+        assertEquals(SelfCheck.Level.OK, SelfCheck.gmsDoze(1).level);
+        assertEquals(SelfCheck.Level.FAIL, SelfCheck.gmsDoze(0).level);
+    }
+
+    @Test
+    public void configSyncComparesRemoteWithLocal() {
+        assertEquals(SelfCheck.Level.FAIL, SelfCheck.configSync(false, 0, false, 0, false).level);
+        assertEquals(SelfCheck.Level.WARN, SelfCheck.configSync(true, 2, false, 1, false).level);
+        assertEquals(SelfCheck.Level.OK, SelfCheck.configSync(true, 2, true, 2, true).level);
+    }
+
+    @Test
+    public void autoAllowedAppWithNotificationsOffIsInformational() {
+        // The user did not tick this app by hand, so a muted app is reported without being a problem.
+        assertEquals(SelfCheck.Level.INFO, SelfCheck.appNotify(0, 0, true).level);
+        assertEquals(SelfCheck.Level.FAIL, SelfCheck.appNotify(0, 0, false).level);
+        assertEquals(SelfCheck.Level.WARN, SelfCheck.appNotify(1, 2, false).level);
+        assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.appNotify(SelfCheck.UNKNOWN, 0, false).level);
+    }
+
+    @Test
+    public void appBucketOnlyWarnsForRareAndRestricted() {
+        assertNull(SelfCheck.appBucket(30));
+        assertNull(SelfCheck.appBucket(40));
+        assertEquals(SelfCheck.Level.WARN, SelfCheck.appBucket(45).level);
+        assertEquals(SelfCheck.Level.WARN, SelfCheck.appBucket(50).level);
+    }
+
+    @Test
+    public void fcmConnectionStates() {
+        SelfCheck.Verdict connected = SelfCheck.fcmConnection(
+                SelfCheck.FCM_CONNECTED, "1.2.3.4:5228", null, 1_000, 0, 0, 0, 1_000, 1_000, 2_000);
+        assertEquals(SelfCheck.Level.OK, connected.level);
+
+        SelfCheck.Verdict stalled = SelfCheck.fcmConnection(
+                SelfCheck.FCM_CONNECTED, "1.2.3.4:5228", "无响应", 1_000, 0, 0, 0, 1_000, 1_000, 2_000);
+        assertEquals(SelfCheck.Level.WARN, stalled.level);
+
+        SelfCheck.Verdict connecting = SelfCheck.fcmConnection(
+                SelfCheck.FCM_CONNECTING, "1.2.3.4:5228", null, 0, 0, 0, 0, 0, 1_000, 2_000);
+        assertEquals(SelfCheck.Level.WARN, connecting.level);
+
+        SelfCheck.Verdict none = SelfCheck.fcmConnection(
+                SelfCheck.FCM_NONE, null, null, 0, 0, 0, 0, 0, 1_000, 2_000);
+        assertEquals(SelfCheck.Level.WARN, none.level);
+
+        SelfCheck.Verdict unknown = SelfCheck.fcmConnection(
+                SelfCheck.UNKNOWN, null, null, 0, 0, 0, 0, 0, 1_000, 2_000);
+        assertEquals(SelfCheck.Level.UNKNOWN, unknown.level);
+    }
+
+    @Test
+    public void reconnectHistoryDistinguishesCleanReconnects() {
+        String clean = SelfCheck.fcmHistory(3, 0, 0);
+        assertTrue(clean, clean.contains("重连 3 次"));
+        assertTrue(clean, clean.contains("不影响推送"));
+
+        String withOutage = SelfCheck.fcmHistory(0, 2, 90_000);
+        assertTrue(withOutage, withOutage.contains("断线 2 次"));
+        assertTrue(withOutage, withOutage.contains("1 分钟"));
+    }
+
+    @Test
+    public void durationsReadNaturally() {
+        assertEquals("不到 1 分钟", SelfCheck.duration(59_000));
+        assertEquals("1 分钟", SelfCheck.duration(60_000));
+        assertEquals("1 小时 1 分钟", SelfCheck.duration(61 * 60_000));
+    }
+
+    @Test
+    public void eventsMergeNewestFirst() {
+        List<String> events = List.of("12-01 10:00:00 亮屏", "12-01 12:00:00 熄屏");
+        List<String> pushes = List.of("12-01 11:00:00 推送 → com.example");
+
+        SelfCheck.Timeline timeline = SelfCheck.mergeEvents(events, pushes);
+        assertEquals(3, timeline.lines.size());
+        assertEquals("12-01 12:00:00 熄屏", timeline.lines.get(0));
+        assertEquals("12-01 11:00:00 推送 → com.example", timeline.lines.get(1));
+        assertEquals("12-01 10:00:00 亮屏", timeline.lines.get(2));
+    }
+
+    @Test
+    public void overflowMarkersBecomeNotes() {
+        SelfCheck.Timeline timeline = SelfCheck.mergeEvents(
+                List.of("…（更早的 5 条已丢弃）", "12-01 10:00:00 亮屏"), List.of());
+        assertEquals(1, timeline.lines.size());
+        assertEquals(1, timeline.notes.size());
+    }
+
+    @Test
+    public void eventKindsMatchTheTimelineFilters() {
+        assertEquals(SelfCheck.EventKind.PUSH, SelfCheck.eventKind(SelfCheck.EVENT_PUSH + "com.example"));
+        assertEquals(SelfCheck.EventKind.FCM_UP, SelfCheck.eventKind(SelfCheck.EVENT_FCM_UP));
+        assertEquals(SelfCheck.EventKind.FCM_RECONNECT, SelfCheck.eventKind(SelfCheck.EVENT_FCM_RECONNECT));
+        assertEquals(SelfCheck.EventKind.FCM_DOWN, SelfCheck.eventKind(SelfCheck.EVENT_FCM_DOWN));
+        assertEquals(SelfCheck.EventKind.NETWORK, SelfCheck.eventKind(SelfCheck.EVENT_NETWORK + "：Wi-Fi"));
+        assertEquals(SelfCheck.EventKind.SCREEN, SelfCheck.eventKind(SelfCheck.EVENT_SCREEN_ON));
+        assertEquals(SelfCheck.EventKind.DOZE, SelfCheck.eventKind(SelfCheck.EVENT_DOZE_ENTER));
+        assertEquals(SelfCheck.EventKind.OTHER, SelfCheck.eventKind("别的什么"));
+    }
+}

@@ -1,0 +1,73 @@
+package com.kooritea.fcmfix.util;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+
+/** The allow-list rules the hook and the app must agree on. */
+public class ConfigSnapshotTest {
+
+    private static Map<String, Object> values(Set<String> allow, Set<String> exclude, boolean auto) {
+        Map<String, Object> map = new HashMap<>();
+        map.put("allowList", allow);
+        map.put("excludeList", exclude);
+        map.put("autoAllowFcm", auto);
+        return map;
+    }
+
+    @Test
+    public void manualAllowAlwaysWins() {
+        ConfigSnapshot snapshot = new ConfigSnapshot(values(Set.of("a"), Set.of("a"), false));
+        assertTrue(snapshot.allows("a", Set.of()));
+    }
+
+    @Test
+    public void autoAllowCoversFcmAppsExceptExcludedOnes() {
+        ConfigSnapshot snapshot = new ConfigSnapshot(values(Set.of(), Set.of("b"), true));
+        assertTrue(snapshot.allows("a", Set.of("a", "b")));
+        assertFalse("excluded by the user", snapshot.allows("b", Set.of("a", "b")));
+        assertFalse("not an FCM app", snapshot.allows("c", Set.of("a", "b")));
+    }
+
+    @Test
+    public void autoAllowOffIgnoresFcmApps() {
+        ConfigSnapshot snapshot = new ConfigSnapshot(values(Set.of(), Set.of(), false));
+        assertFalse(snapshot.allows("a", Set.of("a")));
+    }
+
+    @Test
+    public void nullPackageIsNeverAllowed() {
+        assertFalse(new ConfigSnapshot(values(Set.of("a"), Set.of(), true)).allows(null, Set.of("a")));
+    }
+
+    @Test
+    public void malformedValuesAreRejectedInsteadOfGuessed() {
+        Map<String, Object> notASet = new HashMap<>();
+        notASet.put("allowList", "a,b");
+        assertThrows(IllegalArgumentException.class, () -> new ConfigSnapshot(notASet));
+
+        Map<String, Object> notStrings = new HashMap<>();
+        notStrings.put("allowList", Set.of(1));
+        assertThrows(IllegalArgumentException.class, () -> new ConfigSnapshot(notStrings));
+
+        Map<String, Object> badFlag = new HashMap<>();
+        badFlag.put("autoAllowFcm", "yes");
+        assertThrows(IllegalArgumentException.class, () -> new ConfigSnapshot(badFlag));
+    }
+
+    @Test
+    public void missingKeysFallBackToEmptyAndOff() {
+        ConfigSnapshot snapshot = new ConfigSnapshot(Collections.emptyMap());
+        assertTrue(snapshot.allowList.isEmpty());
+        assertTrue(snapshot.excludeList.isEmpty());
+        assertFalse(snapshot.autoAllowFcm());
+        assertFalse(snapshot.allows("a", Set.of("a")));
+    }
+}

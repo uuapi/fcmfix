@@ -9,6 +9,11 @@ import java.util.List;
  */
 public final class SelfCheck {
     public static final String EXTRA_CHECK = "selfCheck";
+    /**
+     * Optional: answer only this package's bundle. The app details sheet asks for one app on
+     * demand, so an app outside the bulk scan's time budget still gets a full answer.
+     */
+    public static final String EXTRA_PACKAGE = "package";
 
     public static final String KEY_CONFIG_LOADED = "check.configLoaded";
     public static final String KEY_MANUAL_COUNT = "check.manualCount";
@@ -136,7 +141,7 @@ public final class SelfCheck {
         }
         if (remoteManual != localManual || remoteAuto != localAuto) {
             return new Verdict(Level.WARN, "系统框架的配置和这里不一致",
-                    "Android 14 以下修改配置后需要重启；其他情况请重新打开 FCMFix 再查一次");
+                    "模块会自动请求系统框架重新读取；一直不一致请重启手机（Android 14 以下必须重启）");
         }
         return new Verdict(Level.OK, "已同步", null);
     }

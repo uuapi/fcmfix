@@ -26,6 +26,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -73,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -85,6 +88,8 @@ import com.kooritea.fcmfix.ui.data.ModuleConfig
 import com.kooritea.fcmfix.ui.data.ModuleConnection
 import com.kooritea.fcmfix.ui.model.RowAction
 import com.kooritea.fcmfix.ui.model.StatusReport
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -99,6 +104,12 @@ data class AppUiState(
     val refreshing: Boolean = false,
     val scanning: Boolean = false,
     val versionName: String = "",
+    /** Packages whose on-demand detail query is still running. */
+    val appCheckPending: Set<String> = emptySet(),
+    /** Wall time of the last successful status answer; 0 before the first one. */
+    val lastRefresh: Long = 0,
+    /** Hide package names in exported/copied reports (app-local preference). */
+    val maskReport: Boolean = false,
 ) {
     /** Nothing to show until LSPosed answered (or never will) and the first query returned. */
     val loading: Boolean get() = report == null || connection == ModuleConnection.State.Connecting
@@ -107,35 +118,60 @@ data class AppUiState(
 /** What the screens can change; MainViewModel implements it. */
 interface AppActions {
     fun refreshStatus()
+
+    /** Same query without the pull-to-refresh indicator, for the periodic tick. */
+    fun refreshStatusSilently()
     fun scanApps()
     fun setAllowed(target: InstalledApp, allowed: Boolean)
     fun setAutoAllow(enabled: Boolean)
     fun setAutoEnableNotify(enabled: Boolean)
     fun setKeepNotifications(enabled: Boolean)
     fun allowAllFcm()
+    fun clearAllowed()
     fun enableNotifications(packageName: String)
+
+    /** Asks system_server for one app's state, for the details sheet. */
+    fun loadAppCheck(packageName: String)
     fun requestScope(scopes: List<String>)
     fun copyText(): String?
     fun startExport()
     fun export(packageName: String?)
+
+    /** Reads the module's own per-process log ring; no Root needed. */
+    fun openLogs()
+    fun dismissLogs()
+    fun copyToClipboard(text: String)
+
+    /** Hide installed package names in exported and copied reports. */
+    fun setMaskReport(enabled: Boolean)
     fun message(text: String)
 
     object None : AppActions {
         override fun refreshStatus() = Unit
+        override fun refreshStatusSilently() = Unit
         override fun scanApps() = Unit
         override fun setAllowed(target: InstalledApp, allowed: Boolean) = Unit
         override fun setAutoAllow(enabled: Boolean) = Unit
         override fun setAutoEnableNotify(enabled: Boolean) = Unit
         override fun setKeepNotifications(enabled: Boolean) = Unit
         override fun allowAllFcm() = Unit
+        override fun clearAllowed() = Unit
         override fun enableNotifications(packageName: String) = Unit
+        override fun loadAppCheck(packageName: String) = Unit
         override fun requestScope(scopes: List<String>) = Unit
         override fun copyText(): String? = null
         override fun startExport() = Unit
         override fun export(packageName: String?) = Unit
+        override fun openLogs() = Unit
+        override fun dismissLogs() = Unit
+        override fun copyToClipboard(text: String) = Unit
+        override fun setMaskReport(enabled: Boolean) = Unit
         override fun message(text: String) = Unit
     }
 }
+
+/** While the app is in front, re-query system_server this often. */
+private const val AUTO_REFRESH_MS = 60_000L
 
 @Composable
 fun FcmFixApp(viewModel: MainViewModel) {
@@ -147,19 +183,35 @@ fun FcmFixApp(viewModel: MainViewModel) {
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()
     val configError by viewModel.configError.collectAsStateWithLifecycle()
     val export by viewModel.export.collectAsStateWithLifecycle()
+    val logs by viewModel.logs.collectAsStateWithLifecycle()
     val appListUnreadable by viewModel.appListUnreadable.collectAsStateWithLifecycle()
+    val appCheckPending by viewModel.appCheckPending.collectAsStateWithLifecycle()
+    val lastRefresh by viewModel.lastRefresh.collectAsStateWithLifecycle()
+    val maskReport by viewModel.maskReport.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     // Re-check on return: pushes may have arrived, or notifications were turned on in settings.
+    val tickerScope = rememberCoroutineScope()
     LifecycleResumeEffect(viewModel) {
         viewModel.refreshStatus()
-        onPauseOrDispose { }
+        // Slow tick while the screen is open: the connection age and the timeline move on their
+        // own, and "已持续 N 分钟" used to freeze at the moment the report was built.
+        val ticker = tickerScope.launch {
+            while (isActive) {
+                delay(AUTO_REFRESH_MS)
+                viewModel.refreshStatusSilently()
+            }
+        }
+        onPauseOrDispose { ticker.cancel() }
     }
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { snackbar.showSnackbar(it) }
     }
 
-    val state = AppUiState(connection, config, apps, report, refreshing, scanning, viewModel.versionName)
+    val state = AppUiState(
+        connection, config, apps, report, refreshing, scanning, viewModel.versionName,
+        appCheckPending, lastRefresh, maskReport,
+    )
     CompositionLocalProvider(LocalIconSource provides viewModel.icons) {
         FcmFixScreen(state, viewModel, snackbar)
     }
@@ -181,6 +233,49 @@ fun FcmFixApp(viewModel: MainViewModel) {
         )
     }
     ExportDialogs(export, viewModel)
+    LogsDialog(logs, viewModel)
+}
+
+/** The module's own log ring, read on demand: useful for a bug report without Root. */
+@Composable
+private fun LogsDialog(state: LogsState, actions: AppActions) {
+    when (state) {
+        LogsState.Idle -> Unit
+        LogsState.Loading -> AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            title = { Text("模块日志") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text("正在读取各进程的日志…")
+                }
+            },
+        )
+        is LogsState.Failed -> AlertDialog(
+            onDismissRequest = actions::dismissLogs,
+            confirmButton = { TextButton(onClick = actions::dismissLogs) { Text("关闭") } },
+            title = { Text("模块日志") },
+            text = { Text(state.message) },
+        )
+        is LogsState.Loaded -> AlertDialog(
+            onDismissRequest = actions::dismissLogs,
+            confirmButton = {
+                TextButton(onClick = { actions.copyToClipboard(state.text) }) { Text("复制") }
+            },
+            dismissButton = { TextButton(onClick = actions::dismissLogs) { Text("关闭") } },
+            title = { Text("模块日志") },
+            text = {
+                Text(
+                    state.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                )
+            },
+        )
+    }
 }
 
 @Composable
@@ -224,7 +319,7 @@ private fun ExportDialogs(export: ExportState, viewModel: MainViewModel) {
             onDismissRequest = viewModel::dismissExport,
             title = { Text("报告已生成") },
             text = {
-                Text("报告大小 ${maxOf(1, export.file.length() / 1024)} KB。报告包含已安装应用的包名，公开发布前可以自行打码。")
+                Text("报告大小 ${maxOf(1, export.file.length() / 1024)} KB。报告包含已安装应用的包名；可在设置中打开“导出时打码包名”。")
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -335,7 +430,13 @@ fun FcmFixScreen(
     detail?.let { packageName ->
         // Gone after a rescan if the app was uninstalled meanwhile.
         val item = remember(state, packageName) { appItems(state).firstOrNull { it.app.packageName == packageName } }
-        if (item != null) AppDetailSheet(item, state, actions, nav, onDismiss = { detail = null })
+        if (item != null) {
+            AppDetailSheet(item, state, actions, nav, onDismiss = { detail = null })
+        } else {
+            // Clear the selection instead of leaving it set: otherwise reinstalling the same
+            // package later would re-open the sheet unbidden.
+            LaunchedEffect(packageName) { detail = null }
+        }
     }
 }
 

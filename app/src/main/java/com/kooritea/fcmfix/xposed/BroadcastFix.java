@@ -141,6 +141,7 @@ public class BroadcastFix extends XposedModule {
                         }
                         intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
                         printLog("Send Forced Start Broadcast: " + target, true);
+                        recordHookHit("broadcast stopped-flag");
                         // cos15 unfreeze
                         OplusProxyFix.unfreeze(target);
                         SelfCheckCollector.recordPush(target);

@@ -27,7 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -49,9 +49,7 @@ import com.kooritea.fcmfix.util.SelfCheck.Level
 val LocalIconSource = compositionLocalOf<IconSource> { IconSource.None }
 
 /** "5 分钟前". */
-val LocalRelativeTime = staticCompositionLocalOf<(Long) -> String> {
-    { time -> DateUtils.getRelativeTimeSpanString(time).toString() }
-}
+fun relativeTime(time: Long): String = DateUtils.getRelativeTimeSpanString(time).toString()
 
 val CardShape = RoundedCornerShape(28.dp)
 

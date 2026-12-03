@@ -32,12 +32,16 @@ public final class XposedBridge {
 
     /** Rate-limits callback error lines so a hook failing on every invocation cannot flood. */
     private static final DiagnosticLogLimiter ERROR_LIMITER = new DiagnosticLogLimiter();
+    /** Callback failures in this process: the "installed but broken on this firmware" signal. */
+    private static final java.util.concurrent.atomic.AtomicInteger CALLBACK_ERRORS =
+            new java.util.concurrent.atomic.AtomicInteger();
 
     private XposedBridge() {
     }
 
     /** One module callback failed: log it (logcat + in-app report) and keep the host behavior. */
     private static void logCallbackError(Member member, String phase, Throwable error) {
+        CALLBACK_ERRORS.incrementAndGet();
         StackTraceElement[] stack = error.getStackTrace();
         String where = stack.length > 0 ? " at " + stack[0] : "";
         String filtered = ERROR_LIMITER.filter(
@@ -58,6 +62,11 @@ public final class XposedBridge {
     /** This process's recent module log lines, oldest first. */
     public static ArrayList<String> recentLogs() {
         return RECENT.snapshot();
+    }
+
+    /** How many hook callbacks failed in this process since it started. */
+    public static int callbackErrors() {
+        return CALLBACK_ERRORS.get();
     }
 
     public static SharedPreferences getRemotePreferences(String group) {

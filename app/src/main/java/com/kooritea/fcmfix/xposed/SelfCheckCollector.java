@@ -59,6 +59,19 @@ final class SelfCheckCollector {
     }
 
     static void collect(Context context, ConfigSnapshot config, Bundle out) {
+        collect(context, config, out, null);
+    }
+
+    /**
+     * @param onlyPackage answer just this app's bundle instead of scanning every allowed app.
+     *                    The app details sheet asks for one app on demand, so an app past the
+     *                    bulk scan's time budget still gets a complete answer.
+     */
+    static void collect(Context context, ConfigSnapshot config, Bundle out, String onlyPackage) {
+        if (onlyPackage != null) {
+            collectOne(context, config, out, onlyPackage);
+            return;
+        }
         out.putBoolean(SelfCheck.KEY_CONFIG_LOADED, config != null);
         out.putInt(SelfCheck.KEY_FCM_PACKAGES, FcmPackages.size());
         if (config != null) {
@@ -72,7 +85,9 @@ final class SelfCheckCollector {
         out.putInt(SelfCheck.KEY_GMS_BUCKET, standbyBucket(context, GMS));
         out.putInt(SelfCheck.KEY_GMS_DOZE, dozeWhitelisted(context, GMS));
 
-        FcmConnectionMonitor.sample();
+        // Report the last sample and request a new one off-thread: this runs on a binder thread,
+        // where a sock_diag dump could block for seconds and eat the per-app budget below.
+        FcmConnectionMonitor.requestSample();
         out.putInt(SelfCheck.KEY_FCM_STATE, FcmConnectionMonitor.state());
         out.putString(SelfCheck.KEY_FCM_REMOTE, FcmConnectionMonitor.remote());
         out.putString(SelfCheck.KEY_FCM_STALL, FcmConnectionMonitor.stall());
@@ -116,23 +131,55 @@ final class SelfCheckCollector {
             }
             // A ticked system package such as "android" is harmless and gets no pushes; skip it.
             if (!FcmTrust.isAppUid(info.uid)) continue;
-            Bundle app = new Bundle();
-            app.putBoolean(SelfCheck.APP_AUTO, !config.allowList.contains(name));
-            app.putInt(SelfCheck.APP_NOTIFY, notificationsEnabled(notifications, name, info.uid));
-            app.putInt(SelfCheck.APP_BLOCKED_CHANNELS, blockedChannels(notifications, name, info.uid));
-            app.putInt(SelfCheck.APP_BUCKET, standbyBucket(context, name));
-            app.putBoolean(SelfCheck.APP_STOPPED, (info.flags & ApplicationInfo.FLAG_STOPPED) != 0);
-            app.putBoolean(SelfCheck.APP_RUNNING, running.contains(name));
-            long[] push = PUSHES.get(name);
-            app.putLong(SelfCheck.APP_LAST_PUSH, push == null ? 0 : push[0]);
-            app.putLong(SelfCheck.APP_PUSH_COUNT, push == null ? 0 : push[1]);
-            long[] notified = NOTIFICATIONS.get(name);
-            app.putLong(SelfCheck.APP_LAST_NOTIFY, notified == null ? 0 : notified[0]);
-            app.putLong(SelfCheck.APP_NOTIFY_COUNT, notified == null ? 0 : notified[1]);
-            out.putBundle(SelfCheck.APP_PREFIX + name, app);
+            out.putBundle(SelfCheck.APP_PREFIX + name,
+                    appBundle(context, config, name, info, running, notifications));
             apps.add(name);
         }
         out.putStringArrayList(SelfCheck.KEY_APPS, apps);
+    }
+
+    private static void collectOne(Context context, ConfigSnapshot config, Bundle out, String packageName) {
+        out.putBoolean(SelfCheck.KEY_CONFIG_LOADED, config != null);
+        if (config == null) return;
+        ApplicationInfo info;
+        try {
+            info = context.getPackageManager().getApplicationInfo(packageName, 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            return;
+        }
+        // Same exclusions as the bulk scan: system uids never receive pushes, and only allowed
+        // packages are reported.
+        if (!FcmTrust.isAppUid(info.uid)) return;
+        if (!config.allows(packageName, FcmPackages.current())) return;
+        out.putBundle(SelfCheck.APP_PREFIX + packageName,
+                appBundle(context, config, packageName, info, runningPackages(context),
+                        notificationService()));
+        ArrayList<String> apps = new ArrayList<>();
+        apps.add(packageName);
+        out.putStringArrayList(SelfCheck.KEY_APPS, apps);
+    }
+
+    /** One app's bundle; the bulk scan and the on-demand query must report the same fields. */
+    private static Bundle appBundle(Context context, ConfigSnapshot config, String name,
+                                    ApplicationInfo info, Set<String> running, Object notifications) {
+        Bundle app = new Bundle();
+        app.putBoolean(SelfCheck.APP_AUTO, !config.allowList.contains(name));
+        int notify = notificationsEnabled(notifications, name, info.uid);
+        app.putInt(SelfCheck.APP_NOTIFY, notify);
+        // With notifications off entirely the channel list is moot, and that binder call is the
+        // expensive half of the per-app scan.
+        app.putInt(SelfCheck.APP_BLOCKED_CHANNELS,
+                notify == 0 ? 0 : blockedChannels(notifications, name, info.uid));
+        app.putInt(SelfCheck.APP_BUCKET, standbyBucket(context, name));
+        app.putBoolean(SelfCheck.APP_STOPPED, (info.flags & ApplicationInfo.FLAG_STOPPED) != 0);
+        app.putBoolean(SelfCheck.APP_RUNNING, running.contains(name));
+        long[] push = PUSHES.get(name);
+        app.putLong(SelfCheck.APP_LAST_PUSH, push == null ? 0 : push[0]);
+        app.putLong(SelfCheck.APP_PUSH_COUNT, push == null ? 0 : push[1]);
+        long[] notified = NOTIFICATIONS.get(name);
+        app.putLong(SelfCheck.APP_LAST_NOTIFY, notified == null ? 0 : notified[0]);
+        app.putLong(SelfCheck.APP_NOTIFY_COUNT, notified == null ? 0 : notified[1]);
+        return app;
     }
 
     private interface Reader {

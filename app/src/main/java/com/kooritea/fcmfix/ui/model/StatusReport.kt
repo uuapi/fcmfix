@@ -42,7 +42,7 @@ data class Row(
 data class ModuleInfo(
     /** "LSPosed 1.10.2", or "LSPosed" when the framework could not be asked. */
     val framework: String,
-    /** The libxposed API the module is built against. */
+    /** The API level module.prop targets, not the level of the interface library it links. */
     val apiVersion: Int,
     /** Scopes FCMFix needs that are not ticked; null when the scope cannot be read. */
     val missingScopes: List<String>?,
@@ -64,6 +64,8 @@ class ReportEnv(
     val label: (String) -> String,
     /** DateUtils.getRelativeTimeSpanString on a device, e.g. "5 分钟前". */
     val relativeTime: (Long) -> String,
+    /** versionCode of this build; compared with what a hooked process actually loaded. */
+    val versionCode: Int = 0,
 )
 
 /** The top of the status tab: the first problem, or the FCM connection when all is well. */
@@ -98,11 +100,16 @@ class AppVerdict private constructor(val level: Level, val notify: Verdict, val 
             return AppVerdict(level, notify, bucket)
         }
 
+        /**
+         * Ordering for the app list: actionable first, then fine, then "could not tell" last.
+         * UNKNOWN used to rank above OK, so an app whose state could not be read was listed
+         * before apps that were actually verified fine.
+         */
         internal fun rank(level: Level): Int = when (level) {
             Level.FAIL -> 0
             Level.WARN -> 1
-            Level.UNKNOWN -> 2
-            else -> 3
+            Level.INFO, Level.OK -> 3
+            Level.UNKNOWN -> 4
         }
     }
 }
@@ -227,6 +234,9 @@ class StatusReport private constructor(
     }
 
     companion object {
+        /** The only scope FCM delivery needs; the others are optional extras. */
+        private const val FRAMEWORK_PROCESS = "android"
+
         fun build(env: ReportEnv, status: StatusSnapshot): StatusReport =
             StatusReport(env, status, Builder(env, status).build())
 
@@ -263,6 +273,14 @@ class StatusReport private constructor(
                 add(Level.UNKNOWN, "系统检查", "需要 Android 14 及以上", null)
             } else {
                 for ((process, label) in StatusSnapshot.PROCESSES) addHookRow(process, label)
+            // A rejected config key keeps the previous snapshot in effect; say why, instead of
+            // leaving the cause only in logcat.
+            status.configError?.let {
+                add(
+                    Level.FAIL, "配置读取", "系统框架读取配置失败：$it",
+                    "在 FCMFix 里重新勾选一次应用；仍失败请重启手机",
+                )
+            }
             }
             if (status.answered) addConfigRows()
 
@@ -325,13 +343,36 @@ class StatusReport private constructor(
         }
 
         private fun addHookRow(process: String, label: String) {
-            val (active, failed, skipped) = status.hooks(process)
+            val groups = status.hooks(process)
+            val active = groups.active
+            val failed = groups.failed
+            val skipped = groups.skipped
+            // A scoped process that did not answer (MIUI's powerkeeper on a non-MIUI ROM) is not a
+            // failure: only the framework scope is required for delivery to work.
+            if (process != FRAMEWORK_PROCESS && active == null && failed == null && skipped == null) return
             val skippedSummary = if (skipped.isNullOrEmpty()) "" else "，${skipped.size} 项不适用"
             var copyExtra: String? = null
             if (!active.isNullOrEmpty()) copyExtra = "生效：" + active.joinToString("、")
             if (!skipped.isNullOrEmpty()) {
                 copyExtra = (if (copyExtra == null) "" else copyExtra + "\n") + "不适用：" + skipped.joinToString("；")
             }
+            val hits = groups.hits
+            if (hits.isNotEmpty()) {
+                val hitLines = hits.entries.sortedByDescending { it.value.lastWall }.joinToString("\n") { (name, hit) ->
+                    "$name：${hit.count} 次，最近 " + env.relativeTime(hit.lastWall)
+                }
+                copyExtra = (if (copyExtra == null) "" else copyExtra + "\n") + "命中：\n" + hitLines
+            }
+            // "Installed but never hit" is the shape a silently mismatched signature takes, so it
+            // is reported next to the install result instead of only being visible in logcat.
+            val hitSummary = if (hits.isEmpty()) null
+            else "命中 ${hits.size} 组，共 ${hits.values.sumOf { it.count }} 次"
+            // The process loaded the code from the APK that existed when it started, so after an
+            // app update it keeps running the old build until the phone is rebooted.
+            val stale = if (groups.version >= 0 && env.versionCode > 0 && groups.version != env.versionCode) {
+                "系统框架运行 v${groups.version}，当前安装 v${env.versionCode}"
+            } else null
+            if (stale != null) copyExtra = (if (copyExtra == null) "" else copyExtra + "\n") + stale
             val title = "$label Hook"
             when {
                 active == null || failed == null -> add(
@@ -339,10 +380,28 @@ class StatusReport private constructor(
                 )
                 failed.isNotEmpty() -> add(
                     Level.WARN, title,
-                    "${active.size} 项生效$skippedSummary，${failed.size} 项失配\n" + failed.joinToString("\n"),
+                    "${active.size} 项生效$skippedSummary，${failed.size} 项失配\n" + failed.joinToString("\n")
+                        + (hitSummary?.let { "\n$it" } ?: ""),
                     "失配的项目与当前固件不匹配；失配组会保持系统原行为，可导出完整报告反馈", copyExtra = copyExtra,
                 )
-                else -> add(Level.OK, title, "${active.size} 项生效$skippedSummary", null, copyExtra = copyExtra)
+                else -> {
+                    val notes = mutableListOf<String>()
+                    if (stale != null) notes += stale
+                    if (groups.errors > 0) notes += "回调异常 ${groups.errors} 次"
+                    add(
+                        if (notes.isEmpty()) Level.OK else Level.WARN, title,
+                        "${active.size} 项生效$skippedSummary" + (hitSummary?.let { "\n$it" } ?: "")
+                            + (if (notes.isEmpty()) "" else "\n" + notes.joinToString("，")),
+                        when {
+                            stale != null -> "重启手机后系统框架才会加载新版本"
+                            groups.errors > 0 -> "个别回调在该固件上抛出异常，已按未干预处理；导出报告可看日志"
+                            hits.isEmpty() && active.isNotEmpty() ->
+                                "已安装但还没有命中过：可能还没收到推送，或签名与固件不匹配；收到推送后再看一次"
+                            else -> null
+                        },
+                        copyExtra = copyExtra,
+                    )
+                }
             }
         }
 

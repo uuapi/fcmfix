@@ -2,6 +2,8 @@ package com.kooritea.fcmfix.ui
 
 import android.app.Application
 import android.app.BroadcastOptions
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -10,20 +12,27 @@ import android.text.format.DateUtils
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.kooritea.fcmfix.BuildConfig
 import com.kooritea.fcmfix.ui.data.AppIcons
 import com.kooritea.fcmfix.ui.data.ConfigStore
 import com.kooritea.fcmfix.ui.data.InstalledApp
 import com.kooritea.fcmfix.ui.data.InstalledApps
+import com.kooritea.fcmfix.ui.data.MaskStore
 import com.kooritea.fcmfix.ui.data.ModuleConfig
 import com.kooritea.fcmfix.ui.data.ModuleConnection
+import com.kooritea.fcmfix.ui.data.ModuleManifest
 import com.kooritea.fcmfix.ui.data.ReportExporter
 import com.kooritea.fcmfix.ui.data.StatusQuery
 import com.kooritea.fcmfix.ui.model.LocalConfig
+import com.kooritea.fcmfix.ui.model.AppCheck
 import com.kooritea.fcmfix.ui.model.ReportEnv
 import com.kooritea.fcmfix.ui.model.StatusReport
 import com.kooritea.fcmfix.ui.model.StatusSnapshot
 import com.kooritea.fcmfix.util.HookStatus
+import com.kooritea.fcmfix.util.ReportMask
+import com.kooritea.fcmfix.util.SelfCheck
 import io.github.libxposed.service.XposedService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -34,12 +43,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -58,6 +69,14 @@ sealed interface ExportState {
     data class Failed(val message: String) : ExportState
 
     data class Done(val file: File) : ExportState
+}
+
+/** The module's own log lines, answered by the hooked processes; no Root needed. */
+sealed interface LogsState {
+    data object Idle : LogsState
+    data object Loading : LogsState
+    data class Loaded(val text: String) : LogsState
+    data class Failed(val message: String) : LogsState
 }
 
 /**
@@ -88,15 +107,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     private val answer = MutableStateFlow<Answer?>(null)
 
+    /**
+     * Per-app answers fetched on demand, for apps the bulk scan did not reach (it stops at a
+     * time budget). A fresh bulk answer replaces the entries it covers.
+     */
+    private val mutableAppChecks = MutableStateFlow<Map<String, AppCheck>>(emptyMap())
+
+    /** Packages whose on-demand query is in flight, so the sheet can say "正在查询…". */
+    private val mutableAppCheckPending = MutableStateFlow<Set<String>>(emptySet())
+    val appCheckPending: StateFlow<Set<String>> = mutableAppCheckPending.asStateFlow()
+
+    private data class ReportInputs(
+        val answer: Answer?,
+        val connection: ModuleConnection.State,
+        val apps: List<InstalledApp>?,
+        val checks: Map<String, AppCheck>,
+    )
+
     /** Null until the first status query returns. */
-    val report: StateFlow<StatusReport?> = combine(answer, connection, mutableApps) { answer, connection, apps ->
-        Triple(answer, connection, apps)
-    }.mapLatest { (answer, connection, apps) ->
-        answer?.let { buildReport(it, connection, apps) }
+    val report: StateFlow<StatusReport?> = combine(
+        answer, connection, mutableApps, mutableAppChecks,
+    ) { answer, connection, apps, checks ->
+        ReportInputs(answer, connection, apps, checks)
+    }.mapLatest { inputs ->
+        inputs.answer?.let { buildReport(it, inputs.connection, inputs.apps, inputs.checks) }
+    }.catch { error ->
+        // Without this, one malformed answer kills the stateIn coroutine and the status page
+        // spins on "正在检查…" for the rest of the process lifetime.
+        Log.e(TAG, "buildReport", error)
+        emit(null)
     }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val mutableRefreshing = MutableStateFlow(false)
     val refreshing: StateFlow<Boolean> = mutableRefreshing.asStateFlow()
+
+    /** Wall time of the last successful answer, so the status tab can show its freshness. */
+    private val mutableLastRefresh = MutableStateFlow(0L)
+    val lastRefresh: StateFlow<Long> = mutableLastRefresh.asStateFlow()
 
     private val mutableScanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = mutableScanning.asStateFlow()
@@ -115,6 +162,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     val export: StateFlow<ExportState> = mutableExport.asStateFlow()
     private var lastReport: File? = null
 
+    private val mutableLogs = MutableStateFlow<LogsState>(LogsState.Idle)
+    val logs: StateFlow<LogsState> = mutableLogs.asStateFlow()
+
+    /** App-local preference: hide installed package names in exported/copied reports. */
+    private val mutableMaskReport = MutableStateFlow(MaskStore.maskReportPackages(app))
+    val maskReport: StateFlow<Boolean> = mutableMaskReport.asStateFlow()
+
     private val mutableAppListUnreadable = MutableStateFlow(false)
 
     /** One app or none: the app-list permission was denied. */
@@ -130,6 +184,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     private var refreshJob: Job? = null
     private var delayedRefresh: Job? = null
+    private var configResyncRequested = false
     private val autoNotifyRequested = mutableSetOf<String>()
 
     init {
@@ -159,18 +214,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     }
 
     /** Called on every resume: pushes may have arrived, or a setting was changed elsewhere. */
-    override fun refreshStatus() {
+    override fun refreshStatus() = refresh(showIndicator = true)
+
+    /** The periodic tick: same query, but the pull-to-refresh spinner stays hidden. */
+    override fun refreshStatusSilently() = refresh(showIndicator = false)
+
+    private fun refresh(showIndicator: Boolean) {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
-            mutableRefreshing.value = true
+            if (showIndicator) mutableRefreshing.value = true
             try {
                 val bundle = StatusQuery.query(app)
                 val local = mutableConfig.value?.let { LocalConfig(it.allowList.size, it.autoAllowFcm) }
                 val snapshot = StatusSnapshot.from(bundle)
                 answer.value = Answer(snapshot, local)
+                mutableLastRefresh.value = System.currentTimeMillis()
+                // A fresh bulk answer covers these apps; drop the on-demand copies so a stale
+                // one can never shadow it.
+                if (snapshot.appChecks.isNotEmpty()) {
+                    mutableAppChecks.update { it - snapshot.appChecks.keys }
+                }
                 sweepAutoEnableNotify(snapshot)
+                maybeResyncConfig(snapshot, local)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // Keep the last good answer on screen and say what failed instead of crashing.
+                Log.e(TAG, "refreshStatus", e)
+                message("刷新状态失败：" + (e.message ?: e.toString()))
             } finally {
-                mutableRefreshing.value = false
+                if (showIndicator) mutableRefreshing.value = false
             }
         }
     }
@@ -200,6 +273,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 }
                 mutableApps.value = scanned.sortedBy { config?.allows(it.packageName, it.includeFcm) != true }
                 if (scanned.size <= 1) mutableAppListUnreadable.value = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // PackageManager throws here when QUERY_ALL_PACKAGES was revoked.
+                Log.e(TAG, "scanApps", e)
+                message("读取应用列表失败：" + (e.message ?: e.toString()))
             } finally {
                 mutableScanning.value = false
             }
@@ -210,8 +289,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         mutableAppListUnreadable.value = false
     }
 
-    private fun buildReport(answer: Answer, connection: ModuleConnection.State, apps: List<InstalledApp>?): StatusReport {
-        val module = (connection as? ModuleConnection.State.Bound)?.let { ModuleConnection.moduleInfo(it.service) }
+    private fun buildReport(
+        answer: Answer,
+        connection: ModuleConnection.State,
+        apps: List<InstalledApp>?,
+        onDemand: Map<String, AppCheck>,
+    ): StatusReport {
+        val snapshot = if (onDemand.isEmpty()) {
+            answer.snapshot
+        } else {
+            answer.snapshot.copy(appChecks = answer.snapshot.appChecks + onDemand)
+        }
+        val module = (connection as? ModuleConnection.State.Bound)?.let {
+            ModuleConnection.moduleInfo(it.service, ModuleManifest.targetApiVersion(app))
+        }
         val labels = apps?.associate { it.packageName to it.label }
         val env = ReportEnv(
             module = module,
@@ -222,8 +313,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             now = System.currentTimeMillis(),
             label = { name -> labels?.get(name) ?: label(name) },
             relativeTime = { time -> DateUtils.getRelativeTimeSpanString(time).toString() },
+            versionCode = BuildConfig.VERSION_CODE,
         )
-        return StatusReport.build(env, answer.snapshot)
+        return StatusReport.build(env, snapshot)
     }
 
     fun label(packageName: String): String = try {
@@ -270,11 +362,71 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         }
     }
 
+    /**
+     * The framework can answer from a cached copy of the remote preferences (a known LSPosed
+     * behaviour after a config write). When the answer disagrees with what we saved, ask for one
+     * reload instead of telling the user to reboot; the next tick shows whether it converged.
+     */
+    private fun maybeResyncConfig(snapshot: StatusSnapshot, local: LocalConfig?) {
+        if (local == null || !snapshot.answered) return
+        val drift = SelfCheck.configSync(
+            snapshot.configLoaded, snapshot.manualCount, snapshot.autoAllow,
+            local.manualCount, local.autoAllow,
+        ).level == SelfCheck.Level.WARN
+        if (!drift) {
+            configResyncRequested = false
+            return
+        }
+        if (configResyncRequested) return
+        configResyncRequested = true
+        if (ConfigStore.requestReload(app)) {
+            Log.i(TAG, "config drift detected, asked the framework to reload")
+        }
+    }
+
+    /** Stops every bypass: the user wants the system's own behaviour back. */
+    override fun clearAllowed() = updateConfig {
+        it.copy(allowList = emptySet(), excludeList = emptySet(), autoAllowFcm = false)
+    }
+
     override fun setKeepNotifications(enabled: Boolean) = updateConfig { it.copy(keepNotifications = enabled) }
 
     override fun allowAllFcm() {
         val fcm = apps.value?.filter { it.includeFcm }?.map { it.packageName } ?: return
-        updateConfig { it.copy(allowList = it.allowList + fcm) }
+        updateConfig { config ->
+            // With auto-allow on these apps are already covered, so "allow all" only has to undo
+            // the user's exclusions. Adding them to allowList instead would record them as manual
+            // picks: they would lose the "自动放行" badge and stay allowed after auto-allow is off.
+            if (config.autoAllowFcm) {
+                config.copy(excludeList = config.excludeList - fcm.toSet())
+            } else {
+                config.copy(allowList = config.allowList + fcm)
+            }
+        }
+    }
+
+    /**
+     * Asks system_server for one app, for the details sheet. The bulk answer stops at a time
+     * budget, so an app past that point would otherwise show "系统框架还没有报告这个应用" forever.
+     */
+    override fun loadAppCheck(packageName: String) {
+        if (Build.VERSION.SDK_INT < 34) return
+        if (mutableAppChecks.value.containsKey(packageName)) return
+        if (packageName in mutableAppCheckPending.value) return
+        mutableAppCheckPending.update { it + packageName }
+        viewModelScope.launch {
+            try {
+                val bundle = StatusQuery.query(app, SelfCheck.EXTRA_CHECK, packageName)
+                val check = StatusSnapshot.appCheck(bundle, packageName) ?: return@launch
+                mutableAppChecks.update { it + (packageName to check) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "loadAppCheck", e)
+            } finally {
+                mutableAppCheckPending.update { it - packageName }
+            }
+        }
     }
 
     /** Asks system_server (which holds the permission) to turn an allowed app's notifications on. */
@@ -346,7 +498,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         }
     }
 
-    override fun copyText(): String? = report.value?.toText()
+    override fun copyText(): String? = report.value?.toText()?.let { maskIfEnabled(it) }
+
+    override fun setMaskReport(enabled: Boolean) {
+        mutableMaskReport.value = enabled
+        MaskStore.setMaskReportPackages(app, enabled)
+    }
+
+    /** Package names appear in the checklist and in the module logs; masking has to cover both. */
+    private fun maskIfEnabled(text: String): String {
+        if (!mutableMaskReport.value) return text
+        val snapshot = answer.value?.snapshot ?: return text
+        val names = buildList {
+            addAll(snapshot.apps.orEmpty())
+            addAll(snapshot.appChecks.keys)
+        }
+        return ReportMask.apply(text, names)
+    }
 
     override fun startExport() {
         val allowed = answer.value?.snapshot?.apps
@@ -367,7 +535,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             val logs = StatusQuery.query(app, HookStatus.EXTRA_LOGS)
             val appendix = "\n== 自查结果\n" + checkText + "\n" + ReportExporter.logsText(logs)
             mutableExport.value = try {
-                val file = ReportExporter.export(app, packageName, appendix)
+                val file = ReportExporter.export(app, packageName, maskIfEnabled(appendix))
                 lastReport = file
                 ExportState.Done(file)
             } catch (e: ReportExporter.Failure) {
@@ -378,6 +546,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     fun dismissExport() {
         if (mutableExport.value != ExportState.Running) mutableExport.value = ExportState.Idle
+    }
+
+    /** The module keeps its own log ring per process; this reads it without Root. */
+    override fun openLogs() {
+        if (mutableLogs.value == LogsState.Loading) return
+        mutableLogs.value = LogsState.Loading
+        viewModelScope.launch {
+            try {
+                val text = ReportExporter.logsText(StatusQuery.query(app, HookStatus.EXTRA_LOGS)).trim()
+                mutableLogs.value = if (text.isEmpty()) {
+                    LogsState.Failed("系统框架没有返回日志：模块可能没有在该进程加载")
+                } else {
+                    LogsState.Loaded(text)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "openLogs", e)
+                mutableLogs.value = LogsState.Failed(e.message ?: e.toString())
+            }
+        }
+    }
+
+    override fun dismissLogs() {
+        if (mutableLogs.value != LogsState.Loading) mutableLogs.value = LogsState.Idle
+    }
+
+    override fun copyToClipboard(text: String) {
+        val clipboard = app.getSystemService(ClipboardManager::class.java)
+        clipboard?.setPrimaryClip(ClipData.newPlainText("FCMFix", text))
+        message("已复制")
     }
 
     fun saveReport(uri: Uri?) {

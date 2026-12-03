@@ -30,8 +30,11 @@ import com.kooritea.fcmfix.util.SelfCheck;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static android.content.Context.NOTIFICATION_SERVICE;
 
@@ -44,13 +47,27 @@ public abstract class XposedModule {
 
     @SuppressLint("StaticFieldLeak")
     protected static Context context = null;
-    private static final ArrayList<XposedModule> instances = new ArrayList<>();
+    /** Hook installers register from several framework callbacks; iteration must not race an add. */
+    private static final List<XposedModule> instances = new CopyOnWriteArrayList<>();
     private static Boolean isInitReceiver = false;
     public static Boolean isBootComplete = false;
     private static volatile Thread loadConfigThread = null;
+    /** Last config read failure; the previous snapshot stays in effect and this is reported. */
+    private static volatile String configError = null;
     /** An update.config arrived while a load was in flight; rerun it when the load finishes. */
     private static boolean loadConfigPending = false;
-    private static final Set<String> loggedWarnings = ConcurrentHashMap.newKeySet();
+    /**
+     * Deduplicates recurring warnings without silencing new ones. A plain set with a hard cap
+     * would stop reporting after 64 distinct messages, so a firmware mismatch found later in a
+     * long uptime would never reach the log; an LRU of the last 64 messages keeps both bounds.
+     */
+    private static final Map<String, Boolean> loggedWarnings =
+            Collections.synchronizedMap(new LinkedHashMap<String, Boolean>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > 64;
+                }
+            });
     protected static final String MODULE_PACKAGE_NAME = "com.kooritea.fcmfix";
     private static final String ACTION_QUERY_STATUS = MODULE_PACKAGE_NAME + HookStatus.QUERY_ACTION_SUFFIX;
     private static final String ACTION_ENABLE_NOTIFY = MODULE_PACKAGE_NAME + ".enable.notify";
@@ -186,6 +203,7 @@ public abstract class XposedModule {
                         }
                         ConfigSnapshot loaded = new ConfigSnapshot(remotePreferences.getAll());
                         config = loaded;
+                        configError = null;
                         // Every hooked process consults targetIsAllow; scan in each of them, not
                         // only system_server, so auto-allow also works in scoped app processes.
                         if (loaded.autoAllowFcm()) {
@@ -196,6 +214,9 @@ public abstract class XposedModule {
                                     + " 个，自动放行 " + loaded.autoAllowFcm());
                         }
                     } catch (Throwable e) {
+                        // Fail closed (the previous snapshot stays) but make the cause visible in
+                        // the status page: a rejected key used to be logcat-only.
+                        configError = String.valueOf(e.getMessage());
                         printLog("通过现代Xposed API读取配置失败: " + e.getMessage());
                     }
                     loadConfigThread = null;
@@ -263,7 +284,7 @@ public abstract class XposedModule {
                         } else if (ACTION_QUERY_STATUS.equals(action) && isOrderedBroadcast() && isConfigSender(this)) {
                             if (intent.getBooleanExtra(SelfCheck.EXTRA_CHECK, false)
                                     && "android".equals(getSelfPackageName())) {
-                                answerSelfCheck(goAsync());
+                                answerSelfCheck(goAsync(), intent.getStringExtra(SelfCheck.EXTRA_PACKAGE));
                             } else {
                                 setResultExtras(addHookStatus(getResultExtras(true),
                                         intent.getBooleanExtra(HookStatus.EXTRA_LOGS, false)));
@@ -311,16 +332,29 @@ public abstract class XposedModule {
         result.putStringArrayList(process + HookStatus.ACTIVE_SUFFIX, OplusHooks.STATUS.active());
         result.putStringArrayList(process + HookStatus.FAILED_SUFFIX, OplusHooks.STATUS.failed());
         result.putStringArrayList(process + HookStatus.SKIPPED_SUFFIX, OplusHooks.STATUS.skipped());
+        // Uptime is per process, so convert to wall time here for the app to render.
+        result.putStringArrayList(process + HookStatus.HITS_SUFFIX, OplusHooks.STATUS.hitLines(
+                System.currentTimeMillis(), SystemClock.elapsedRealtime()));
+        result.putInt(process + HookStatus.ERRORS_SUFFIX, XposedBridge.callbackErrors());
+        // This process loaded the code from the APK present when it started; after an app update
+        // that code is older than what is installed, and only a reboot reloads it.
+        result.putInt(process + HookStatus.VERSION_SUFFIX, com.kooritea.fcmfix.BuildConfig.VERSION_CODE);
+        result.putString(process + HookStatus.CONFIG_ERROR_SUFFIX, configError);
         return result;
     }
 
+    /** Counts one successful bypass, so "installed but never hit" is visible in the status page. */
+    protected static void recordHookHit(String group) {
+        OplusHooks.STATUS.recordHit(group, SystemClock.elapsedRealtime());
+    }
+
     /** Self-check reads other services over Binder; keep it off system_server's main thread. */
-    private static void answerSelfCheck(BroadcastReceiver.PendingResult pending) {
+    private static void answerSelfCheck(BroadcastReceiver.PendingResult pending, String onlyPackage) {
         new Thread(() -> {
             try {
                 Bundle extras = addHookStatus(pending.getResultExtras(true), false);
                 try {
-                    SelfCheckCollector.collect(context, config, extras);
+                    SelfCheckCollector.collect(context, config, extras, onlyPackage);
                 } catch (Throwable e) {
                     printLog("Self-check failed: " + e);
                 }
@@ -410,7 +444,7 @@ public abstract class XposedModule {
 
     protected static void logOnce(String message) {
         // Bounded deduplication so third-party spam cannot grow system_server memory indefinitely.
-        if (loggedWarnings.size() < 64 && loggedWarnings.add(message)) printLog(message);
+        if (loggedWarnings.put(message, Boolean.TRUE) == null) printLog(message);
     }
 
     protected String findAllowedPackageArgument(Object[] args) {
@@ -427,13 +461,39 @@ public abstract class XposedModule {
         // Existing unfreeze/UID resolution uses this process's user. Do not apply its
         // window to the personal-profile copy of a work-profile broadcast target.
         if (!android.os.UserHandle.getUserHandleForUid(uid).equals(android.os.Process.myUserHandle())) return false;
+        return FcmTrust.isGmsSender(uid, packagesForUid(uid));
+    }
+
+    /**
+     * Package names per UID, cached. Every gate decision resolves the caller's packages and
+     * PackageManager.getPackagesForUid is a binder call, so an uncached lookup ran twice per
+     * delivery. Bounded and invalidated on package install/update/removal.
+     */
+    private static final Map<Integer, String[]> uidPackages =
+            Collections.synchronizedMap(new LinkedHashMap<Integer, String[]>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<Integer, String[]> eldest) {
+                    return size() > 64;
+                }
+            });
+
+    private static String[] packagesForUid(int uid) {
+        String[] cached = uidPackages.get(uid);
+        if (cached != null) return cached;
+        String[] packages;
         try {
-            String[] packages = context.getPackageManager().getPackagesForUid(uid);
-            return FcmTrust.isGmsSender(uid, packages);
+            packages = context.getPackageManager().getPackagesForUid(uid);
         } catch (RuntimeException e) {
-            printLog("Cannot verify GMS UID: " + e.getMessage());
+            printLog("Cannot resolve packages for uid " + uid + ": " + e.getMessage());
+            return null;
         }
-        return false;
+        if (packages != null) uidPackages.put(uid, packages);
+        return packages;
+    }
+
+    /** Installs, updates and removals can change a UID's package list. */
+    static void invalidateUidPackages() {
+        uidPackages.clear();
     }
 
     protected static String explicitTarget(Intent intent) {
@@ -490,7 +550,7 @@ public abstract class XposedModule {
                                 || !target.equals(((android.content.pm.ApplicationInfo) info).packageName)) return false;
                     }
                     boolean gms = isGmsUid(callerUid);
-                    String[] packages = context.getPackageManager().getPackagesForUid(callerUid);
+                    String[] packages = packagesForUid(callerUid);
                     boolean selfInWindow = packages != null && java.util.Arrays.asList(packages).contains(target)
                             && OplusProxyFix.isInFcmDeliveryWindow(callerUid);
                     boolean gcmBind = "isAllowStartFromBindService".equals(methodName)

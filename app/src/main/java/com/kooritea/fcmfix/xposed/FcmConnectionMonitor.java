@@ -75,6 +75,8 @@ final class FcmConnectionMonitor {
     /** netId -> "Wi‑Fi" / "移动数据" ..., to say which network GMS's socket is on. */
     private static final Map<Integer, String> networkNames = new ConcurrentHashMap<>();
     private static volatile int defaultNetId = -1;
+    /** elapsedRealtime of the last completed sample, for requestSample's freshness check. */
+    private static volatile long lastSampleAt;
 
     private FcmConnectionMonitor() {
     }
@@ -210,6 +212,18 @@ final class FcmConnectionMonitor {
         if (current != null) current.postDelayed(FcmConnectionMonitor::sample, 3000);
     }
 
+    /**
+     * Asks for a fresh sample without blocking the caller. The self-check runs on a binder
+     * thread, and opening netlink sockets there can block it for the receive timeout - time it
+     * shares with the per-app queries. Recent samples are reused instead of piling up.
+     */
+    static void requestSample() {
+        Handler current = handler;
+        if (current == null) return;
+        if (android.os.SystemClock.elapsedRealtime() - lastSampleAt < 15_000) return;
+        current.post(FcmConnectionMonitor::sample);
+    }
+
     private static void sampleAndReschedule() {
         sample();
         handler.postDelayed(FcmConnectionMonitor::sampleAndReschedule, SAMPLE_INTERVAL_MS);
@@ -218,6 +232,7 @@ final class FcmConnectionMonitor {
     /** Takes a fresh sample; also called from the self-check thread. */
     static synchronized void sample() {
         if (gmsUid < 0) return;
+        lastSampleAt = android.os.SystemClock.elapsedRealtime();
         List<InetDiag.Socket> sockets;
         try {
             sockets = dumpTcp();
