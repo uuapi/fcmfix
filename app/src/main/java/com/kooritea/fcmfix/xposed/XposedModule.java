@@ -496,6 +496,18 @@ public abstract class XposedModule {
         uidPackages.clear();
     }
 
+    /** Package name to uid, or -1 when the package is unknown. */
+    protected static int getTargetUidFromPackageName(String packageName) {
+        if (packageName == null || context == null) return -1;
+        try {
+            return context.getPackageManager().getPackageUid(packageName, 0);
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return -1;
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
     protected static String explicitTarget(Intent intent) {
         if (intent == null) return null;
         return FcmTrust.target(intent.getPackage(), intent.getComponent() == null
@@ -524,6 +536,9 @@ public abstract class XposedModule {
                         && FcmTrust.RECEIVE.equals(intent.getAction())
                         && isGmsUid((Integer) XposedHelpers.getObjectField(arg, "callingUid"));
                 if (trusted) {
+                    // Same marker the ColorOS fork uses: proves GMS delivered, so a missing
+                    // notification afterwards is the app's own doing.
+                    printLog("FCM trusted sender: " + target + ", action=" + intent.getAction(), true);
                     // The push itself is a trusted delivery: open the target's self-bind window
                     // here, while the app is still starting. The window's whole purpose - letting
                     // the app bind its own FirebaseMessagingService right after the push (which
@@ -556,6 +571,10 @@ public abstract class XposedModule {
                     boolean gcmBind = "isAllowStartFromBindService".equals(methodName)
                             && "bsgcm".equals(param.args[5]);
                     boolean trusted = FcmTrust.allowsService(intent.getAction(), gms, selfInWindow, gcmBind);
+                    if (trusted) {
+                        printLog("FCM trusted service: " + target + ", action=" + intent.getAction()
+                                + ", method=" + methodName + ", gms=" + gms + ", selfBind=" + selfInWindow, true);
+                    }
                     if (trusted && gms) OplusProxyFix.beginFcmDeliveryWindow(target);
                     if (!trusted) logOnce("FCM rejected: untrusted service sender uid=" + callerUid
                             + ", target=" + target + ", method=" + methodName);

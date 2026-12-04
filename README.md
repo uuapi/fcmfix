@@ -41,14 +41,14 @@
 
 | 增量 | 内容 |
 |---|---|
-| **Hook 扩展** | 从 [FCMFix ColorOS](https://github.com/Artifical0/fcmfix-oneplus15-coloros16) 移植 **7 组 oplus 启动闸门旁路**（上游只旁路 1 个点），覆盖 ColorOS/OxygenOS 16 迁移后的全部拦截位置；自动放行的 `FcmPackages` 应用扫描一并移植 |
-| **诊断后端** | 移植完整自检栈：FCM 连接 sock_diag 监测、hook 组状态上报、推送/事件时间线、Root 报告导出 |
+| **Hook 扩展** | 从 [FCMFix ColorOS](https://github.com/Artifical0/fcmfix-oneplus15-coloros16) 移植 **7 组 oplus 启动闸门旁路**（上游只旁路 1 个点），覆盖 ColorOS/OxygenOS 16 迁移后的全部拦截位置；并移植其 **GMS 侧修复**（Google 服务联网策略、Doze 白名单、电池封网），system_server 内共 **19 组** hook，另有一组运行在 `com.oplus.battery` 进程；自动放行的 `FcmPackages` 应用扫描一并移植 |
+| **诊断后端** | 移植完整自检栈：FCM 连接 sock_diag 监测、hook 组状态上报（含**命中计数 / 回调异常 / 加载版本**）、`FCM trusted sender` 投递日志、推送/事件时间线、Root 报告导出 |
 | **UI 重写** | Jetpack Compose + Material 3 全新界面（状态 / 应用 / 时间线 / 设置四页），动态取色，**自动放行开关**与**一键开启通知** |
 
 上游的推送修复逻辑、配置契约（远程配置键与热更新广播）**保持原样**；本分支使用独立签名（`CN=uuapi fcmfix`），与官方发布版相互区分、无法互相覆盖安装。
 
 > 适用环境：需要 **Root + LSPosed**（libxposed API 100+，构建目标 102）。
-> 已在一加 15（PLK110，OxygenOS 16 / Android 16）实测；国行 ColorOS 16/17 的闸门签名来自 [ColorOS 版](https://github.com/Artifical0/fcmfix-oneplus15-coloros16)在 PLK110 国行固件上的核对，国际版类名差异会以 `hook error` 日志显式暴露并保持系统原行为。
+> 已在一加 15（PLK110，OxygenOS 16 / Android 16）与 OnePlus 平板（OPD2415，OxygenOS 16.0.10.600 / Android 16，SDK 36）实测；国行 ColorOS 16/17 的闸门签名来自 [ColorOS 版](https://github.com/Artifical0/fcmfix-oneplus15-coloros16)在 PLK110 国行固件上的核对，OPD2415 上七组签名与之一致，国际版类名差异会以 `hook error` 日志显式暴露并保持系统原行为。
 
 ---
 
@@ -86,7 +86,7 @@ ColorOS/OxygenOS 16 把冷启动拦截从旧的 `shouldPreventSendReceiverReal` 
 
 ## 工作原理
 
-全部 hook 运行在 **system_server**（`java_init.list` → `XposedMain.onSystemServerStarting`），按推送链路的干预位置划分：
+全部 hook 主要运行在 **system_server**（`java_init.list` → `XposedMain.onSystemServerStarting`）；电池的 GMS 封网拦截运行在 `com.oplus.battery` 进程（`onPackageReady`，随 `com.oplus.athena` 进程加载）。按推送链路的干预位置划分：
 
 ```mermaid
 flowchart TB
@@ -115,6 +115,9 @@ flowchart TB
 | 广播代理 | `OplusProxyFix` | `OplusProxyBroadcast#shouldProxy`（8 参） | FCM 广播返回 `NOT_INCLUDE`，不经 Osense 代理 |
 | 代理唤醒锁 | `OplusProxyFix` | `OplusProxyWakeLock#unfreezeIfNeed`（3/4 参运行时探测后缓存） | 推送时解冻目标 UID |
 | Hans GMS 限制 | `OplusProxyFix` | `OplusBgSceneManager#registerGmsRestrictObserver / updateGmsRestrict`、`OplusStartupStrategy#isGoogleRestricInfoOn` | 置空 / 返回 false |
+| Google 服务联网 | `OplusGoogleServiceFix` | `OplusStartupStrategy#isGoogleRestricInfoOn`、`OAppNetControlService`、`OplusHansConnectivityManager`、夜间联网白名单等 | 保持 GMS/GSF/Play 在线：丢弃禁网规则、补夜间联网白名单、跳过弱信号与深睡断网 |
+| Doze 白名单 | `OplusDeviceIdleFix` | `OplusDeviceIdleHelper`、`OplusGoogleRestrictionHelper`、`OplusDeepSleepHelper` | 补回国行 Doze 列表里被删掉的 Google 条目，并放行其闹钟 |
+| 电池封网 | `OplusBatteryNetworkFix` | `com.oplus.battery` 进程内的联网策略写入 | 把电池服务在 Google 探测失败后写入的 `POLICY_REJECT_ALL` 改为不限制 |
 | 通知保留 | `KeepNotification` | `NotificationManagerService#cancelAllNotificationsInt` | 可选：阻止系统在应用停止时清除已有通知 |
 
 ### 信任模型
@@ -225,7 +228,7 @@ keyPassword=…
 
 ## 安装
 
-1. LSPosed 中启用模块，作用域勾选 **系统框架**，重启手机；框架需实现 libxposed API 101+（LSPosed v2.0.0+ 或其维护分支；v1.9.x 这类只支持 API 100 的框架无法加载本模块）；
+1. LSPosed 中启用模块，作用域勾选 **系统框架**（可选 **电池**，用于拦截电池服务的 GMS 封网写入），重启手机；框架需实现 libxposed API 101+（LSPosed v2.0.0+ 或其维护分支；v1.9.x 这类只支持 API 100 的框架无法加载本模块）；
 2. 打开应用，在「应用」页放行需要推送的应用（或设置中「放行所有包含 FCM 的应用」），确认这些应用**通知已开启**（状态页 FAIL 会提示，横幅可一键开启）；
 3. 压制后台的模块（如 NoActive）请确保 **GMS 在其白名单**、并开启其自身的 FCM 救援开关——两个 FCMFix 系模块不要同时启用。
 
@@ -258,7 +261,8 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 | --- | --- | --- | --- |
 | 目标系统 | Android 10–15 通用 | 国行 ColorOS 16/17 | **OxygenOS 16 / ColorOS 16 系**（Android 16 实测） |
 | 启动闸门 | 1 处（旧路径） | 7 组 | **7 组（移植）+ 旧路径保留** |
-| 诊断 | logcat | 状态/应用/时间线三页 + 报告导出 | **同左**（电池进程行裁剪，国际版无电池作用域） |
+| GMS 侧修复 | ✗ | Google 联网 / Doze / 电池封网 | **同左（三组已移植，19 组 hook）** |
+| 诊断 | logcat | 状态/应用/时间线三页 + 报告导出 | **同左 + 命中计数 / 回调异常 / 版本一致性 / 模块日志** |
 | 一键开启通知 | ✗ | ✗ | **✓** |
 | 自动放行 | ✗ | ✓ | **✓（完整移植，含 excludeList）** |
 | libxposed API | 101 | 100+ | **102**（min 101 保持兼容） |

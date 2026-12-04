@@ -5,6 +5,9 @@ import com.kooritea.fcmfix.xposed.AutoStartFix;
 import com.kooritea.fcmfix.xposed.BroadcastFix;
 import com.kooritea.fcmfix.xposed.KeepNotification;
 import com.kooritea.fcmfix.xposed.MiuiLocalNotificationFix;
+import com.kooritea.fcmfix.xposed.OplusBatteryNetworkFix;
+import com.kooritea.fcmfix.xposed.OplusDeviceIdleFix;
+import com.kooritea.fcmfix.xposed.OplusGoogleServiceFix;
 import com.kooritea.fcmfix.xposed.OplusProxyFix;
 import com.kooritea.fcmfix.xposed.OplusStartupFix;
 import com.kooritea.fcmfix.xposed.PowerkeeperFix;
@@ -14,6 +17,10 @@ import com.kooritea.fcmfix.xposed.XposedModule;
 import io.github.libxposed.api.XposedModuleInterface;
 
 public class XposedMain extends io.github.libxposed.api.XposedModule {
+
+    /** Set once the framework process is hooked; battery classes also load there. */
+    private static boolean systemServer = false;
+    private static boolean batteryHooked = false;
 
     /**
      * API 102 entry: the framework instantiates this class without arguments and calls its own
@@ -51,6 +58,7 @@ public class XposedMain extends io.github.libxposed.api.XposedModule {
     public void onSystemServerStarting(SystemServerStartingParam param) {
         XposedBridge.init(this);
         XposedModule.setSelfPackageName("android");
+        systemServer = true;
 
         ClassLoader classLoader = param.getClassLoader();
         XposedBridge.log("[fcmfix] start hook com.android.server.am.ActivityManagerService/com.android.server.am.BroadcastController");
@@ -65,6 +73,16 @@ public class XposedMain extends io.github.libxposed.api.XposedModule {
         XposedBridge.log("[fcmfix] start hook OplusAppStartupManager startup gates");
         new OplusStartupFix(classLoader);
 
+        // Keeps Google core services online: ColorOS "Google restricted" state, Hans GMS masks,
+        // weak-signal/deep-sleep network cuts, the battery's post-unlock firewall rule and the
+        // OAppNetControl per-app network bans.
+        XposedBridge.log("[fcmfix] start hook Google core service restrictions");
+        new OplusGoogleServiceFix(classLoader);
+
+        // Restores the Google entries the CN regional Doze list omits, plus their alarms.
+        XposedBridge.log("[fcmfix] start hook com.android.server.OplusDeviceIdleHelper");
+        new OplusDeviceIdleFix(classLoader);
+
         XposedBridge.log("[fcmfix] com.android.server.notification.NotificationManagerService");
         new KeepNotification(classLoader);
 
@@ -75,6 +93,15 @@ public class XposedMain extends io.github.libxposed.api.XposedModule {
     @Override
     public void onPackageReady(XposedModuleInterface.PackageReadyParam param) {
         XposedBridge.init(this);
+
+        // Battery runs in process com.oplus.athena, which the persistent Athena app (same system
+        // uid) starts first, so Battery is normally not that process's first package.
+        if ("com.oplus.battery".equals(param.getPackageName()) && !systemServer && !batteryHooked) {
+            batteryHooked = true;
+            XposedModule.setSelfPackageName("com.oplus.battery");
+            XposedBridge.log("[fcmfix] start hook com.oplus.battery GMS network policy");
+            new OplusBatteryNetworkFix(param.getClassLoader());
+        }
 
         if ("com.google.android.gms".equals(param.getPackageName()) && param.isFirstPackage()) {
             XposedModule.setSelfPackageName("com.google.android.gms");

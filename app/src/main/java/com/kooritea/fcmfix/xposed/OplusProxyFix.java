@@ -1,6 +1,5 @@
 package com.kooritea.fcmfix.xposed;
 
-import android.content.pm.PackageManager;
 import android.os.SystemClock;
 import android.os.WorkSource;
 
@@ -130,21 +129,6 @@ public class OplusProxyFix extends XposedModule {
                 }
             });
         }
-    }
-
-    private static int getTargetUidFromPackageName(String packageName) {
-        // Convert package name to UID
-        if (packageName != null) {
-            try {
-                PackageManager pm = context.getPackageManager();
-                return pm.getPackageUid(packageName, 0);
-            } catch (PackageManager.NameNotFoundException e) {
-                printLog("error: Package not found: " + packageName);
-            }
-        }
-
-        // Default to an invalid UID if we couldn't determine the target
-        return -1;
     }
 
     public static void unfreeze(String target) {
