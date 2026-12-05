@@ -391,6 +391,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun setKeepNotifications(enabled: Boolean) = updateConfig { it.copy(keepNotifications = enabled) }
 
+    override fun setNoActiveCompat(enabled: Boolean) = updateConfig { it.copy(noActiveCompat = enabled) }
+
     override fun allowAllFcm() {
         val fcm = apps.value?.filter { it.includeFcm }?.map { it.packageName } ?: return
         updateConfig { config ->

@@ -51,6 +51,17 @@ class StatusReportTest {
         StatusReport.build(env(), status).rows(Page.OVERVIEW).first { it.title == "系统框架 Hook" }
 
     @Test
+    fun noActiveRowIsOptional() {
+        val off = StatusReport.build(env(), snapshot()).rows(Page.OVERVIEW)
+        assertTrue(off.none { it.title == "第三方冻结模块" })
+
+        val enabled = snapshot().copy(noActiveCompat = true, noActive = 1)
+        val row = StatusReport.build(env(), enabled).rows(Page.OVERVIEW)
+            .first { it.title == "第三方冻结模块" }
+        assertEquals(SelfCheck.Level.WARN, row.level)
+    }
+
+    @Test
     fun staleModuleBuildIsWarned() {
         val status = snapshot(mapOf("android" to loaded(version = 99)))
         val row = hookRow(status)

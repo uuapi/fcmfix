@@ -126,6 +126,8 @@ interface AppActions {
     fun setAutoAllow(enabled: Boolean)
     fun setAutoEnableNotify(enabled: Boolean)
     fun setKeepNotifications(enabled: Boolean)
+    /** Optional: report whether a NoActive-style freezer is installed and how to let pushes through. */
+    fun setNoActiveCompat(enabled: Boolean)
     fun allowAllFcm()
     fun clearAllowed()
     fun enableNotifications(packageName: String)
@@ -154,6 +156,7 @@ interface AppActions {
         override fun setAutoAllow(enabled: Boolean) = Unit
         override fun setAutoEnableNotify(enabled: Boolean) = Unit
         override fun setKeepNotifications(enabled: Boolean) = Unit
+        override fun setNoActiveCompat(enabled: Boolean) = Unit
         override fun allowAllFcm() = Unit
         override fun clearAllowed() = Unit
         override fun enableNotifications(packageName: String) = Unit

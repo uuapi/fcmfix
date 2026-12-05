@@ -41,7 +41,7 @@
 
 | 增量 | 内容 |
 |---|---|
-| **Hook 扩展** | 从 [FCMFix ColorOS](https://github.com/Artifical0/fcmfix-oneplus15-coloros16) 移植 **7 组 oplus 启动闸门旁路**（上游只旁路 1 个点），覆盖 ColorOS/OxygenOS 16 迁移后的全部拦截位置；并移植其 **GMS 侧修复**（Google 服务联网策略、Doze 白名单、电池封网），system_server 内共 **19 组** hook，另有一组运行在 `com.oplus.battery` 进程；自动放行的 `FcmPackages` 应用扫描一并移植 |
+| **Hook 扩展** | 从 [FCMFix ColorOS](https://github.com/Artifical0/fcmfix-oneplus15-coloros16) 移植 **7 组 oplus 启动闸门旁路**（上游只旁路 1 个点），覆盖 ColorOS/OxygenOS 16 迁移后的全部拦截位置；并移植其 **GMS 侧修复**（Google 服务联网策略、Doze 白名单、电池封网）与 **Hans 冻结窗口**（场景冻结 / cgroup 快速冻结 / 后台任务 / Osense 场景代理），system_server 内共 **23 组** hook，另有一组运行在 `com.oplus.battery` 进程；自动放行的 `FcmPackages` 应用扫描一并移植 |
 | **诊断后端** | 移植完整自检栈：FCM 连接 sock_diag 监测、hook 组状态上报（含**命中计数 / 回调异常 / 加载版本**）、`FCM trusted sender` 投递日志、推送/事件时间线、Root 报告导出 |
 | **UI 重写** | Jetpack Compose + Material 3 全新界面（状态 / 应用 / 时间线 / 设置四页），动态取色，**自动放行开关**与**一键开启通知** |
 
@@ -114,6 +114,10 @@ flowchart TB
 | 旧自启动路径 | `AutoStartFix` | `BroadcastQueue(Injector/Impl/ModernStubImpl)#checkApplicationAutoStart` 等 6 处 | 上游原逻辑保留（含 MIUI/HyperOS） |
 | 广播代理 | `OplusProxyFix` | `OplusProxyBroadcast#shouldProxy`（8 参） | FCM 广播返回 `NOT_INCLUDE`，不经 Osense 代理 |
 | 代理唤醒锁 | `OplusProxyFix` | `OplusProxyWakeLock#unfreezeIfNeed`（3/4 参运行时探测后缓存） | 推送时解冻目标 UID |
+| Hans 场景冻结 | `OplusProxyFix` | `HansSceneManager#freeze / freezeDirectlyForSceneCombo / freezeAndTransState / freezeViaSM` | 推送窗口内的 UID 返回 IMPORTANT，不再重新冻结 |
+| Hans cgroup 冻结 | `OplusProxyFix` | `HansCGroup#hansFreezeLocked`、`FastFreezeEnter` / `fastFreezeEnter` | 锁屏快速冻结路径同样放行窗口内的 UID |
+| Hans 后台任务 | `OplusProxyFix` | `OplusHansManager#checkJobIfRestricted` | 推送后应用调度的 sync / WorkManager 任务不被 Hans 拦 |
+| Osense 场景代理 | `OplusProxyFix` | `BroadcastProxyAction#enqueueProxyBroadcastLocked` | 可信 FCM 广播不进入场景代理队列 |
 | Hans GMS 限制 | `OplusProxyFix` | `OplusBgSceneManager#registerGmsRestrictObserver / updateGmsRestrict`、`OplusStartupStrategy#isGoogleRestricInfoOn` | 置空 / 返回 false |
 | Google 服务联网 | `OplusGoogleServiceFix` | `OplusStartupStrategy#isGoogleRestricInfoOn`、`OAppNetControlService`、`OplusHansConnectivityManager`、夜间联网白名单等 | 保持 GMS/GSF/Play 在线：丢弃禁网规则、补夜间联网白名单、跳过弱信号与深睡断网 |
 | Doze 白名单 | `OplusDeviceIdleFix` | `OplusDeviceIdleHelper`、`OplusGoogleRestrictionHelper`、`OplusDeepSleepHelper` | 补回国行 Doze 列表里被删掉的 Google 条目，并放行其闹钟 |
@@ -138,6 +142,13 @@ flowchart LR
 - **发送方核验**：广播路径读取 `BroadcastRecord.callingUid`；服务路径按 `OplusAttribution` 中经国行固件核对的 **3 张参数位签名表**定位调用方 UID（未知签名 fail-closed 并记 `Unsupported Oplus delivery signature`）——防止恶意应用伪造 GMS 广播为自己解锁启动闸门；
 - **动作域限定**：只处理 `FcmTrust` 中的 FCM action 集合（`c2dm.intent.RECEIVE` / `MESSAGING_EVENT` / `INSTANCE_ID_EVENT`）；
 - **投递窗口**：可信投递为目标 UID 建立 20 秒窗口（`FcmDeliveryWindow`），供 service 闸门判断“应用自己 bind 自己的 `FirebaseMessagingService`”这类回环场景。
+
+### 与第三方冻结模块共存（可选）
+
+NoActive（`cn.myflv.noactive`）一类冻结模块在 system_server 里把已冻结进程的广播**直接丢弃**，只有它自己的「接收 FCM」开关或 FCM 列表能让它在收到 `c2dm.intent.RECEIVE` 时解冻 15 秒（Pro v400 实测：`u5/f.java` 的 `FCM推送` 分支）。这段逻辑位于它自己的 class loader，本模块无法改动，因此只提供可选检查：
+
+- 设置 → **兼容性 → NoActive 兼容检查**（默认关闭，绝大多数设备不需要）；
+- 打开后状态页多一行「第三方冻结模块」：未安装显示正常；已安装则提示去 NoActive 里开启「接收 FCM」或把应用加入其 FCM 列表，避免推送被它静默丢弃。
 
 ---
 
@@ -261,7 +272,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 | --- | --- | --- | --- |
 | 目标系统 | Android 10–15 通用 | 国行 ColorOS 16/17 | **OxygenOS 16 / ColorOS 16 系**（Android 16 实测） |
 | 启动闸门 | 1 处（旧路径） | 7 组 | **7 组（移植）+ 旧路径保留** |
-| GMS 侧修复 | ✗ | Google 联网 / Doze / 电池封网 | **同左（三组已移植，19 组 hook）** |
+| GMS 侧修复 | ✗ | Google 联网 / Doze / 电池封网 | **同左（三组已移植，23 组 hook）** |
 | 诊断 | logcat | 状态/应用/时间线三页 + 报告导出 | **同左 + 命中计数 / 回调异常 / 版本一致性 / 模块日志** |
 | 一键开启通知 | ✗ | ✗ | **✓** |
 | 自动放行 | ✗ | ✓ | **✓（完整移植，含 excludeList）** |

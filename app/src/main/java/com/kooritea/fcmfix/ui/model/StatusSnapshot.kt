@@ -50,6 +50,10 @@ data class StatusSnapshot(
     val gmsPolicy: Int = SelfCheck.UNKNOWN,
     val gmsBucket: Int = SelfCheck.UNKNOWN,
     val gmsDoze: Int = SelfCheck.UNKNOWN,
+    /** 1 when a known third-party freezer (NoActive) is installed, 0 when not. */
+    val noActive: Int = SelfCheck.UNKNOWN,
+    /** True when the optional NoActive-compatibility check is enabled. */
+    val noActiveCompat: Boolean = false,
     val settings: List<String>? = null,
     val fcmState: Int = SelfCheck.UNKNOWN,
     val fcmRemote: String? = null,
@@ -103,6 +107,8 @@ data class StatusSnapshot(
                 gmsPolicy = status.getInt(SelfCheck.KEY_GMS_POLICY, SelfCheck.UNKNOWN),
                 gmsBucket = status.getInt(SelfCheck.KEY_GMS_BUCKET, SelfCheck.UNKNOWN),
                 gmsDoze = status.getInt(SelfCheck.KEY_GMS_DOZE, SelfCheck.UNKNOWN),
+                noActive = status.getInt(SelfCheck.KEY_NOACTIVE, SelfCheck.UNKNOWN),
+                noActiveCompat = status.getBoolean(SelfCheck.KEY_NOACTIVE_COMPAT, false),
                 settings = status.getStringArrayList(SelfCheck.KEY_SETTINGS),
                 fcmState = status.getInt(SelfCheck.KEY_FCM_STATE, SelfCheck.UNKNOWN),
                 fcmRemote = status.getString(SelfCheck.KEY_FCM_REMOTE),

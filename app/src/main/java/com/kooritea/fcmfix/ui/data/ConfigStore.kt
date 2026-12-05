@@ -17,6 +17,12 @@ data class ModuleConfig(
     val autoEnableNotify: Boolean = false,
     /** disableAutoCleanNotification */
     val keepNotifications: Boolean = false,
+    /**
+     * Optional check for NoActive-style freezers: they drop broadcasts to frozen processes, so
+     * the status page reports whether one is installed and what to enable there. Off by default
+     * because most devices do not run one.
+     */
+    val noActiveCompat: Boolean = false,
 ) {
     /** Same rule as ConfigSnapshot.allows in system_server. */
     fun allows(packageName: String, includeFcm: Boolean): Boolean =
@@ -58,6 +64,7 @@ object ConfigStore {
             autoAllowFcm = pref.getBoolean(ConfigSnapshot.AUTO_ALLOW_FCM, false),
             autoEnableNotify = pref.getBoolean("autoEnableNotify", false),
             keepNotifications = pref.getBoolean("disableAutoCleanNotification", false),
+            noActiveCompat = pref.getBoolean(ConfigSnapshot.NOACTIVE_COMPAT, false),
         )
     }
 
@@ -72,6 +79,7 @@ object ConfigStore {
             .putBoolean(ConfigSnapshot.AUTO_ALLOW_FCM, config.autoAllowFcm)
             .putBoolean("autoEnableNotify", config.autoEnableNotify)
             .putBoolean("disableAutoCleanNotification", config.keepNotifications)
+            .putBoolean(ConfigSnapshot.NOACTIVE_COMPAT, config.noActiveCompat)
             .commit()
         check(saved) { "配置写入失败" }
         if (Build.VERSION.SDK_INT < 34) return false

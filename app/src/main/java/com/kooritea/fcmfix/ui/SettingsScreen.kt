@@ -107,6 +107,16 @@ fun SettingsScreen(
                     ) { confirmClearAll = true }
                 }
             }
+            item { SectionHeader("兼容性") }
+            item {
+                GroupCard {
+                    SwitchRow(
+                        R.drawable.ic_guide, "NoActive 兼容检查",
+                        "检测是否装了 NoActive 等冻结模块。它们会丢弃已冻结应用的广播，只放行自己「接收 FCM」开关或 FCM 列表内的应用；开启后状态页会提示当前情况",
+                        config?.noActiveCompat == true, editable, actions::setNoActiveCompat,
+                    )
+                }
+            }
             item { SectionHeader("报告") }
             item {
                 GroupCard {

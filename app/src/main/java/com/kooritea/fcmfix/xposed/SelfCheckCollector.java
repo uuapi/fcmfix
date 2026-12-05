@@ -35,6 +35,8 @@ import java.util.TreeSet;
  */
 final class SelfCheckCollector {
     private static final String GMS = "com.google.android.gms";
+    /** Third-party freezer whose broadcast hook drops FCM deliveries to frozen processes. */
+    private static final String NOACTIVE = "cn.myflv.noactive";
     private static final int MAX_APPS = 300;
     /**
      * Time budget for the per-app binder queries. The answer crosses an ordered broadcast with
@@ -84,6 +86,11 @@ final class SelfCheckCollector {
         out.putInt(SelfCheck.KEY_GMS_POLICY, gmsUid < 0 ? SelfCheck.UNKNOWN : networkPolicy(gmsUid));
         out.putInt(SelfCheck.KEY_GMS_BUCKET, standbyBucket(context, GMS));
         out.putInt(SelfCheck.KEY_GMS_DOZE, dozeWhitelisted(context, GMS));
+        boolean noActiveCompat = config != null && config.noActiveCompat();
+        out.putBoolean(SelfCheck.KEY_NOACTIVE_COMPAT, noActiveCompat);
+        if (noActiveCompat) {
+            out.putInt(SelfCheck.KEY_NOACTIVE, packageInstalled(context, NOACTIVE) ? 1 : 0);
+        }
 
         // Report the last sample and request a new one off-thread: this runs on a binder thread,
         // where a sock_diag dump could block for seconds and eat the per-app budget below.
@@ -235,8 +242,16 @@ final class SelfCheckCollector {
         }
     }
 
-    private static int dozeWhitelisted(Context context, String name) {
+    private static boolean packageInstalled(Context context, String name) {
         try {
+            context.getPackageManager().getPackageInfo(name, 0);
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    private static int dozeWhitelisted(Context context, String name) {        try {
             return context.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(name) ? 1 : 0;
         } catch (Throwable e) {
             return SelfCheck.UNKNOWN;

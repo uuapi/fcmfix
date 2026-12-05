@@ -46,6 +46,16 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void noActiveWarnsOnlyWhenInstalled() {
+        assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.noActive(SelfCheck.UNKNOWN).level);
+        assertEquals(SelfCheck.Level.OK, SelfCheck.noActive(0).level);
+
+        SelfCheck.Verdict installed = SelfCheck.noActive(1);
+        assertEquals(SelfCheck.Level.WARN, installed.level);
+        assertTrue(installed.hint, installed.hint.contains("接收 FCM"));
+    }
+
+    @Test
     public void configSyncComparesRemoteWithLocal() {
         assertEquals(SelfCheck.Level.FAIL, SelfCheck.configSync(false, 0, false, 0, false).level);
         assertEquals(SelfCheck.Level.WARN, SelfCheck.configSync(true, 2, false, 1, false).level);

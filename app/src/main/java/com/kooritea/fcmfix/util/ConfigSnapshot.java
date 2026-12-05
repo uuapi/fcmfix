@@ -9,6 +9,8 @@ import java.util.Set;
 /** One immutable view of one RemotePreferences read; partial updates are never published. */
 public final class ConfigSnapshot {
     public static final String AUTO_ALLOW_FCM = "autoAllowFcm";
+    /** Optional NoActive-compatibility check; off unless the user turns it on. */
+    public static final String NOACTIVE_COMPAT = "noActiveCompat";
 
     /** Apps the user ticked by hand. */
     public final Set<String> allowList;
@@ -20,7 +22,7 @@ public final class ConfigSnapshot {
         allowList = packageSet(values, "allowList");
         excludeList = packageSet(values, "excludeList");
         Map<String, Boolean> flags = new HashMap<>();
-        for (String key : new String[]{"disableAutoCleanNotification", AUTO_ALLOW_FCM}) {
+        for (String key : new String[]{"disableAutoCleanNotification", AUTO_ALLOW_FCM, NOACTIVE_COMPAT}) {
             Object value = values.get(key);
             if (value != null && !(value instanceof Boolean)) throw new IllegalArgumentException("Invalid " + key);
             flags.put(key, Boolean.TRUE.equals(value));
@@ -30,6 +32,10 @@ public final class ConfigSnapshot {
 
     public boolean autoAllowFcm() {
         return options.get(AUTO_ALLOW_FCM);
+    }
+
+    public boolean noActiveCompat() {
+        return options.get(NOACTIVE_COMPAT);
     }
 
     /** Whether a push to this package is let through; fcmPackages are the installed FCM apps. */

@@ -23,6 +23,10 @@ public final class SelfCheck {
     public static final String KEY_GMS_POLICY = "check.gmsPolicy";
     public static final String KEY_GMS_BUCKET = "check.gmsBucket";
     public static final String KEY_GMS_DOZE = "check.gmsDoze";
+    /** 1 when a known third-party freezer (NoActive) is installed, 0 when not. */
+    public static final String KEY_NOACTIVE = "check.noActive";
+    /** True when the optional NoActive-compatibility check is enabled in the module app. */
+    public static final String KEY_NOACTIVE_COMPAT = "check.noActiveCompat";
     /** "name=value" lines of system settings the issue guide asks about. */
     public static final String KEY_SETTINGS = "check.settings";
     /** Packages system_server lets through, each with an APP_PREFIX + package Bundle. */
@@ -132,6 +136,20 @@ public final class SelfCheck {
         if (state < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
         if (state > 0) return new Verdict(Level.OK, "已加入", null);
         return new Verdict(Level.FAIL, "未加入", "GMS 不在电池优化白名单里，熄屏后长连接可能被限制；可在系统设置的电池优化中忽略 GMS");
+    }
+
+    /**
+     * NoActive (and forks) freeze a process and drop its broadcasts unless its own "receive FCM"
+     * switch is on or the app is in its FCM list. Its hook lives in the same system_server and
+     * cannot be reached from another module's class loader, so the only reliable fix is a setting
+     * on its side; report it instead of silently losing pushes.
+     */
+    public static Verdict noActive(int state) {
+        if (state < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
+        if (state == 0) return new Verdict(Level.OK, "未安装", null);
+        return new Verdict(Level.WARN, "已安装 NoActive",
+                "NoActive 会丢弃已冻结进程的广播，只有它自己的「接收 FCM」开关或 FCM 列表能放行；"
+                        + "请在 NoActive 中开启该开关，或把需要推送的应用加入其列表，否则推送会被它拦掉");
     }
 
     public static Verdict configSync(boolean remoteLoaded, int remoteManual, boolean remoteAuto,

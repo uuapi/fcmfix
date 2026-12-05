@@ -1,9 +1,12 @@
 package com.kooritea.fcmfix.xposed;
 
+import android.content.Intent;
 import android.os.SystemClock;
 import android.os.WorkSource;
 
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.kooritea.fcmfix.util.XposedUtils;
@@ -13,6 +16,9 @@ import com.kooritea.fcmfix.libxposed.XC_MethodReplacement;
 import com.kooritea.fcmfix.libxposed.XposedBridge;
 import com.kooritea.fcmfix.libxposed.XposedHelpers;
 
+import static com.kooritea.fcmfix.util.HookResults.findEnumConstant;
+import static com.kooritea.fcmfix.xposed.OplusHooks.*;
+
 public class OplusProxyFix extends XposedModule {
 
     private static Object s_oplusProxyWakeLock = null;
@@ -20,6 +26,15 @@ public class OplusProxyFix extends XposedModule {
     private static volatile boolean s_signatureDetected = false;
 
     private static final long FCM_DELIVERY_WINDOW_MS = com.kooritea.fcmfix.util.FcmDeliveryWindow.WINDOW_MS;
+
+    private static final String OPLUS_HANS_SCENE_MANAGER =
+            "com.android.server.hans.scene.HansSceneManager";
+    private static final String OPLUS_HANS_CGROUP =
+            "com.android.server.hans.freeze.HansCGroup";
+    private static final String OPLUS_HANS_MANAGER =
+            "com.android.server.am.OplusHansManager";
+    private static final String OPLUS_BROADCAST_PROXY_ACTION =
+            "com.android.server.am.BroadcastProxyAction";
 
     /**
      * ColorOS can unfreeze an FCM target, deliver the broadcast and freeze it again about
@@ -55,6 +70,10 @@ public class OplusProxyFix extends XposedModule {
         } catch (Throwable e) {
             printLog("hook error isGoogleRestricInfoOn:" + e.getMessage());
         }
+        runHook("HansSceneManager FCM window", this::startHookHansFcmWindow);
+        runHook("HansCGroup FCM window", this::startHookHansCGroupFcmWindow);
+        runHook("Hans job FCM window", this::startHookHansJobWindow);
+        runHook("CpnProxy broadcast", this::startHookCpnProxyBroadcast);
         /*
         try {
             this.startHookIsGmsApp(); // 阻止Hans对GMS进行特殊处理
@@ -201,6 +220,181 @@ public class OplusProxyFix extends XposedModule {
         if (sFcmDeliveryWindows.contains(uid, SystemClock.elapsedRealtime())) return true;
         sFcmDeliveryPackages.remove(uid);
         return false;
+    }
+
+    static String getFcmDeliveryPackage(int uid) {
+        String packageName = sFcmDeliveryPackages.get(uid);
+        return packageName == null ? "uid:" + uid : packageName;
+    }
+
+    /**
+     * Apps such as Gmail react to an FCM tickle by scheduling a sync/WorkManager job, which Hans
+     * blocks for background apps. Only the UID inside its FCM delivery window is exempted.
+     */
+    private void startHookHansJobWindow() {
+        Class<?> hansClass = XposedHelpers.findClassIfExists(OPLUS_HANS_MANAGER, classLoader);
+        if (hansClass == null) throw new NoClassDefFoundError(OPLUS_HANS_MANAGER);
+
+        int hooks = 0;
+        for (Method method : hansClass.getDeclaredMethods()) {
+            Class<?>[] types = method.getParameterTypes();
+            if (!"checkJobIfRestricted".equals(method.getName()) || !isBooleanType(method.getReturnType())
+                    || types.length < 2 || types[0] != int.class) {
+                continue;
+            }
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    int uid = (Integer) param.args[0];
+                    if (isInFcmDeliveryWindow(uid)) {
+                        printLog("Oplus FCM job-restriction bypass: pkg="
+                                + getFcmDeliveryPackage(uid) + ", uid=" + uid, true);
+                        param.setResult(false);
+                    }
+                }
+            });
+            hooks++;
+            printLog("Oplus Hans job FCM-window hook active: " + describeMethod(method));
+        }
+        if (hooks == 0) throw new NoSuchMethodError("OplusHansManager#checkJobIfRestricted");
+    }
+
+    /** Keep Hans from refreezing the just-woken target while it handles the push. */
+    private void startHookHansFcmWindow() {
+        Class<?> sceneClass = XposedHelpers.findClassIfExists(OPLUS_HANS_SCENE_MANAGER, classLoader);
+        if (sceneClass == null) throw new NoClassDefFoundError(OPLUS_HANS_SCENE_MANAGER);
+
+        int hooks = 0;
+        for (Method method : sceneClass.getDeclaredMethods()) {
+            String name = method.getName();
+            if (!"freeze".equals(name)
+                    && !"freezeDirectlyForSceneCombo".equals(name)
+                    && !"freezeAndTransState".equals(name)
+                    && !"freezeViaSM".equals(name)) {
+                continue;
+            }
+            if (method.getParameterTypes().length == 0) continue;
+            boolean stateMachineOnly = "freezeViaSM".equals(name)
+                    && method.getReturnType() == void.class;
+            Object important = stateMachineOnly
+                    ? null : findEnumConstant(method.getReturnType(), "IMPORTANT");
+            if (!stateMachineOnly && important == null) continue;
+
+            final Object noFreezeResult = important;
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.args.length == 0 || param.args[0] == null) return;
+                    int uid = getHansPackageUid(param.args[0]);
+                    if (uid >= 0 && isInFcmDeliveryWindow(uid)) {
+                        printLog("Oplus FCM Hans-freeze bypass: pkg="
+                                + getFcmDeliveryPackage(uid) + ", uid=" + uid
+                                + ", method=" + method.getName(), true);
+                        param.setResult(noFreezeResult);
+                    }
+                }
+            });
+            hooks++;
+            printLog("Oplus Hans FCM-window hook active: " + describeMethod(method));
+        }
+        if (hooks == 0) throw new NoSuchMethodError("HansSceneManager freeze methods");
+    }
+
+    /**
+     * The lock-screen Fast Freezer can bypass HansSceneManager's regular freeze methods on
+     * cgroup v2 devices. Intercept both the package freeze and the direct UID fast-freeze
+     * entry so an in-flight push cannot be suspended through that path either.
+     */
+    private void startHookHansCGroupFcmWindow() {
+        Class<?> cgroupClass = XposedHelpers.findClassIfExists(OPLUS_HANS_CGROUP, classLoader);
+        if (cgroupClass == null) throw new NoClassDefFoundError(OPLUS_HANS_CGROUP);
+
+        int hooks = 0;
+        for (Method method : cgroupClass.getDeclaredMethods()) {
+            if ("hansFreezeLocked".equals(method.getName())
+                    && isBooleanType(method.getReturnType())
+                    && method.getParameterTypes().length > 0
+                    && !method.getParameterTypes()[0].isPrimitive()) {
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (param.args.length == 0 || param.args[0] == null) return;
+                        int uid = getHansPackageUid(param.args[0]);
+                        if (uid >= 0 && isInFcmDeliveryWindow(uid)) {
+                            printLog("Oplus FCM cgroup-freeze bypass: pkg="
+                                    + getFcmDeliveryPackage(uid) + ", uid=" + uid, true);
+                            param.setResult(false);
+                        }
+                    }
+                });
+                hooks++;
+                printLog("Oplus Hans cgroup hook active: " + describeMethod(method));
+            } else if (isFastFreezeEnter(method)) {
+                XposedBridge.hookMethod(method, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        int uid = (Integer) param.args[0];
+                        if (isInFcmDeliveryWindow(uid)) {
+                            printLog("Oplus FCM fast-freeze bypass: pkg="
+                                    + getFcmDeliveryPackage(uid) + ", uid=" + uid, true);
+                            param.setResult(null);
+                        }
+                    }
+                });
+                hooks++;
+                printLog("Oplus Hans fast-freezer hook active: " + describeMethod(method));
+            }
+        }
+        if (hooks == 0) throw new NoSuchMethodError("HansCGroup freeze methods");
+    }
+
+    /**
+     * ColorOS 17 Osense scene proxy (game / app start / camera) can hold broadcasts for cold
+     * targets. Its action list is loaded from cloud-updatable config, so exempt only a
+     * BroadcastRecord-attributed GMS RECEIVE to an allowlisted target.
+     */
+    private void startHookCpnProxyBroadcast() {
+        Class<?> actionClass = XposedHelpers.findClassIfExists(OPLUS_BROADCAST_PROXY_ACTION, classLoader);
+        if (actionClass == null) throw new NoClassDefFoundError(OPLUS_BROADCAST_PROXY_ACTION);
+
+        int hooks = 0;
+        for (Method method : actionClass.getDeclaredMethods()) {
+            if (!"enqueueProxyBroadcastLocked".equals(method.getName())
+                    || !isBooleanType(method.getReturnType())) {
+                continue;
+            }
+            XposedBridge.hookMethod(method, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    Intent intent = findIntentArgument(param.args);
+                    if (intent == null || !isFCMAction(intent.getAction())) return;
+                    String target = getIntentTarget(intent);
+                    if (trustedDelivery(intent, target, param)) {
+                        printLog("Oplus CpnProxy broadcast bypass: pkg=" + target, true);
+                        param.setResult(false);
+                    }
+                }
+            });
+            hooks++;
+            printLog("Oplus CpnProxy broadcast hook active: " + describeMethod(method));
+        }
+        if (hooks == 0) throw new NoSuchMethodError("BroadcastProxyAction#enqueueProxyBroadcastLocked");
+    }
+
+    private static boolean isFastFreezeEnter(Method method) {
+        String[] types = Arrays.stream(method.getParameterTypes())
+                .map(Class::getName).toArray(String[]::new);
+        return com.kooritea.fcmfix.util.HansSignature.isFastFreezeEnter(
+                method.getName(), method.getReturnType().getName(), types);
+    }
+
+    private static int getHansPackageUid(Object hansPackage) {
+        try {
+            Object uid = XposedHelpers.callMethod(hansPackage, "getUid");
+            return uid instanceof Integer ? (Integer) uid : -1;
+        } catch (Throwable ignored) {
+            return -1;
+        }
     }
 
     private void startHookRegisterGmsRestrictObserver() {
