@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kooritea.fcmfix.BuildConfig
+import com.kooritea.fcmfix.QsTileService
 import com.kooritea.fcmfix.ui.data.AppIcons
 import com.kooritea.fcmfix.ui.data.ConfigStore
 import com.kooritea.fcmfix.ui.data.InstalledApp
@@ -28,6 +29,7 @@ import com.kooritea.fcmfix.ui.data.NetworkProbe
 import com.kooritea.fcmfix.ui.data.ReportExporter
 import com.kooritea.fcmfix.ui.data.RootShell
 import com.kooritea.fcmfix.ui.data.StatusQuery
+import com.kooritea.fcmfix.ui.data.TileStore
 import com.kooritea.fcmfix.ui.model.HostsState
 import com.kooritea.fcmfix.ui.model.LocalConfig
 import com.kooritea.fcmfix.ui.model.AppCheck
@@ -215,6 +217,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         ModuleConnection.start()
         // A package update can reset component states, so the stored choice is re-applied.
         IconStore.apply(app)
+        // The quick settings tile shows 未接通 until the module answers, then its level.
+        viewModelScope.launch {
+            combine(report, connection) { report, connection -> report to connection }
+                .collect { (report, connection) -> publishTileState(report, connection) }
+        }
         viewModelScope.launch {
             connection.collect { state ->
                 when (state) {
@@ -288,6 +295,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             val result = runCatching { NetworkProbe.probe() }.getOrNull()
             if (result != null) mutableReach.value = result
         }
+    }
+
+    /** Keeps the quick settings tile in sync: 未接通 until the module answers, then its level. */
+    private fun publishTileState(report: StatusReport?, connection: ModuleConnection.State) {
+        val summary = report?.summary()
+        val (state, label) = when {
+            connection !is ModuleConnection.State.Bound || summary == null ->
+                TileStore.UNAVAILABLE to "未接通"
+            summary.level == SelfCheck.Level.FAIL -> TileStore.FAIL to "异常"
+            summary.level == SelfCheck.Level.WARN -> TileStore.WARN to "需处理"
+            else -> TileStore.OK to "正常"
+        }
+        TileStore.write(app, state, label)
+        QsTileService.requestUpdate(app)
     }
 
     private fun refreshSoon() {        delayedRefresh?.cancel()

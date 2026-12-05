@@ -1,24 +1,30 @@
 package com.kooritea.fcmfix
 
 import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.kooritea.fcmfix.ui.data.TileStore
 
 /**
- * Recovery entry for a hidden launcher icon. The tile always exists, so the app stays reachable
- * from the quick settings panel after [com.kooritea.fcmfix.ui.data.IconStore] disables the
- * launcher alias.
+ * Recovery entry for a hidden launcher icon, and a one-glance status: the label shows the last
+ * level the app published (未接通 / 正常 / 需处理 / 异常) and tapping opens the app.
  */
 class QsTileService : TileService() {
 
     override fun onStartListening() {
-        qsTile?.apply {
-            label = getString(R.string.app_name)
-            state = Tile.STATE_INACTIVE
-            updateTile()
+        val tile = qsTile ?: return
+        val (stored, label) = TileStore.read(this)
+        tile.state = when (stored) {
+            TileStore.OK -> Tile.STATE_ACTIVE
+            TileStore.WARN -> Tile.STATE_INACTIVE
+            else -> Tile.STATE_UNAVAILABLE
         }
+        tile.label = label
+        tile.updateTile()
     }
 
     override fun onClick() {
@@ -33,6 +39,15 @@ class QsTileService : TileService() {
         } else {
             @Suppress("DEPRECATION")
             startActivityAndCollapse(intent)
+        }
+    }
+
+    companion object {
+        /** Asks the system to call onStartListening again, so a changed status shows up. */
+        fun requestUpdate(context: Context) {
+            runCatching {
+                requestListeningState(context, ComponentName(context, QsTileService::class.java))
+            }
         }
     }
 }
