@@ -145,11 +145,12 @@ jobs:
       run: |
         BT="/usr/local/lib/android/sdk/build-tools/${{ env.BUILD_TOOL_VERSION }}"
         APK="app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk"
+        normalize() { echo "$1" | tr -d '[:space:]:' | tr 'A-F' 'a-f'; }
         # The release key's fingerprint is public, so it is the default; vars.SIGNING_CERT_SHA256
-        # overrides it after a key rotation.
-        EXPECTED="${CONFIGURED_CERT_SHA256:-714b30215f12ce6aaa2388b33c8f3766f19b35e09856b5dabf0f06c929ac5009}"
-        ACTUAL=$("$BT/apksigner" verify --print-certs "$APK" \
-          | awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}' | tr -d '[:space:]' | tr 'A-F' 'a-f')
+        # overrides it after a key rotation. Both sides are normalized (case, spaces, colons).
+        EXPECTED=$(normalize "${CONFIGURED_CERT_SHA256:-714b30215f12ce6aaa2388b33c8f3766f19b35e09856b5dabf0f06c929ac5009}")
+        ACTUAL=$(normalize "$("$BT/apksigner" verify --print-certs "$APK" \
+          | awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}')")
         echo "signing certificate SHA-256: $ACTUAL"
         echo "expected certificate SHA-256: $EXPECTED"
         if [ -z "$ACTUAL" ]; then
