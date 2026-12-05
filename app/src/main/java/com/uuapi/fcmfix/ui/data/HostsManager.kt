@@ -23,6 +23,44 @@ object HostsManager {
         val entryCount: Int = 0,
     )
 
+    /**
+     * Who currently owns /system/etc/hosts. Another hosts module (bindhost, ad lists) means our
+     * mount would hide theirs and theirs would hide ours on the next boot, so the feature refuses
+     * instead of fighting over the file.
+     */
+    data class Owner(
+        val mountedFrom: String? = null,
+        val moduleFiles: List<String> = emptyList(),
+        val adBlockLines: Int = 0,
+    ) {
+        /** Our own file is the one mounted. */
+        val ours: Boolean get() = mountedFrom?.contains(DIR) == true
+
+        val takenByAnother: Boolean get() = !ours && (moduleFiles.isNotEmpty() || adBlockLines > 0)
+    }
+
+    fun owner(): Owner {
+        if (!RootShell.available()) return Owner()
+        val mounted = RootShell.run("mount | grep ' $TARGET ' || true").output
+            .lineSequence()
+            .firstOrNull { it.contains(TARGET) }
+            ?.substringBefore(" on ")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val modules = RootShell.run(
+            // A module that ships a hosts file but is disabled in the manager does not mount it.
+            "for d in /data/adb/modules/*/; do " +
+                "[ -f \"\$d/disable\" ] && continue; " +
+                "[ -f \"\${d}system/etc/hosts\" ] && echo \"\${d}system/etc/hosts\"; " +
+                "done 2>/dev/null || true",
+        ).output.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        // Entries that point a host at 0.0.0.0/127.0.0.1 are ad-blocking, not the two localhost lines.
+        val adBlock = RootShell.run(
+            "grep -c -E '^(0\\.0\\.0\\.0|127\\.0\\.0\\.1)[[:space:]]' $TARGET 2>/dev/null || echo 0",
+        ).output.trim().toIntOrNull() ?: 0
+        return Owner(mountedFrom = mounted, moduleFiles = modules, adBlockLines = adBlock)
+    }
+
     /** Downloads and validates a list; throws when the source is unreachable or empty. */
     fun download(url: String): List<HostsFile.Entry> {
         if (!HostsUrl.isValid(url)) throw IllegalArgumentException("数据源地址无效")

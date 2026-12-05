@@ -491,8 +491,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             mutableHosts.update { it.copy(busy = true) }
             try {
                 val reach = NetworkProbe.probe(app)
+                val owner = HostsManager.owner()
                 val decision = HostsDecision.evaluate(
                     NetworkProbe.proxyActive(app), reach.dns, reach.fcm5228,
+                    owner.takenByAnother,
                 )
                 mutableHosts.update { it.copy(verdict = decision.verdict) }
             } finally {
@@ -521,8 +523,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                     return@launch
                 }
                 val reach = NetworkProbe.probe(app)
+                val owner = HostsManager.owner()
                 val decision = HostsDecision.evaluate(
                     NetworkProbe.proxyActive(app), reach.dns, reach.fcm5228,
+                    owner.takenByAnother,
                 )
                 mutableHosts.update { it.copy(verdict = decision.verdict) }
                 if (!decision.allowed) {

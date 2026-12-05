@@ -21,6 +21,22 @@ public final class HostsDecision {
      * @param direct      1 when the direct 5228 probe succeeded, 0 when it failed, -1 unknown
      */
     public static HostsDecision evaluate(boolean proxyActive, int dns, int direct) {
+        return evaluate(proxyActive, dns, direct, false);
+    }
+
+    /**
+     * @param hostsTakenByAnother another module already bind-mounts or ships /system/etc/hosts
+     *                            (bindhost, ad-block lists). Mounting ours would hide theirs, and
+     *                            their next boot mount would hide ours, so the two fight.
+     */
+    public static HostsDecision evaluate(boolean proxyActive, int dns, int direct,
+                                         boolean hostsTakenByAnother) {
+        if (hostsTakenByAnother) {
+            return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,
+                    "hosts 已被其它模块接管",
+                    "检测到 bindhost 一类的 hosts 模块（或去广告条目）。两者都 bind mount "
+                            + "/system/etc/hosts，启用会互相覆盖；请把 mtalk 条目加进那个模块的列表，或先停用它"));
+        }
         if (proxyActive) {
             return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,
                     "代理已接管，无需启用",

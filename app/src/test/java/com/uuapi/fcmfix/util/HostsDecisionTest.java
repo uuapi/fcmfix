@@ -10,6 +10,16 @@ import org.junit.Test;
 public class HostsDecisionTest {
 
     @Test
+    public void anotherHostsModuleTakesPriority() {
+        // bindhost and ad-block lists bind-mount the same file: whoever mounts last wins.
+        HostsDecision decision = HostsDecision.evaluate(false, SelfCheck.DNS_POLLUTED, 0, true);
+        assertFalse(decision.allowed);
+        assertEquals(SelfCheck.Level.WARN, decision.verdict.level);
+        assertTrue(decision.verdict.text, decision.verdict.text.contains("其它模块"));
+        assertTrue(decision.verdict.hint, decision.verdict.hint.contains("bindhost"));
+    }
+
+    @Test
     public void proxyWinsOverHosts() {
         HostsDecision vpn = HostsDecision.evaluate(true, SelfCheck.DNS_GOOGLE, 0);
         assertFalse(vpn.allowed);
