@@ -12,6 +12,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -49,6 +50,8 @@ fun SettingsScreen(
     val editable = config != null
     var confirmAllowAll by rememberSaveable { mutableStateOf(false) }
     var confirmClearAll by rememberSaveable { mutableStateOf(false) }
+    var editingUrl by rememberSaveable { mutableStateOf(false) }
+    var urlDraft by rememberSaveable { mutableStateOf("") }
     val fcmApps = state.apps?.filter { it.includeFcm }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -123,6 +126,31 @@ fun SettingsScreen(
                     )
                 }
             }
+            item { SectionHeader("网络") }
+            item {
+                GroupCard {
+                    SwitchRow(
+                        R.drawable.ic_refresh, "FCM Hosts 优选（需 Root）",
+                        state.hosts.verdict?.let { v -> v.text + (v.hint?.let { h -> " · $h" } ?: "") }
+                            ?: "把 mtalk 域名固定到实测最优 IP；只在没有代理且直连不畅时使用",
+                        state.hosts.enabled, !state.hosts.busy, actions::setHostsEnabled,
+                    )
+                    RowDivider()
+                    ActionRow(
+                        R.drawable.ic_refresh, "立即检测并更新",
+                        if (state.hosts.busy) "正在处理…" else "重新检测网络并拉取最新列表",
+                        enabled = !state.hosts.busy,
+                    ) { actions.updateHosts() }
+                    RowDivider()
+                    ActionRow(
+                        R.drawable.ic_code, "数据源", state.hosts.url,
+                        trailing = R.drawable.ic_chevron_right,
+                    ) {
+                        urlDraft = state.hosts.url
+                        editingUrl = true
+                    }
+                }
+            }
             item { SectionHeader("报告") }
             item {
                 GroupCard {
@@ -153,6 +181,27 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+    if (editingUrl) {
+        AlertDialog(
+            onDismissRequest = { editingUrl = false },
+            title = { Text("FCM Hosts 数据源") },
+            text = {
+                OutlinedTextField(
+                    value = urlDraft,
+                    onValueChange = { urlDraft = it },
+                    singleLine = true,
+                    label = { Text("列表地址") },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    editingUrl = false
+                    actions.setHostsUrl(urlDraft.trim())
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { editingUrl = false }) { Text("取消") } },
+        )
     }
     if (confirmClearAll) {
         AlertDialog(

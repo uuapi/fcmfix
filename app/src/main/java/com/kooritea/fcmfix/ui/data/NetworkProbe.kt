@@ -37,6 +37,21 @@ object NetworkProbe {
         dns = dnsState(),
     )
 
+    /** A VPN network or a system HTTP proxy means a proxy owns the path; hosts must stay off. */
+    fun proxyActive(context: android.content.Context): Boolean {
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val vpn = manager?.let { cm ->
+            cm.allNetworks.any { network ->
+                cm.getNetworkCapabilities(network)
+                    ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+            }
+        } ?: false
+        val httpProxy = android.provider.Settings.Global.getString(
+            context.contentResolver, "http_proxy",
+        )
+        return vpn || !httpProxy.isNullOrBlank()
+    }
+
     private fun tcp(host: String, port: Int): Int = try {
         Socket().use { socket ->
             socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)

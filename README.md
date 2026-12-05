@@ -144,11 +144,30 @@ flowchart LR
 - **投递窗口**：可信投递为目标 UID 建立 20 秒窗口（`FcmDeliveryWindow`），供 service 闸门判断“应用自己 bind 自己的 `FirebaseMessagingService`”这类回环场景。
 
 ### 与第三方冻结模块共存（可选）
-
 NoActive（`cn.myflv.noactive`）一类冻结模块在 system_server 里把已冻结进程的广播**直接丢弃**，只有它自己的「接收 FCM」开关或 FCM 列表能让它在收到 `c2dm.intent.RECEIVE` 时解冻 15 秒（Pro v400 实测：`u5/f.java` 的 `FCM推送` 分支）。这段逻辑位于它自己的 class loader，本模块无法改动，因此只提供可选检查：
 
 - 设置 → **兼容性 → NoActive 兼容检查**（默认关闭，绝大多数设备不需要）；
 - 打开后状态页多一行「第三方冻结模块」：未安装显示正常；已安装则提示去 NoActive 里开启「接收 FCM」或把应用加入其 FCM 列表，避免推送被它静默丢弃。
+
+### FCM Hosts 优选（可选，需 Root）
+
+给**没有代理**的用户准备的兜底：把 `mtalk*.google.com` 固定到实测最优 IP，绕开 DNS 污染和劣质解析。
+
+- 数据源默认 [`fcm-hosts.cagedbird.cn`](https://github.com/cagedbird043/fcm-hosts-next)（每天更新 4 次，12 IPv4 + 12 IPv6），也可在设置里填自己的地址；
+- 只接受 `mtalk.google.com` / `alt{1..8}-mtalk` / `mtalk4` / `mtalk-dev` / `mtalk-staging` 这几个域名，其它一律丢弃（防止 hosts 变成流量劫持入口）；
+- 生效方式：写入 `/data/adb/fcmfix/hosts` → `mount -o bind` 覆盖 `/system/etc/hosts` → 在 `/data/adb/service.d` 放一个开机脚本保持；关闭时解绑并删除脚本与文件，完全可回滚；
+- **代理优先**：检测到 VPN / 系统 HTTP 代理 / fake-ip DNS 时**拒绝启用**，并提示"代理已接管，请在代理里给 `mtalk.google.com` 配 FCM 代理组"；只有"无代理 + 直连不通或被污染"才建议开启。
+
+| 检测结果 | 行为 |
+|---|---|
+| VPN / HTTP 代理 / fake-ip | ❌ 禁止启用，代理优先 |
+| DNS 被污染 | ⚠️ 建议启用 |
+| 直连 5228 正常 | ℹ️ 允许但不建议 |
+| 直连 5228 失败 | ⚠️ 建议启用 |
+
+### 隐藏桌面图标
+
+设置 → 兼容性 → 隐藏桌面图标。桌面入口是一个 `activity-alias`，隐藏时只禁用这个别名，`MainActivity` 仍然可用；**快捷设置磁贴「FCMFix」是恢复入口**（也可 `adb shell am start -n com.kooritea.fcmfix/.MainActivity`）。
 
 ---
 

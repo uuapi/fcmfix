@@ -86,6 +86,7 @@ import com.kooritea.fcmfix.R
 import com.kooritea.fcmfix.ui.data.InstalledApp
 import com.kooritea.fcmfix.ui.data.ModuleConfig
 import com.kooritea.fcmfix.ui.data.ModuleConnection
+import com.kooritea.fcmfix.ui.model.HostsState
 import com.kooritea.fcmfix.ui.model.RowAction
 import com.kooritea.fcmfix.ui.model.StatusReport
 import kotlinx.coroutines.delay
@@ -112,6 +113,8 @@ data class AppUiState(
     val maskReport: Boolean = false,
     /** The launcher alias is disabled; the quick settings tile opens the app instead. */
     val hideIcon: Boolean = false,
+    /** Optional FCM hosts feature: enabled flag, data source and conflict verdict. */
+    val hosts: HostsState = HostsState(),
 ) {
     /** Nothing to show until LSPosed answered (or never will) and the first query returned. */
     val loading: Boolean get() = report == null || connection == ModuleConnection.State.Connecting
@@ -133,6 +136,11 @@ interface AppActions {
 
     /** Hides the launcher alias; the quick settings tile stays as the way back in. */
     fun setHideIcon(enabled: Boolean)
+
+    fun refreshHosts()
+    fun setHostsEnabled(enabled: Boolean)
+    fun updateHosts()
+    fun setHostsUrl(url: String)
     fun allowAllFcm()
     fun clearAllowed()
     fun enableNotifications(packageName: String)
@@ -163,6 +171,10 @@ interface AppActions {
         override fun setKeepNotifications(enabled: Boolean) = Unit
         override fun setNoActiveCompat(enabled: Boolean) = Unit
         override fun setHideIcon(enabled: Boolean) = Unit
+        override fun refreshHosts() = Unit
+        override fun setHostsEnabled(enabled: Boolean) = Unit
+        override fun updateHosts() = Unit
+        override fun setHostsUrl(url: String) = Unit
         override fun allowAllFcm() = Unit
         override fun clearAllowed() = Unit
         override fun enableNotifications(packageName: String) = Unit
@@ -198,6 +210,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
     val lastRefresh by viewModel.lastRefresh.collectAsStateWithLifecycle()
     val maskReport by viewModel.maskReport.collectAsStateWithLifecycle()
     val hideIcon by viewModel.hideIcon.collectAsStateWithLifecycle()
+    val hosts by viewModel.hosts.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     // Re-check on return: pushes may have arrived, or notifications were turned on in settings.
@@ -220,7 +233,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
 
     val state = AppUiState(
         connection, config, apps, report, refreshing, scanning, viewModel.versionName,
-        appCheckPending, lastRefresh, maskReport, hideIcon,
+        appCheckPending, lastRefresh, maskReport, hideIcon, hosts,
     )
     CompositionLocalProvider(LocalIconSource provides viewModel.icons) {
         FcmFixScreen(state, viewModel, snackbar)

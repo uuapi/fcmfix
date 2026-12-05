@@ -18,13 +18,17 @@ import com.kooritea.fcmfix.ui.data.ConfigStore
 import com.kooritea.fcmfix.ui.data.InstalledApp
 import com.kooritea.fcmfix.ui.data.InstalledApps
 import com.kooritea.fcmfix.ui.data.IconStore
+import com.kooritea.fcmfix.ui.data.HostsManager
+import com.kooritea.fcmfix.ui.data.HostsStore
 import com.kooritea.fcmfix.ui.data.MaskStore
 import com.kooritea.fcmfix.ui.data.ModuleConfig
 import com.kooritea.fcmfix.ui.data.ModuleConnection
 import com.kooritea.fcmfix.ui.data.ModuleManifest
 import com.kooritea.fcmfix.ui.data.NetworkProbe
 import com.kooritea.fcmfix.ui.data.ReportExporter
+import com.kooritea.fcmfix.ui.data.RootShell
 import com.kooritea.fcmfix.ui.data.StatusQuery
+import com.kooritea.fcmfix.ui.model.HostsState
 import com.kooritea.fcmfix.ui.model.LocalConfig
 import com.kooritea.fcmfix.ui.model.AppCheck
 import com.kooritea.fcmfix.ui.model.Reachability
@@ -32,6 +36,8 @@ import com.kooritea.fcmfix.ui.model.ReportEnv
 import com.kooritea.fcmfix.ui.model.StatusReport
 import com.kooritea.fcmfix.ui.model.StatusSnapshot
 import com.kooritea.fcmfix.util.HookStatus
+import com.kooritea.fcmfix.util.HostsDecision
+import com.kooritea.fcmfix.util.HostsFile
 import com.kooritea.fcmfix.util.ReportMask
 import com.kooritea.fcmfix.util.SelfCheck
 import io.github.libxposed.service.XposedService
@@ -180,6 +186,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     /** App-local preference: the launcher alias is disabled; the QS tile is the way back. */
     private val mutableHideIcon = MutableStateFlow(IconStore.hidden(app))
     val hideIcon: StateFlow<Boolean> = mutableHideIcon.asStateFlow()
+
+    /** Optional FCM hosts feature: enabled flag, data source and the last conflict verdict. */
+    private val mutableHosts = MutableStateFlow(
+        HostsState(enabled = HostsStore.enabled(app), url = HostsStore.url(app)),
+    )
+    val hosts: StateFlow<HostsState> = mutableHosts.asStateFlow()
 
     private val mutableAppListUnreadable = MutableStateFlow(false)
 
@@ -431,6 +443,79 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         } else {
             message("桌面图标已恢复")
         }
+    }
+
+    override fun refreshHosts() {
+        if (mutableHosts.value.busy) return
+        viewModelScope.launch(Dispatchers.IO) {
+            mutableHosts.update { it.copy(busy = true) }
+            try {
+                val reach = NetworkProbe.probe()
+                val decision = HostsDecision.evaluate(
+                    NetworkProbe.proxyActive(app), reach.dns, reach.fcm5228,
+                )
+                mutableHosts.update { it.copy(verdict = decision.verdict) }
+            } finally {
+                mutableHosts.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    override fun setHostsEnabled(enabled: Boolean) {
+        if (mutableHosts.value.busy) return
+        if (!enabled) {
+            viewModelScope.launch(Dispatchers.IO) {
+                mutableHosts.update { it.copy(busy = true) }
+                val result = HostsManager.disable()
+                HostsStore.setEnabled(app, false)
+                mutableHosts.update { it.copy(enabled = false, busy = false) }
+                message(if (result.ok) "已关闭并还原 hosts" else "还原失败：" + result.output)
+            }
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            mutableHosts.update { it.copy(busy = true) }
+            try {
+                if (!RootShell.available()) {
+                    message("需要 Root：没有可用的 su")
+                    return@launch
+                }
+                val reach = NetworkProbe.probe()
+                val decision = HostsDecision.evaluate(
+                    NetworkProbe.proxyActive(app), reach.dns, reach.fcm5228,
+                )
+                mutableHosts.update { it.copy(verdict = decision.verdict) }
+                if (!decision.allowed) {
+                    message(decision.verdict.text + "：" + (decision.verdict.hint ?: ""))
+                    return@launch
+                }
+                val entries = HostsManager.download(mutableHosts.value.url)
+                val cache = File(app.cacheDir, "fcm-hosts")
+                cache.writeText(HostsFile.render(entries))
+                val result = HostsManager.apply(cache.absolutePath, entries)
+                if (result.ok) {
+                    HostsStore.setEnabled(app, true)
+                    mutableHosts.update { it.copy(enabled = true) }
+                    message("已启用 hosts：" + entries.size + " 条")
+                } else {
+                    message("应用失败：" + result.output)
+                }
+            } catch (e: Throwable) {
+                message("启用失败：" + (e.message ?: e.toString()))
+            } finally {
+                mutableHosts.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    override fun updateHosts() {
+        refreshHosts()
+        if (mutableHosts.value.enabled) setHostsEnabled(true)
+    }
+
+    override fun setHostsUrl(url: String) {
+        HostsStore.setUrl(app, url)
+        mutableHosts.update { it.copy(url = url) }
     }
 
     override fun allowAllFcm() {
