@@ -85,14 +85,16 @@ jobs:
     - name: Verify the release APK kept the Xposed entry
       shell: bash
       run: |
+        set -u
         APK=app/build/outputs/apk/release/app-release-unsigned.apk
         test -f "$APK" || { echo "::error::找不到 $APK"; exit 1; }
-        unzip -l "$APK" | grep -q 'META-INF/xposed/java_init.list' \
+        unzip -l "$APK" > /tmp/apk-entries.txt
+        grep -q 'META-INF/xposed/java_init.list' /tmp/apk-entries.txt \
           || { echo "::error::APK 缺少 META-INF/xposed/java_init.list"; exit 1; }
-        unzip -p "$APK" 'classes*.dex' | grep -a -q 'com/uuapi/fcmfix/XposedMain' \
+        unzip -p "$APK" 'classes*.dex' > /tmp/apk-dex.bin
+        grep -a -q 'com/uuapi/fcmfix/XposedMain' /tmp/apk-dex.bin \
           || { echo "::error::R8 去掉了 com.uuapi.fcmfix.XposedMain，装上不会有任何 hook"; exit 1; }
-        echo "Xposed 入口存在"
-
+        echo "Xposed 入口存在（$(wc -c < /tmp/apk-dex.bin) 字节 dex）"
     # 构建后用个人密钥签名：密钥来自本仓库 Secrets，只在 runner 临时目录存在，
     # job 结束即销毁，不依赖任何外部服务（原先的 signing-center + OIDC 已下线）。
     # vars.SIGNING_CERT_SHA256 配置后，指纹不符会直接失败——防止 Secrets 配错
