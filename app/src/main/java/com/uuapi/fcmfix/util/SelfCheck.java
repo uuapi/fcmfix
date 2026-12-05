@@ -206,7 +206,26 @@ public final class SelfCheck {
      * that issue the Firebase token. 1 reachable, 0 failed, -1 unknown.
      */
     public static Verdict reachability(int fcm, int auth, int fis, int dns) {
+        return reachability(fcm, auth, fis, dns, false);
+    }
+
+    /**
+     * Same verdicts, but aware that a system HTTP proxy carries the traffic: raw sockets then
+     * measure a path apps never use, so a direct timeout is not a failure.
+     *
+     * @param proxied the probes were tunnelled through the configured HTTP proxy
+     */
+    public static Verdict reachability(int fcm, int auth, int fis, int dns, boolean proxied) {
         if (fcm < 0 && auth < 0 && fis < 0) return new Verdict(Level.UNKNOWN, "未检测", null);
+        if (proxied) {
+            if (fcm == 1 && auth == 1 && fis == 1) {
+                return new Verdict(Level.OK, "由代理接管（可用）",
+                        "已通过系统 HTTP 代理验证 FCM 与 Google HTTPS 可达");
+            }
+            return new Verdict(Level.FAIL, "代理不可用",
+                    "系统代理已配置，但通过它连不上 FCM 或 Google HTTPS；检查代理是否在运行、规则是否覆盖 "
+                            + "mtalk.google.com 与 googleapis.com");
+        }
         if (dns == DNS_POLLUTED) {
             return new Verdict(Level.FAIL, "DNS 不可用或已被污染",
                     "mtalk.google.com 解析到了本机或非 Google 地址，FCM 无法注册；请检查 DNS，或改用代理");

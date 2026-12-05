@@ -1,5 +1,7 @@
 package com.uuapi.fcmfix.ui.data
 
+import android.content.Context
+import android.provider.Settings
 import com.uuapi.fcmfix.ui.model.Reachability
 import com.uuapi.fcmfix.util.SelfCheck
 import java.net.InetAddress
@@ -9,8 +11,11 @@ import java.net.Socket
 /**
  * App-side reachability probe. It answers the two questions that decide whether a push can ever
  * arrive: does the 5228 tunnel work, and can GMS still reach the HTTPS endpoints that issue the
- * Firebase token. Raw sockets, so the numbers describe the path the traffic really takes
- * (a TUN proxy is included, a system HTTP proxy is not).
+ * Firebase token.
+ *
+ * When a system HTTP proxy is configured the probes are tunnelled through it with CONNECT,
+ * because that is the path apps actually take; a raw socket would measure the blocked direct
+ * route and report a failure that never happens in practice.
  */
 object NetworkProbe {
 
@@ -30,15 +35,29 @@ object NetworkProbe {
         "2404:6800:", "2607:f8b0:", "2a00:1450:", "2001:4860:", "2600:1900:", "2600:1901:",
     )
 
-    fun probe(): Reachability = Reachability(
-        fcm5228 = tcp(MTALK, 5228),
-        auth443 = tcp(AUTH, 443),
-        fis443 = tcp(FIS, 443),
-        dns = dnsState(),
-    )
+    fun probe(context: Context): Reachability {
+        val proxy = systemProxy(context)
+        val dns = dnsState()
+        return if (proxy != null) {
+            Reachability(
+                fcm5228 = tunnel(proxy, MTALK, 5228),
+                auth443 = tunnel(proxy, AUTH, 443),
+                fis443 = tunnel(proxy, FIS, 443),
+                dns = dns,
+                proxied = true,
+            )
+        } else {
+            Reachability(
+                fcm5228 = tcp(MTALK, 5228),
+                auth443 = tcp(AUTH, 443),
+                fis443 = tcp(FIS, 443),
+                dns = dns,
+            )
+        }
+    }
 
     /** A VPN network or a system HTTP proxy means a proxy owns the path; hosts must stay off. */
-    fun proxyActive(context: android.content.Context): Boolean {
+    fun proxyActive(context: Context): Boolean {
         val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
         val vpn = manager?.let { cm ->
             cm.allNetworks.any { network ->
@@ -46,17 +65,40 @@ object NetworkProbe {
                     ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
             }
         } ?: false
-        val httpProxy = android.provider.Settings.Global.getString(
-            context.contentResolver, "http_proxy",
-        )
-        return vpn || !httpProxy.isNullOrBlank()
+        return vpn || systemProxy(context) != null
     }
+
+    /** "host:port" from Settings.Global, or null when no proxy is configured. */
+    private fun systemProxy(context: Context): String? =
+        Settings.Global.getString(context.contentResolver, "http_proxy")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
 
     private fun tcp(host: String, port: Int): Int = try {
         Socket().use { socket ->
             socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
         }
         1
+    } catch (e: Throwable) {
+        0
+    }
+
+    /** Opens host:port through the HTTP proxy and checks the CONNECT status line. */
+    private fun tunnel(proxy: String, host: String, port: Int): Int = try {
+        val parts = proxy.split(":")
+        val proxyHost = parts[0]
+        val proxyPort = parts.getOrNull(1)?.toIntOrNull() ?: 8080
+        Socket().use { socket ->
+            socket.connect(InetSocketAddress(proxyHost, proxyPort), CONNECT_TIMEOUT_MS)
+            socket.soTimeout = CONNECT_TIMEOUT_MS
+            val request = "CONNECT $host:$port HTTP/1.1\r\nHost: $host:$port\r\n\r\n"
+            socket.getOutputStream().apply {
+                write(request.toByteArray())
+                flush()
+            }
+            val status = socket.getInputStream().bufferedReader().readLine() ?: ""
+            if (status.contains(" 200")) 1 else 0
+        }
     } catch (e: Throwable) {
         0
     }

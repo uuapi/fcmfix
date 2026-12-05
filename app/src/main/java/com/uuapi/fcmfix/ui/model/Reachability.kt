@@ -16,7 +16,9 @@ data class Reachability(
     val fis443: Int = SelfCheck.UNKNOWN,
     /** SelfCheck.DNS_GOOGLE / DNS_FAKE_IP / DNS_POLLUTED, or UNKNOWN. */
     val dns: Int = SelfCheck.UNKNOWN,
+    /** True when the numbers above were measured through the system HTTP proxy. */
+    val proxied: Boolean = false,
 ) {
     val verdict: SelfCheck.Verdict
-        get() = SelfCheck.reachability(fcm5228, auth443, fis443, dns)
+        get() = SelfCheck.reachability(fcm5228, auth443, fis443, dns, proxied)
 }

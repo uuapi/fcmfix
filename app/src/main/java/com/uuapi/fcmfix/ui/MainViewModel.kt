@@ -305,7 +305,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         if (now - lastProbeAt < 60_000) return
         lastProbeAt = now
         viewModelScope.launch(Dispatchers.IO) {
-            val result = runCatching { NetworkProbe.probe() }.getOrNull()
+            val result = runCatching { NetworkProbe.probe(app) }.getOrNull()
             if (result != null) mutableReach.value = result
         }
     }
@@ -490,7 +490,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         viewModelScope.launch(Dispatchers.IO) {
             mutableHosts.update { it.copy(busy = true) }
             try {
-                val reach = NetworkProbe.probe()
+                val reach = NetworkProbe.probe(app)
                 val decision = HostsDecision.evaluate(
                     NetworkProbe.proxyActive(app), reach.dns, reach.fcm5228,
                 )
@@ -520,7 +520,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                     message("需要 Root：没有可用的 su")
                     return@launch
                 }
-                val reach = NetworkProbe.probe()
+                val reach = NetworkProbe.probe(app)
                 val decision = HostsDecision.evaluate(
                     NetworkProbe.proxyActive(app), reach.dns, reach.fcm5228,
                 )

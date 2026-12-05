@@ -65,6 +65,19 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void proxiedProbeDoesNotBlameTheDirectPath() {
+        // Through a working proxy the blocked direct route is irrelevant.
+        assertEquals(SelfCheck.Level.OK,
+                SelfCheck.reachability(1, 1, 1, SelfCheck.DNS_POLLUTED, true).level);
+        // A proxy that cannot carry the tunnel is a real failure.
+        assertEquals(SelfCheck.Level.FAIL,
+                SelfCheck.reachability(0, 0, 0, SelfCheck.DNS_GOOGLE, true).level);
+        // Without a proxy the direct rules still apply.
+        assertEquals(SelfCheck.Level.FAIL,
+                SelfCheck.reachability(1, 0, 0, SelfCheck.DNS_GOOGLE, false).level);
+    }
+
+    @Test
     public void notificationSoundCatchesTheSilentPhone() {
         assertEquals(SelfCheck.Level.UNKNOWN,
                 SelfCheck.notificationSound(SelfCheck.UNKNOWN, 0, 0, false).level);
