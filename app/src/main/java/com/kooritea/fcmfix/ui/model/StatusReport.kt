@@ -291,6 +291,7 @@ class StatusReport private constructor(
         add("通知声音", SelfCheck.notificationSound(
             status.ringer, status.notifVolume, status.notifVolumeMax, status.notifMuted,
         ))
+        if (status.otaChanged) add("系统升级", SelfCheck.otaChanged(true, env.display))
                 add("GMS 联网策略", SelfCheck.gmsPolicy(status.gmsPolicy))
                 add("GMS 待机分组", SelfCheck.gmsBucket(status.gmsBucket))
                 add("GMS 电池优化白名单", SelfCheck.gmsDoze(status.gmsDoze))

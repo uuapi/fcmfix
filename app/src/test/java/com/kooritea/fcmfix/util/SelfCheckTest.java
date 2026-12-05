@@ -77,6 +77,15 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void otaChangeWarnsUntilConfirmed() {
+        assertEquals(SelfCheck.Level.OK, SelfCheck.otaChanged(false, "build").level);
+        SelfCheck.Verdict changed = SelfCheck.otaChanged(true, "OPD2415_16.0.10.600(EX01)");
+        assertEquals(SelfCheck.Level.WARN, changed.level);
+        assertTrue(changed.text, changed.text.contains("系统已升级"));
+        assertTrue(changed.hint, changed.hint.contains("OPD2415"));
+    }
+
+    @Test
     public void noActiveWarnsOnlyWhenInstalled() {
         assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.noActive(SelfCheck.UNKNOWN).level);
         assertEquals(SelfCheck.Level.OK, SelfCheck.noActive(0).level);

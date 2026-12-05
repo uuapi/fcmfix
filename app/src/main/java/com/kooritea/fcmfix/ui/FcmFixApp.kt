@@ -115,6 +115,8 @@ data class AppUiState(
     val hideIcon: Boolean = false,
     /** Optional FCM hosts feature: enabled flag, data source and conflict verdict. */
     val hosts: HostsState = HostsState(),
+    /** The build id changed since the user last confirmed it (an OTA). */
+    val otaChanged: Boolean = false,
 ) {
     /** Nothing to show until LSPosed answered (or never will) and the first query returned. */
     val loading: Boolean get() = report == null || connection == ModuleConnection.State.Connecting
@@ -141,6 +143,9 @@ interface AppActions {
     fun setHostsEnabled(enabled: Boolean)
     fun updateHosts()
     fun setHostsUrl(url: String)
+
+    /** Marks the current build as checked after an OTA. */
+    fun acknowledgeOta()
     fun allowAllFcm()
     fun clearAllowed()
     fun enableNotifications(packageName: String)
@@ -175,6 +180,7 @@ interface AppActions {
         override fun setHostsEnabled(enabled: Boolean) = Unit
         override fun updateHosts() = Unit
         override fun setHostsUrl(url: String) = Unit
+        override fun acknowledgeOta() = Unit
         override fun allowAllFcm() = Unit
         override fun clearAllowed() = Unit
         override fun enableNotifications(packageName: String) = Unit
@@ -211,6 +217,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
     val maskReport by viewModel.maskReport.collectAsStateWithLifecycle()
     val hideIcon by viewModel.hideIcon.collectAsStateWithLifecycle()
     val hosts by viewModel.hosts.collectAsStateWithLifecycle()
+    val otaChanged by viewModel.otaChanged.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     // Re-check on return: pushes may have arrived, or notifications were turned on in settings.
@@ -233,7 +240,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
 
     val state = AppUiState(
         connection, config, apps, report, refreshing, scanning, viewModel.versionName,
-        appCheckPending, lastRefresh, maskReport, hideIcon, hosts,
+        appCheckPending, lastRefresh, maskReport, hideIcon, hosts, otaChanged,
     )
     CompositionLocalProvider(LocalIconSource provides viewModel.icons) {
         FcmFixScreen(state, viewModel, snackbar)

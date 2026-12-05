@@ -80,6 +80,8 @@ data class StatusSnapshot(
     val configError: String? = null,
     /** App-side Google reachability probe; null until the first probe returns. */
     val reach: Reachability? = null,
+    /** True when the build id changed since the user last confirmed it (OTA). */
+    val otaChanged: Boolean = false,
 ) {
     fun hooks(process: String): HookGroups = hooks[process] ?: HookGroups(null, null, null)
 

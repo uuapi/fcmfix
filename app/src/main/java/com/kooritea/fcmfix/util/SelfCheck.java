@@ -185,6 +185,18 @@ public final class SelfCheck {
         return new Verdict(Level.OK, text, null);
     }
 
+    /**
+     * After an OTA the ColorOS hook signatures can move; the module keeps working until the
+     * firmware changes enough that a group reports a mismatch, so the warning is a prompt to
+     * look, not a claim that something broke.
+     */
+    public static Verdict otaChanged(boolean changed, String display) {
+        if (!changed) return new Verdict(Level.OK, "未变化", null);
+        return new Verdict(Level.WARN, "系统已升级",
+                "当前版本 " + display + "，hook 签名可能随固件变化；"
+                        + "确认状态页的 hook 组没有失配后可标记为已确认");
+    }
+
     /** dns: 0 resolved to Google, 1 proxy fake-ip, 2 polluted or unresolvable. */    public static final int DNS_GOOGLE = 0;
     public static final int DNS_FAKE_IP = 1;
     public static final int DNS_POLLUTED = 2;

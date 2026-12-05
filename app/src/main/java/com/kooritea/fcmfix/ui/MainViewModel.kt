@@ -26,6 +26,7 @@ import com.kooritea.fcmfix.ui.data.ModuleConfig
 import com.kooritea.fcmfix.ui.data.ModuleConnection
 import com.kooritea.fcmfix.ui.data.ModuleManifest
 import com.kooritea.fcmfix.ui.data.NetworkProbe
+import com.kooritea.fcmfix.ui.data.OtaStore
 import com.kooritea.fcmfix.ui.data.ReportExporter
 import com.kooritea.fcmfix.ui.data.RootShell
 import com.kooritea.fcmfix.ui.data.StatusQuery
@@ -132,21 +133,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     private val mutableReach = MutableStateFlow<Reachability?>(null)
     private var lastProbeAt = 0L
 
+    /** True when the build id differs from the one the user last confirmed (an OTA). */
+    private val mutableOtaChanged = MutableStateFlow(false)
+    val otaChanged: StateFlow<Boolean> = mutableOtaChanged.asStateFlow()
+
     private data class ReportInputs(
         val answer: Answer?,
         val connection: ModuleConnection.State,
         val apps: List<InstalledApp>?,
         val checks: Map<String, AppCheck>,
         val reach: Reachability?,
+        val otaChanged: Boolean,
     )
 
     /** Null until the first status query returns. */
     val report: StateFlow<StatusReport?> = combine(
-        answer, connection, mutableApps, mutableAppChecks, mutableReach,
-    ) { answer, connection, apps, checks, reach ->
-        ReportInputs(answer, connection, apps, checks, reach)
+        answer, connection, mutableApps, mutableAppChecks,
+        combine(mutableReach, mutableOtaChanged) { reach, ota -> reach to ota },
+    ) { answer, connection, apps, checks, extras ->
+        ReportInputs(answer, connection, apps, checks, extras.first, extras.second)
     }.mapLatest { inputs ->
-        inputs.answer?.let { buildReport(it, inputs.connection, inputs.apps, inputs.checks, inputs.reach) }
+        inputs.answer?.let {
+            buildReport(it, inputs.connection, inputs.apps, inputs.checks, inputs.reach, inputs.otaChanged)
+        }
     }.catch { error ->
         // Without this, one malformed answer kills the stateIn coroutine and the status page
         // spins on "正在检查…" for the rest of the process lifetime.
@@ -217,6 +226,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         ModuleConnection.start()
         // A package update can reset component states, so the stored choice is re-applied.
         IconStore.apply(app)
+        // An OTA can move the hook signatures; warn until the new build is confirmed.
+        val confirmed = OtaStore.confirmedDisplay(app)
+        mutableOtaChanged.value = confirmed != null && confirmed != Build.DISPLAY
         // The quick settings tile shows 未接通 until the module answers, then its level.
         viewModelScope.launch {
             combine(report, connection) { report, connection -> report to connection }
@@ -356,13 +368,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         apps: List<InstalledApp>?,
         onDemand: Map<String, AppCheck>,
         reach: Reachability?,
+        otaChanged: Boolean,
     ): StatusReport {
         val base = if (onDemand.isEmpty()) {
             answer.snapshot
         } else {
             answer.snapshot.copy(appChecks = answer.snapshot.appChecks + onDemand)
         }
-        val snapshot = base.copy(reach = reach)
+        val snapshot = base.copy(reach = reach, otaChanged = otaChanged)
         val module = (connection as? ModuleConnection.State.Bound)?.let {
             ModuleConnection.moduleInfo(it.service, ModuleManifest.targetApiVersion(app))
         }
@@ -456,8 +469,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun setNoActiveCompat(enabled: Boolean) = updateConfig { it.copy(noActiveCompat = enabled) }
 
-    override fun setHideIcon(enabled: Boolean) {
-        IconStore.setHidden(app, enabled)
+    override fun acknowledgeOta() {
+        OtaStore.confirm(app, Build.DISPLAY)
+        mutableOtaChanged.value = false
+        message("已确认系统版本：${Build.DISPLAY}")
+    }
+
+    override fun setHideIcon(enabled: Boolean) {        IconStore.setHidden(app, enabled)
         mutableHideIcon.value = enabled
         if (enabled) {
             message("桌面图标已隐藏，可从快捷设置磁贴「FCMFix」打开")

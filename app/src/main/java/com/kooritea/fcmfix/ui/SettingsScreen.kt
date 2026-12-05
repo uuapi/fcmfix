@@ -1,5 +1,6 @@
 package com.kooritea.fcmfix.ui
 
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -124,6 +125,16 @@ fun SettingsScreen(
                         "隐藏后从快捷设置磁贴「FCMFix」打开（也可用 adb shell am start -n com.kooritea.fcmfix/.MainActivity）",
                         state.hideIcon, true, actions::setHideIcon,
                     )
+                    RowDivider()
+                    ActionRow(
+                        R.drawable.ic_refresh, "系统版本确认",
+                        if (state.otaChanged) {
+                            "系统已升级到 ${Build.DISPLAY}，确认 hook 无失配后点此标记已确认"
+                        } else {
+                            "当前 ${Build.DISPLAY}（已确认）"
+                        },
+                        enabled = state.otaChanged,
+                    ) { actions.acknowledgeOta() }
                 }
             }
             item { SectionHeader("网络") }
