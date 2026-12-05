@@ -1,6 +1,7 @@
 package com.kooritea.fcmfix.ui.data
 
 import com.kooritea.fcmfix.util.HostsFile
+import com.kooritea.fcmfix.util.HostsUrl
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -24,6 +25,7 @@ object HostsManager {
 
     /** Downloads and validates a list; throws when the source is unreachable or empty. */
     fun download(url: String): List<HostsFile.Entry> {
+        if (!HostsUrl.isValid(url)) throw IllegalArgumentException("数据源地址无效")
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 15_000

@@ -192,7 +192,7 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
             onRefresh = actions::scanApps,
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            PageColumn(Modifier.fillMaxSize()) {
                 item {
                     AutoAllowCard(
                         checked = state.config?.autoAllowFcm == true,

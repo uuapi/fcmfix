@@ -73,6 +73,11 @@ jobs:
     - name: Unit tests
       run: ./gradlew testDebugUnitTest
 
+    # Errors fail the run; warnings (PrivateApi reflection, OldTargetApi) are expected for a
+    # hooking module and stay visible in the report.
+    - name: Android Lint
+      run: ./gradlew lintDebug
+
     - name: Build with Gradle
       run: ./gradlew assembleRelease
 

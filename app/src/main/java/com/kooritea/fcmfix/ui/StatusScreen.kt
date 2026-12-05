@@ -98,9 +98,9 @@ fun StatusTab(
             onRefresh = actions::refreshStatus,
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            PageColumn(Modifier.fillMaxSize()) {
                 item { SummaryCard(if (state.loading) null else report?.summary()) }
-                if (report == null || state.loading) return@LazyColumn
+                if (report == null || state.loading) return@PageColumn
                 if (state.lastRefresh > 0) {
                     item { RefreshStamp(state.lastRefresh) }
                 }

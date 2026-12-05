@@ -41,6 +41,7 @@ import com.kooritea.fcmfix.ui.model.StatusSnapshot
 import com.kooritea.fcmfix.util.HookStatus
 import com.kooritea.fcmfix.util.HostsDecision
 import com.kooritea.fcmfix.util.HostsFile
+import com.kooritea.fcmfix.util.HostsUrl
 import com.kooritea.fcmfix.util.ReportMask
 import com.kooritea.fcmfix.util.SelfCheck
 import io.github.libxposed.service.XposedService
@@ -553,8 +554,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     }
 
     override fun setHostsUrl(url: String) {
-        HostsStore.setUrl(app, url)
-        mutableHosts.update { it.copy(url = url) }
+        val trimmed = url.trim()
+        if (!HostsUrl.isValid(trimmed)) {
+            message("数据源地址无效：只支持 http(s) 且必须带域名")
+            return
+        }
+        HostsStore.setUrl(app, trimmed)
+        mutableHosts.update { it.copy(url = trimmed) }
+        message("数据源已更新")
     }
 
     override fun allowAllFcm() {

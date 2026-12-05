@@ -67,7 +67,7 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    PageColumn(Modifier.padding(padding).fillMaxSize()) {
             item { SectionHeader("推送") }
             item {
                 GroupCard {

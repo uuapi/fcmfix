@@ -111,7 +111,7 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
             onRefresh = actions::refreshStatus,
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            PageColumn(Modifier.fillMaxSize()) {
                 item {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())

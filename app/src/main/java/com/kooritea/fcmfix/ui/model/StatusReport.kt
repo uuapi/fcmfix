@@ -287,15 +287,15 @@ class StatusReport private constructor(
             section("Google 服务")
             if (status.answered) {
                 add("FCM 连接（系统框架检测）", status.fcmVerdict(env.now))
-        status.reach?.let { add("Google 连通性", it.verdict) }
-        add("通知声音", SelfCheck.notificationSound(
-            status.ringer, status.notifVolume, status.notifVolumeMax, status.notifMuted,
-        ))
-        if (status.otaChanged) add("系统升级", SelfCheck.otaChanged(true, env.display))
+                status.reach?.let { add("Google 连通性", it.verdict) }
+                add("通知声音", SelfCheck.notificationSound(
+                    status.ringer, status.notifVolume, status.notifVolumeMax, status.notifMuted,
+                ))
+                if (status.otaChanged) add("系统升级", SelfCheck.otaChanged(true, env.display))
                 add("GMS 联网策略", SelfCheck.gmsPolicy(status.gmsPolicy))
                 add("GMS 待机分组", SelfCheck.gmsBucket(status.gmsBucket))
                 add("GMS 电池优化白名单", SelfCheck.gmsDoze(status.gmsDoze))
-        if (status.noActiveCompat) add("第三方冻结模块", SelfCheck.noActive(status.noActive))
+                if (status.noActiveCompat) add("第三方冻结模块", SelfCheck.noActive(status.noActive))
             }
             add(
                 Level.INFO, "FCM Diagnostics", "点击打开 GMS 自带的诊断页，看是否为 connected。" +
