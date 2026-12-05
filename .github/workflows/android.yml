@@ -50,11 +50,19 @@ jobs:
         SHA="${{ github.event.pull_request.head.sha || github.event.head_commit.id }}"
         echo "VERSION_NAME=$(date "+%Y%m%d")_${SHA:0:7}" >> $GITHUB_ENV
 
-    # Commit count is monotonic on master, so each release outranks the previous one; the literal
-    # in app/build.gradle stays the local-development default. A constant versionCode made every
-    # release share 64 and left installers unable to tell them apart.
+    # The version code follows the release tags ("<code>-<date>_<sha>") instead of the commit
+    # count: the count jumped from 222 to 228 between two real releases because of CI fix
+    # commits. Tags are available because the checkout uses fetch-depth: 0.
     - name: Retrieve version code
-      run: echo "VERSION_CODE=$(git rev-list --count HEAD)" >> $GITHUB_ENV
+      run: |
+        LAST=$(git tag --list '[0-9]*-*' --sort=-v:refname | head -n1)
+        if [ -z "$LAST" ]; then
+          NEXT=1
+        else
+          NEXT=$(( ${LAST%%-*} + 1 ))
+        fi
+        echo "VERSION_CODE=$NEXT" >> $GITHUB_ENV
+        echo "previous tag: ${LAST:-none} -> version code $NEXT"
 
     - name: Set version name and code
       run: |
