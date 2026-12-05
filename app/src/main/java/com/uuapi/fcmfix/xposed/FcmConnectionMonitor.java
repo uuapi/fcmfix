@@ -49,6 +49,9 @@ final class FcmConnectionMonitor {
     /** A reconnect after a longer unsampled gap (CPU asleep) also says when the old socket was last seen. */
     private static final long QUICK_RECONNECT_MS = 150_000;
     private static final LogRing EVENTS = new LogRing(300);
+    /** Last screen/doze/network change, so a disconnect can name what preceded it. */
+    private static long lastContextAt;
+    private static String lastContextLabel;
     private static final LogRing PUSHES = new LogRing(150);
     private static final String MTALK_HOST = "mtalk.google.com";
     private static final long MTALK_RESOLVE_INTERVAL_MS = 10 * 60_000;
@@ -102,11 +105,11 @@ final class FcmConnectionMonitor {
             @Override
             public void onReceive(Context receiverContext, Intent intent) {
                 String action = intent.getAction();
-                if (Intent.ACTION_SCREEN_ON.equals(action)) event(SelfCheck.EVENT_SCREEN_ON);
-                else if (Intent.ACTION_SCREEN_OFF.equals(action)) event(SelfCheck.EVENT_SCREEN_OFF);
+                if (Intent.ACTION_SCREEN_ON.equals(action)) contextEvent(SelfCheck.EVENT_SCREEN_ON);
+                else if (Intent.ACTION_SCREEN_OFF.equals(action)) contextEvent(SelfCheck.EVENT_SCREEN_OFF);
                 else if (PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED.equals(action)) {
                     PowerManager power = receiverContext.getSystemService(PowerManager.class);
-                    event(power != null && power.isDeviceIdleMode()
+                    contextEvent(power != null && power.isDeviceIdleMode()
                             ? SelfCheck.EVENT_DOZE_ENTER : SelfCheck.EVENT_DOZE_EXIT);
                 }
                 sampleSoon();
@@ -124,7 +127,7 @@ final class FcmConnectionMonitor {
                     defaultNetId = netId(network);
                     if (!name.equals(last)) {
                         last = name;
-                        event(SelfCheck.EVENT_NETWORK + "：" + name);
+                        contextEvent(SelfCheck.EVENT_NETWORK + "：" + name);
                         sampleSoon();
                     }
                 }
@@ -133,7 +136,7 @@ final class FcmConnectionMonitor {
                 public void onLost(Network network) {
                     last = null;
                     defaultNetId = -1;
-                    event(SelfCheck.EVENT_NETWORK + "断开");
+                    contextEvent(SelfCheck.EVENT_NETWORK + "断开");
                 }
             }, handler);
             // Every network, not only the default: GMS may keep its socket on another one (issue #6).
@@ -191,6 +194,21 @@ final class FcmConnectionMonitor {
     static void event(String text) {
         EVENTS.add(now() + " " + text);
         XposedModule.printLog("event: " + text);
+    }
+
+    /** Records a screen/doze/network change and remembers it for the next disconnect reason. */
+    private static void contextEvent(String text) {
+        lastContextAt = System.currentTimeMillis();
+        lastContextLabel = text;
+        event(text);
+    }
+
+    /** What the device did just before the connection dropped. */
+    private static String disconnectReason() {
+        if (lastContextLabel == null) return "，断线前没有亮灭屏或网络变化";
+        long ago = System.currentTimeMillis() - lastContextAt;
+        if (ago > 60_000) return "，断线前 1 分钟内没有亮灭屏或网络变化";
+        return "，断线前 " + SelfCheck.duration(ago) + " " + lastContextLabel;
     }
 
     /** Not logged: BroadcastFix already logs each delivery. */
@@ -273,7 +291,7 @@ final class FcmConnectionMonitor {
         } else if (key == null && connectionKey != null) {
             outages++;
             event(SelfCheck.EVENT_FCM_DOWN + "（" + format(lastSeen) + " 时还在线，此前已连接 "
-                    + SelfCheck.duration(lastSeen - since) + "）");
+                    + SelfCheck.duration(lastSeen - since) + "）" + disconnectReason());
         }
         if (key != null && newStall != null && stall == null) {
             stallSince = now;

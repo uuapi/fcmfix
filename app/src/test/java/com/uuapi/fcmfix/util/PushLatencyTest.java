@@ -36,6 +36,14 @@ public class PushLatencyTest {
     }
 
     @Test
+    public void recordsSlowNotificationsInsteadOfDroppingThem() {
+        PushLatency latency = new PushLatency();
+        // Two minutes used to be discarded, which hid "the app was slow to post" entirely.
+        assertEquals(120_000L, latency.record("com.a", 120_000L));
+        assertEquals(-1L, latency.record("com.a", PushLatency.MAX_MS + 1));
+    }
+
+    @Test
     public void ignoresOutOfRangeSamples() {
         PushLatency latency = new PushLatency();
         assertEquals(-1, latency.record("app", -5));

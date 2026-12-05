@@ -90,6 +90,14 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void silentPushNamesTheApps() {
+        SelfCheck.Verdict verdict = SelfCheck.silentPush(2, "Gmail、日历");
+        assertEquals(SelfCheck.Level.WARN, verdict.level);
+        assertTrue(verdict.text, verdict.text.contains("2 个应用"));
+        assertTrue(verdict.hint, verdict.hint.contains("Gmail"));
+    }
+
+    @Test
     public void configSyncComparesTheOtherSwitchesToo() {
         // Same counts, but one side has NoActive compat on: the config did not really sync.
         assertEquals(SelfCheck.Level.WARN, SelfCheck.configSync(true, 0, true, 0, true,

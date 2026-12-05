@@ -79,7 +79,7 @@ sealed interface ExportState {
 
     data object Running : ExportState
 
-    data class Failed(val message: String) : ExportState
+    data class Failed(val message: String, val needsRoot: Boolean = false) : ExportState
 
     data class Done(val file: File) : ExportState
 }
@@ -275,7 +275,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         refreshJob = viewModelScope.launch {
             if (showIndicator) mutableRefreshing.value = true
             try {
-                val bundle = StatusQuery.query(app)
+                val bundle = queryWithRetry()
                 val local = mutableConfig.value?.let {
                     LocalConfig(
                         it.allowList.size, it.autoAllowFcm,
@@ -333,6 +333,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         }
         TileStore.write(app, state, label)
         QsTileService.requestUpdate(app)
+    }
+
+    /**
+     * After a soft reboot (重启系统框架) the framework needs a moment to answer again; retry
+     * briefly instead of showing "系统框架没有响应" until the user reopens the app.
+     */
+    private suspend fun queryWithRetry(): android.os.Bundle {
+        var last: Throwable? = null
+        repeat(3) { attempt ->
+            try {
+                return StatusQuery.query(app)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                last = e
+                if (attempt < 2) delay(1_000)
+            }
+        }
+        throw last ?: IllegalStateException("状态查询失败")
     }
 
     private fun refreshSoon() {        delayedRefresh?.cancel()
@@ -735,7 +754,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 lastReport = file
                 ExportState.Done(file)
             } catch (e: ReportExporter.Failure) {
-                ExportState.Failed(e.message.orEmpty())
+                ExportState.Failed(e.message.orEmpty(), (e as? ReportExporter.Failure)?.needsRoot == true)
             }
         }
     }

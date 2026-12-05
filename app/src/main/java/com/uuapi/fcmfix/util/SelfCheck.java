@@ -79,6 +79,8 @@ public final class SelfCheck {
     public static final String APP_AUTO = "auto";
     public static final String APP_NOTIFY = "notify";
     public static final String APP_BLOCKED_CHANNELS = "blockedChannels";
+    /** Names of the muted channels, so the details sheet can point at the exact setting. */
+    public static final String APP_MUTED_CHANNELS = "mutedChannels";
     public static final String APP_BUCKET = "bucket";
     public static final String APP_STOPPED = "stopped";
     public static final String APP_RUNNING = "running";
@@ -169,6 +171,18 @@ public final class SelfCheck {
      * @param maxVolume notification stream maximum
      * @param muted     the notification stream is muted
      */
+    /**
+     * Pushes arrived but the apps never posted a notification: the module delivered them, so the
+     * remaining cause is the app or its channels.
+     *
+     * @param appCount number of apps in that state
+     * @param names    up to three app labels, already joined
+     */
+    public static Verdict silentPush(int appCount, String names) {
+        return new Verdict(Level.WARN, appCount + " 个应用",
+                "推送已到达但应用没发过通知：" + names + "。检查应用的通知设置或通知渠道");
+    }
+
     public static Verdict notificationSound(int ringer, int volume, int maxVolume, boolean muted) {
         if (ringer < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
         if (ringer == 0) {

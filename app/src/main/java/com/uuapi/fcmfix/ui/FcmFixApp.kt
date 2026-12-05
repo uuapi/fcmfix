@@ -349,7 +349,15 @@ private fun ExportDialogs(export: ExportState, viewModel: MainViewModel) {
         is ExportState.Failed -> AlertDialog(
             onDismissRequest = viewModel::dismissExport,
             title = { Text("导出失败") },
-            text = { Text(export.message + "\n\n导出完整报告需要 Root。没有 Root 时，可以先用“复制结果”反馈自查内容。") },
+            text = {
+                Text(
+                    if (export.needsRoot) {
+                        export.message + "\n\n导出完整报告需要 Root。没有 Root 时，可以先用“复制结果”反馈自查内容。"
+                    } else {
+                        export.message + "\n\n这是模块自身的错误，与 Root 无关；可以把这段信息反馈给作者。"
+                    },
+                )
+            },
             confirmButton = { TextButton(onClick = viewModel::dismissExport) { Text("确定") } },
         )
         is ExportState.Done -> AlertDialog(

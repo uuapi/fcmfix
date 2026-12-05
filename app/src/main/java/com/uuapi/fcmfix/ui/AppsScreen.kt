@@ -408,6 +408,14 @@ fun AppDetailContent(
             SectionHeader("开机以来")
             GroupCard {
                 DetailRow(verdict.notify.level, "通知", verdict.notify.text, verdict.notify.hint)
+                if (check.mutedChannels.isNotEmpty()) {
+                    RowDivider()
+                    DetailRow(
+                        Level.WARN, "被静音的渠道",
+                        check.mutedChannels.joinToString("、"),
+                        "这些通知渠道被设为「静音」，应用发了通知也不会响。到系统设置 → 应用 → 通知 → 对应渠道里改回",
+                    )
+                }
                 verdict.bucket?.let {
                     RowDivider()
                     DetailRow(it.level, "待机分组", it.text.removePrefix("待机分组："), it.hint)

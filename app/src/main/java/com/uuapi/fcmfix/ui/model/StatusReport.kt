@@ -291,6 +291,16 @@ class StatusReport private constructor(
                 add("通知声音", SelfCheck.notificationSound(
                     status.ringer, status.notifVolume, status.notifVolumeMax, status.notifMuted,
                 ))
+                // Pushes that arrived but produced no notification: the app or its channels.
+                val silent = status.appChecks.filter { it.value.pushCount > 0 && it.value.notifyCount == 0L }
+                if (silent.isNotEmpty()) {
+                    val names = silent.keys.map { env.label(it) }.sorted()
+                    add("收到推送但没有通知", SelfCheck.silentPush(
+                        silent.size,
+                        names.take(3).joinToString("、") +
+                            (if (names.size > 3) " 等 ${names.size} 个" else ""),
+                    ))
+                }
                 if (status.otaChanged) add("系统升级", SelfCheck.otaChanged(true, env.display))
                 add("GMS 联网策略", SelfCheck.gmsPolicy(status.gmsPolicy))
                 add("GMS 待机分组", SelfCheck.gmsBucket(status.gmsBucket))

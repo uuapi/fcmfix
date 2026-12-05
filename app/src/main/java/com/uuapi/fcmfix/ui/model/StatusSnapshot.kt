@@ -25,6 +25,8 @@ data class AppCheck(
     val auto: Boolean,
     val notify: Int,
     val blockedChannels: Int,
+    /** Labels of the muted channels, empty when every channel can notify. */
+    val mutedChannels: List<String> = emptyList(),
     val bucket: Int,
     val running: Boolean,
     val stopped: Boolean,
@@ -172,6 +174,7 @@ data class StatusSnapshot(
                 auto = app.getBoolean(SelfCheck.APP_AUTO),
                 notify = app.getInt(SelfCheck.APP_NOTIFY, SelfCheck.UNKNOWN),
                 blockedChannels = app.getInt(SelfCheck.APP_BLOCKED_CHANNELS, SelfCheck.UNKNOWN),
+                mutedChannels = app.getStringArrayList(SelfCheck.APP_MUTED_CHANNELS)?.toList().orEmpty(),
                 bucket = app.getInt(SelfCheck.APP_BUCKET, SelfCheck.UNKNOWN),
                 running = app.getBoolean(SelfCheck.APP_RUNNING),
                 stopped = app.getBoolean(SelfCheck.APP_STOPPED),

@@ -19,7 +19,11 @@ import java.util.concurrent.TimeUnit
 object ReportExporter {
     private const val TAG = "ReportExporter"
 
-    class Failure(message: String) : Exception(message)
+    /**
+     * @param needsRoot true only when su itself was unavailable; a script failure is not a
+     *                  permission problem and must not be reported as one.
+     */
+    class Failure(message: String, val needsRoot: Boolean = false) : Exception(message)
 
     /** Returns the report file in the cache; throws Failure with a message for the user. */
     suspend fun export(context: Context, packageName: String?, appendix: String): File = withContext(Dispatchers.IO) {
@@ -47,7 +51,12 @@ object ReportExporter {
             reader.join(5000)
             val head = readHead(report)
             if (!head.startsWith("FCMFix report")) {
-                throw Failure(if (head.isBlank()) "没有获得 Root 权限" else head.trim())
+                throw if (head.isBlank()) {
+                    Failure("没有获得 Root 权限", needsRoot = true)
+                } else {
+                    // The script ran but failed: say so instead of blaming root.
+                    Failure("报告脚本执行失败：" + head.lineSequence().first { it.isNotBlank() }.trim())
+                }
             }
             FileOutputStream(report, true).use { it.write(appendix.toByteArray()) }
             report

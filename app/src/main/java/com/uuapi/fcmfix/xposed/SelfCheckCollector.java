@@ -199,8 +199,10 @@ final class SelfCheckCollector {
         app.putInt(SelfCheck.APP_NOTIFY, notify);
         // With notifications off entirely the channel list is moot, and that binder call is the
         // expensive half of the per-app scan.
-        app.putInt(SelfCheck.APP_BLOCKED_CHANNELS,
-                notify == 0 ? 0 : blockedChannels(notifications, name, info.uid));
+        List<String> muted = notify == 0
+                ? new ArrayList<String>() : mutedChannels(notifications, name, info.uid);
+        app.putInt(SelfCheck.APP_BLOCKED_CHANNELS, muted.size());
+        app.putStringArrayList(SelfCheck.APP_MUTED_CHANNELS, new ArrayList<String>(muted));
         app.putInt(SelfCheck.APP_BUCKET, standbyBucket(context, name));
         app.putBoolean(SelfCheck.APP_STOPPED, (info.flags & ApplicationInfo.FLAG_STOPPED) != 0);
         app.putBoolean(SelfCheck.APP_RUNNING, running.contains(name));
@@ -321,24 +323,28 @@ final class SelfCheckCollector {
         }
     }
 
-    private static int blockedChannels(Object service, String name, int uid) {
-        if (service == null) return SelfCheck.UNKNOWN;
+    /** Labels of the app's channels that are set to IMPORTANCE_NONE (silenced). */
+    private static List<String> mutedChannels(Object service, String name, int uid) {
+        List<String> muted = new ArrayList<String>();
+        if (service == null) return muted;
         try {
             Method method = Class.forName("android.app.INotificationManager")
                     .getMethod("getNotificationChannelsForPackage", String.class, int.class, boolean.class);
             Object slice = method.invoke(service, name, uid, false);
             List<?> channels = (List<?>) slice.getClass().getMethod("getList").invoke(slice);
-            int blocked = 0;
             for (Object channel : channels) {
                 if (channel instanceof NotificationChannel
                         && ((NotificationChannel) channel).getImportance() == NotificationManager.IMPORTANCE_NONE) {
-                    blocked++;
+                    NotificationChannel mutedChannel = (NotificationChannel) channel;
+                    CharSequence label = mutedChannel.getName();
+                    muted.add(label == null || label.length() == 0
+                            ? mutedChannel.getId() : label.toString());
                 }
             }
-            return blocked;
+            return muted;
         } catch (Throwable e) {
             XposedModule.logOnce("Self-check notification channels unavailable: " + e);
-            return SelfCheck.UNKNOWN;
+            return muted;
         }
     }
 }

@@ -6,8 +6,11 @@ package com.uuapi.fcmfix.util;
  * the typical delay.
  */
 public final class PushLatency {
-    /** Ignore a notification that arrives much later: it is not answering this push. */
-    public static final long MAX_MS = 60_000L;
+    /**
+     * Ignore a notification that arrives much later: it is not answering this push. Five minutes
+     * still catches "the app was slow to post", which a 60 s bound used to hide entirely.
+     */
+    public static final long MAX_MS = 300_000L;
     private static final int SAMPLES = 5;
 
     private final java.util.Map<String, long[]> samples = new java.util.HashMap<>();
