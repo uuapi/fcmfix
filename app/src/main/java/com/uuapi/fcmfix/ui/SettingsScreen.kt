@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.core.net.toUri
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -61,14 +62,11 @@ fun SettingsScreen(
         object : ActivityResultContracts.OpenDocument() {
             override fun createIntent(context: android.content.Context, input: Array<String>): android.content.Intent {
                 val base = super.createIntent(context, input)
-                if (Build.VERSION.SDK_INT >= 26) {
-                    base.putExtra(
-                        android.provider.DocumentsContract.EXTRA_INITIAL_URI,
-                        android.net.Uri.parse(
-                            "content://com.android.externalstorage.documents/document/primary%3ADownload",
-                        ),
-                    )
-                }
+                // minSdk is 29, so EXTRA_INITIAL_URI (26+) is always available.
+                base.putExtra(
+                    android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                    "content://com.android.externalstorage.documents/document/primary%3ADownload".toUri(),
+                )
                 return base
             }
         },
