@@ -45,7 +45,7 @@
 | **诊断后端** | 移植完整自检栈：FCM 连接 sock_diag 监测、hook 组状态上报（含**命中计数 / 回调异常 / 加载版本**）、`FCM trusted sender` 投递日志、推送/事件时间线、Root 报告导出 |
 | **UI 重写** | Jetpack Compose + Material 3 全新界面（状态 / 应用 / 时间线 / 设置四页），动态取色，**自动放行开关**与**一键开启通知** |
 
-上游的推送修复逻辑、配置契约（远程配置键与热更新广播）**保持原样**；本分支使用独立签名（`CN=uuapi fcmfix`），与官方发布版相互区分、无法互相覆盖安装。
+上游的推送修复逻辑、配置契约（远程配置键与热更新广播）**保持原样**；本分支使用独立签名（`CN=uuapi Personal Android Signing`），与官方发布版相互区分、无法互相覆盖安装。
 
 > 适用环境：需要 **Root + LSPosed**（libxposed API 100+，构建目标 102）。
 > 已在一加 15（PLK110，OxygenOS 16 / Android 16）与 OnePlus 平板（OPD2415，OxygenOS 16.0.10.600 / Android 16，SDK 36）实测；国行 ColorOS 16/17 的闸门签名来自 [ColorOS 版](https://github.com/Artifical0/fcmfix-oneplus15-coloros16)在 PLK110 国行固件上的核对，OPD2415 上七组签名与之一致，国际版类名差异会以 `hook error` 日志显式暴露并保持系统原行为。
@@ -243,16 +243,34 @@ flowchart LR
 ./gradlew assembleRelease      # 同签名 release 包
 ```
 
-**签名**：`keystore.properties`（已 gitignore）指向本地 keystore：
+**签名**：CI 与本地构建共用同一把密钥（`~/.android-keys/personal.keystore`）。
+
+本地构建时，在项目根放一个 `keystore.properties`（已 gitignore）：
 
 ```properties
-storeFile=<绝对路径>/fcmfix-uuapi.jks
+storeFile=C:/Users/<你的用户名>/.android-keys/personal.keystore
 storePassword=…
-keyAlias=fcmfix
+keyAlias=personal
 keyPassword=…
 ```
 
-存在时 debug/release 均以 `CN=uuapi fcmfix`（RSA 4096，30 年）签名；不存在（新 clone / CI）时回退默认 debug 签名。CI 出签名包需在仓库 Secrets 配置 `SIGNINGKEYBASE64 / ALIAS / KEYSTOREPASSWORD / KEYPASSWORD`。
+存在时 debug/release 均以该密钥签名；不存在时回退默认 debug 签名。
+
+CI 在构建后通过 [`uuapi/autosign@v1`](https://github.com/uuapi/autosign) 签名，密钥来自仓库 Secrets：
+
+| Secret / 变量 | 内容 |
+|---|---|
+| `AUTOSIGN_KEYSTORE_BASE64` | keystore 的 Base64 |
+| `AUTOSIGN_KEYSTORE_PASSWORD` | 密钥库密码 |
+| `AUTOSIGN_KEY_ALIAS` | `personal` |
+| `AUTOSIGN_KEY_PASSWORD` | 密钥密码 |
+| `SIGNING_CERT_SHA256`（变量） | 产物指纹强制校验，不符即失败 |
+
+证书：`CN=uuapi Personal Android Signing, O=uuapi`（RSA 2048，100 年）
+SHA-256：`BC:92:25:AC:F2:31:79:C2:E5:A5:CA:96:79:83:CD:6D:59:57:A9:85:26:CC:C3:CD:19:56:46:81:EC:FD:B6:1C`
+
+> ⚠️ **2026-12-05 更换了签名密钥**，历史 release 与 tag 已全部删除，versionCode 从 1 重新开始。
+> 已安装旧版本的用户必须**卸载重装**（模块配置会丢失），无法覆盖升级。
 
 ---
 
@@ -297,7 +315,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 | 自动放行 | ✗ | ✓ | **✓（完整移植，含 excludeList）** |
 | libxposed API | 101 | 100+ | **102**（min 101 保持兼容） |
 | 界面 | 旧式列表 | Compose M3 | **Compose M3（同设计语言重实现）** |
-| 签名 | 官方发布 | 官方发布 | **独立密钥（CN=uuapi fcmfix）** |
+| 签名 | 官方发布 | 官方发布 | **独立密钥（CN=uuapi Personal Android Signing）** |
 
 ---
 
