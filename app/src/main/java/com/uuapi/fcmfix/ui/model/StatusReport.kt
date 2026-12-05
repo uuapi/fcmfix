@@ -1,0 +1,506 @@
+package com.uuapi.fcmfix.ui.model
+
+import com.uuapi.fcmfix.util.SelfCheck
+import com.uuapi.fcmfix.util.SelfCheck.EventKind
+import com.uuapi.fcmfix.util.SelfCheck.Level
+import com.uuapi.fcmfix.util.SelfCheck.Verdict
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** The self-check is shown across three tabs; the copied text has all of them. */
+enum class Page { OVERVIEW, APPS, EVENTS }
+
+enum class RowKind { SECTION, CHECK, EVENT, NOTE }
+
+sealed interface RowAction {
+    data class RequestScope(val scopes: List<String>) : RowAction
+    data class AppDetails(val packageName: String) : RowAction
+    data object FcmDiagnostics : RowAction
+}
+
+data class Row(
+    val kind: RowKind,
+    val page: Page,
+    /** INFO for sections, events and notes. */
+    val level: Level,
+    /** Section name, check name, or an event's time of day. */
+    val title: String,
+    val detail: String = "",
+    val hint: String? = null,
+    val action: RowAction? = null,
+    /** Counted by the status summary as "needs attention". */
+    val problem: Boolean = false,
+    /** Extra lines only for the copied text. */
+    val copyExtra: String? = null,
+    /** App rows: shown with the app's icon. */
+    val packageName: String? = null,
+    val eventKind: EventKind? = null,
+)
+
+/** LSPosed as the module app sees it. */
+data class ModuleInfo(
+    /** "LSPosed 1.10.2", or "LSPosed" when the framework could not be asked. */
+    val framework: String,
+    /** The API level module.prop targets, not the level of the interface library it links. */
+    val apiVersion: Int,
+    /** Scopes FCMFix needs that are not ticked; null when the scope cannot be read. */
+    val missingScopes: List<String>?,
+)
+
+/** The module app's own copy of the config, to compare with what system_server loaded. */
+data class LocalConfig(val manualCount: Int, val autoAllow: Boolean)
+
+/** What the report needs besides the status answer. */
+class ReportEnv(
+    /** Null while LSPosed has not bound the service. */
+    val module: ModuleInfo?,
+    val sdkInt: Int,
+    val display: String,
+    val versionName: String,
+    /** Null when the config cannot be read (service not bound). */
+    val localConfig: LocalConfig?,
+    val now: Long,
+    val label: (String) -> String,
+    /** DateUtils.getRelativeTimeSpanString on a device, e.g. "5 分钟前". */
+    val relativeTime: (Long) -> String,
+    /** versionCode of this build; compared with what a hooked process actually loaded. */
+    val versionCode: Int = 0,
+)
+
+/** The top of the status tab: the first problem, or the FCM connection when all is well. */
+data class Summary(val level: Level, val title: String, val detail: String?, val footer: String?)
+
+/** Bento 仪表盘的一个指标瓦片；page 非空时点击跳转到对应页签。 */
+data class SummaryTile(
+    val label: String,
+    val value: String,
+    val detail: String?,
+    val level: Level,
+    val page: Page?,
+)
+
+/** Notification and standby-bucket verdicts of an allowed app; level is the worse of the two. */
+class AppVerdict private constructor(val level: Level, val notify: Verdict, val bucket: Verdict?) {
+    /** What the app row shows besides pushes, or null when all is well. */
+    val text: String?
+        get() = if (level == Level.OK) null else notify.text + (bucket?.let { " · " + it.text } ?: "")
+
+    val hint: String? get() = notify.hint ?: bucket?.hint
+
+    /** Counted under "需要注意". */
+    val attention: Boolean get() = level == Level.FAIL || level == Level.WARN
+
+    companion object {
+        fun of(app: AppCheck): AppVerdict {
+            val notify = SelfCheck.appNotify(app.notify, app.blockedChannels, app.auto)
+            val bucket = SelfCheck.appBucket(app.bucket)
+            var level = notify.level
+            if (bucket != null && rank(bucket.level) < rank(level)) level = bucket.level
+            return AppVerdict(level, notify, bucket)
+        }
+
+        /**
+         * Ordering for the app list: actionable first, then fine, then "could not tell" last.
+         * UNKNOWN used to rank above OK, so an app whose state could not be read was listed
+         * before apps that were actually verified fine.
+         */
+        internal fun rank(level: Level): Int = when (level) {
+            Level.FAIL -> 0
+            Level.WARN -> 1
+            Level.INFO, Level.OK -> 3
+            Level.UNKNOWN -> 4
+        }
+    }
+}
+
+/**
+ * Turns the self-check answer of the hooked processes into checklist rows. The status tab, the
+ * app list and the copied text all use it, so they count the same problems.
+ */
+class StatusReport private constructor(
+    private val env: ReportEnv,
+    val status: StatusSnapshot,
+    val rows: List<Row>,
+) {
+    val problems: List<Row> get() = rows.filter { it.problem }
+
+    fun rows(page: Page): List<Row> = rows.filter { it.page == page }
+
+    /**
+     * Bento 仪表盘瓦片：FCM 连接、放行应用、系统框架 Hook、配置同步四个关键指标。
+     * 详细的检查行仍保留在 OVERVIEW 页，瓦片只做快速概览。
+     */
+    fun summaryTiles(): List<SummaryTile> {
+        val fcm = status.fcmVerdict(env.now)
+        val fcmLines = fcm.text.split("\n")
+
+        val apps = status.apps
+        var attention = 0
+        var failedApps = 0
+        if (apps != null) {
+            for (name in apps) {
+                val check = status.appChecks[name] ?: continue
+                val verdict = AppVerdict.of(check)
+                if (verdict.attention) {
+                    attention++
+                    if (verdict.level == Level.FAIL) failedApps++
+                }
+            }
+        }
+        val appsLevel = when {
+            apps == null -> Level.UNKNOWN
+            failedApps > 0 -> Level.FAIL
+            attention > 0 -> Level.WARN
+            else -> Level.OK
+        }
+        val appsDetail = when {
+            apps == null -> "系统框架没有响应"
+            attention > 0 -> "其中 $attention 个需要注意"
+            else -> null
+        }
+
+        val (active, failed, skipped) = status.hooks(StatusSnapshot.PROCESSES.first().first)
+        val hookLevel = when {
+            active == null || failed == null -> Level.FAIL
+            failed.isNotEmpty() -> Level.WARN
+            else -> Level.OK
+        }
+        val hookValue = when {
+            active == null || failed == null -> "未加载"
+            failed.isNotEmpty() -> "${active.size} 生效 · ${failed.size} 失配"
+            else -> "${active.size} 项生效"
+        }
+        val hookDetail = when {
+            active == null || failed == null -> "确认已勾选作用域并重启手机"
+            failed.isNotEmpty() -> "与当前固件签名不匹配，保持系统原行为"
+            skipped != null && skipped.isNotEmpty() -> "${skipped.size} 项不适用"
+            else -> null
+        }
+
+        val sync = env.localConfig?.let {
+            SelfCheck.configSync(status.configLoaded, status.manualCount, status.autoAllow, it.manualCount, it.autoAllow)
+        }
+
+        return listOf(
+            SummaryTile("FCM 连接", fcmLines.firstOrNull() ?: "", fcmLines.getOrNull(1) ?: fcm.hint, fcm.level, Page.EVENTS),
+            SummaryTile("放行应用", "${apps?.size ?: 0} 个", appsDetail, appsLevel, Page.APPS),
+            SummaryTile("系统框架 Hook", hookValue, hookDetail, hookLevel, null),
+            SummaryTile("配置同步", sync?.text ?: "无法读取", sync?.hint, sync?.level ?: Level.UNKNOWN, null),
+        )
+    }
+
+    fun summary(): Summary {
+        val problems = problems
+        if (problems.isNotEmpty()) {
+            val level = if (problems.any { it.level == Level.FAIL }) Level.FAIL else Level.WARN
+            val title = if (problems.size == 1) "有 1 项需要处理" else "有 ${problems.size} 项需要处理"
+            val first = problems[0]
+            return Summary(level, title, first.title + "：" + first.detail.substringBefore('\n'), null)
+        }
+        if (!status.answered) return Summary(Level.UNKNOWN, "系统框架没有响应", null, null)
+        val fcm = status.fcmVerdict(env.now).text.split("\n")
+        val detail = if (fcm.size >= 3) "FCM " + fcm[0] + " · " + fcm[1] + "\n" + fcm[2] else null
+        return Summary(Level.OK, "一切正常", detail, okFooter())
+    }
+
+    /** e.g. "LSPosed 1.10.2 · API 102 · 系统框架 9 项". */
+    private fun okFooter(): String? {
+        val module = env.module ?: return null
+        val parts = mutableListOf(module.framework + " · API " + module.apiVersion)
+        for ((process, label) in StatusSnapshot.PROCESSES) {
+            status.hooks(process).active?.let { parts += "$label ${it.size} 项" }
+        }
+        return parts.joinToString(" · ")
+    }
+
+    fun toText(time: Date = Date()): String {
+        val text = StringBuilder("FCMFix 自查 ")
+            .append(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(time))
+        for (row in rows) {
+            when (row.kind) {
+                RowKind.SECTION -> text.append("\n\n【").append(row.title).append("】")
+                RowKind.EVENT -> text.append('\n').append(row.title).append(' ').append(row.detail)
+                RowKind.NOTE -> text.append("\n• ").append(row.detail)
+                RowKind.CHECK -> {
+                    text.append('\n').append(markOf(row.level)).append(' ').append(row.title).append("：")
+                        .append(row.detail.replace("\n", "；"))
+                    row.hint?.let { text.append("\n  → ").append(it) }
+                    row.copyExtra?.let { text.append("\n  ").append(it) }
+                }
+            }
+        }
+        return text.toString()
+    }
+
+    companion object {
+        /** The only scope FCM delivery needs; the others are optional extras. */
+        private const val FRAMEWORK_PROCESS = "android"
+
+        fun build(env: ReportEnv, status: StatusSnapshot): StatusReport =
+            StatusReport(env, status, Builder(env, status).build())
+
+        fun markOf(level: Level): String = when (level) {
+            Level.OK -> "✓"
+            Level.WARN -> "!"
+            Level.FAIL -> "✗"
+            Level.UNKNOWN -> "?"
+            else -> "•"
+        }
+
+        /** "10-09" → "10 月 9 日". */
+        fun dayLabel(monthDay: String): String = try {
+            "${monthDay.substring(0, 2).toInt()} 月 ${monthDay.substring(3, 5).toInt()} 日"
+        } catch (e: RuntimeException) {
+            monthDay
+        }
+    }
+
+    private class Builder(private val env: ReportEnv, private val status: StatusSnapshot) {
+        private val rows = ArrayList<Row>()
+        private var page = Page.OVERVIEW
+
+        fun build(): List<Row> {
+            section("模块")
+            val module = env.module
+            if (module == null) {
+                add(Level.FAIL, "LSPosed", "模块未激活", "在 LSPosed 中启用 FCMFix，勾选系统框架后重启手机")
+            } else {
+                add(Level.OK, "LSPosed", "已激活 · " + module.framework, null)
+                addScopeRow(module)
+            }
+            if (env.sdkInt < 34) {
+                add(Level.UNKNOWN, "系统检查", "需要 Android 14 及以上", null)
+            } else {
+                for ((process, label) in StatusSnapshot.PROCESSES) addHookRow(process, label)
+            // A rejected config key keeps the previous snapshot in effect; say why, instead of
+            // leaving the cause only in logcat.
+            status.configError?.let {
+                add(
+                    Level.FAIL, "配置读取", "系统框架读取配置失败：$it",
+                    "在 FCMFix 里重新勾选一次应用；仍失败请重启手机",
+                )
+            }
+            }
+            if (status.answered) addConfigRows()
+
+            section("Google 服务")
+            if (status.answered) {
+                add("FCM 连接（系统框架检测）", status.fcmVerdict(env.now))
+                status.reach?.let { add("Google 连通性", it.verdict) }
+                add("通知声音", SelfCheck.notificationSound(
+                    status.ringer, status.notifVolume, status.notifVolumeMax, status.notifMuted,
+                ))
+                if (status.otaChanged) add("系统升级", SelfCheck.otaChanged(true, env.display))
+                add("GMS 联网策略", SelfCheck.gmsPolicy(status.gmsPolicy))
+                add("GMS 待机分组", SelfCheck.gmsBucket(status.gmsBucket))
+                add("GMS 电池优化白名单", SelfCheck.gmsDoze(status.gmsDoze))
+                if (status.noActiveCompat) add("第三方冻结模块", SelfCheck.noActive(status.noActive))
+            }
+            add(
+                Level.INFO, "FCM Diagnostics", "点击打开 GMS 自带的诊断页，看是否为 connected。" +
+                    "亮屏时也一直 disconnected 通常是网络问题（DNS 被污染或 5228 端口被封），模块无法解决",
+                null, RowAction.FcmDiagnostics, problem = false,
+            )
+
+            if (!status.answered) return rows
+            section("系统信息（反馈问题时附上）")
+            val info = StringBuilder()
+                .append("FCMFix ").append(env.versionName)
+                .append("\nsdk=").append(env.sdkInt)
+                .append("\ndisplay=").append(env.display)
+            status.settings?.forEach { info.append('\n').append(it) }
+            add(Level.INFO, "版本与系统设置", info.toString(), null)
+
+            page = Page.APPS
+            addAppRows()
+            page = Page.EVENTS
+            addEventRows()
+            return rows
+        }
+
+        private fun section(title: String) {
+            rows += Row(RowKind.SECTION, page, Level.INFO, title)
+        }
+
+        private fun note(text: String) {
+            rows += Row(RowKind.NOTE, page, Level.INFO, "", text)
+        }
+
+        private fun add(
+            level: Level, title: String, detail: String, hint: String?, action: RowAction? = null,
+            problem: Boolean = level == Level.FAIL || level == Level.WARN, copyExtra: String? = null,
+        ) {
+            rows += Row(RowKind.CHECK, page, level, title, detail, hint, action, problem, copyExtra)
+        }
+
+        private fun add(title: String, verdict: Verdict) = add(verdict.level, title, verdict.text, verdict.hint)
+
+        private fun addScopeRow(module: ModuleInfo) {
+            val missing = module.missingScopes
+            when {
+                missing == null -> add(Level.UNKNOWN, "作用域", "无法读取", null)
+                missing.isEmpty() -> add(Level.OK, "作用域", "系统框架", null)
+                else -> add(
+                    Level.FAIL, "作用域", "缺少系统框架",
+                    "点击向 LSPosed 申请添加，确认后重启手机", RowAction.RequestScope(missing), problem = true,
+                )
+            }
+        }
+
+        private fun addHookRow(process: String, label: String) {
+            val groups = status.hooks(process)
+            val active = groups.active
+            val failed = groups.failed
+            val skipped = groups.skipped
+            // A scoped process that did not answer (MIUI's powerkeeper on a non-MIUI ROM) is not a
+            // failure: only the framework scope is required for delivery to work.
+            if (process != FRAMEWORK_PROCESS && active == null && failed == null && skipped == null) return
+            val skippedSummary = if (skipped.isNullOrEmpty()) "" else "，${skipped.size} 项不适用"
+            var copyExtra: String? = null
+            if (!active.isNullOrEmpty()) copyExtra = "生效：" + active.joinToString("、")
+            if (!skipped.isNullOrEmpty()) {
+                copyExtra = (if (copyExtra == null) "" else copyExtra + "\n") + "不适用：" + skipped.joinToString("；")
+            }
+            val hits = groups.hits
+            if (hits.isNotEmpty()) {
+                val hitLines = hits.entries.sortedByDescending { it.value.lastWall }.joinToString("\n") { (name, hit) ->
+                    "$name：${hit.count} 次，最近 " + env.relativeTime(hit.lastWall)
+                }
+                copyExtra = (if (copyExtra == null) "" else copyExtra + "\n") + "命中：\n" + hitLines
+            }
+            // "Installed but never hit" is the shape a silently mismatched signature takes, so it
+            // is reported next to the install result instead of only being visible in logcat.
+            val hitSummary = if (hits.isEmpty()) null
+            else "命中 ${hits.size} 组，共 ${hits.values.sumOf { it.count }} 次"
+            // The process loaded the code from the APK that existed when it started, so after an
+            // app update it keeps running the old build until the phone is rebooted.
+            val stale = if (groups.version >= 0 && env.versionCode > 0 && groups.version != env.versionCode) {
+                "系统框架运行 v${groups.version}，当前安装 v${env.versionCode}"
+            } else null
+            if (stale != null) copyExtra = (if (copyExtra == null) "" else copyExtra + "\n") + stale
+            val title = "$label Hook"
+            when {
+                active == null || failed == null -> add(
+                    Level.FAIL, title, "未加载", "确认已勾选${label}作用域，并在勾选后重启过手机", copyExtra = copyExtra,
+                )
+                failed.isNotEmpty() -> add(
+                    Level.WARN, title,
+                    "${active.size} 项生效$skippedSummary，${failed.size} 项失配\n" + failed.joinToString("\n")
+                        + (hitSummary?.let { "\n$it" } ?: ""),
+                    "失配的项目与当前固件不匹配；失配组会保持系统原行为，可导出完整报告反馈", copyExtra = copyExtra,
+                )
+                else -> {
+                    val notes = mutableListOf<String>()
+                    if (stale != null) notes += stale
+                    if (groups.errors > 0) notes += "回调异常 ${groups.errors} 次"
+                    add(
+                        if (notes.isEmpty()) Level.OK else Level.WARN, title,
+                        "${active.size} 项生效$skippedSummary" + (hitSummary?.let { "\n$it" } ?: "")
+                            + (if (notes.isEmpty()) "" else "\n" + notes.joinToString("，")),
+                        when {
+                            stale != null -> "重启手机后系统框架才会加载新版本"
+                            groups.errors > 0 -> "个别回调在该固件上抛出异常，已按未干预处理；导出报告可看日志"
+                            hits.isEmpty() && active.isNotEmpty() ->
+                                "已安装但还没有命中过：可能还没收到推送，或签名与固件不匹配；收到推送后再看一次"
+                            else -> null
+                        },
+                        copyExtra = copyExtra,
+                    )
+                }
+            }
+        }
+
+        private fun addConfigRows() {
+            env.localConfig?.let { local ->
+                add(
+                    "配置同步", SelfCheck.configSync(
+                        status.configLoaded, status.manualCount, status.autoAllow,
+                        local.manualCount, local.autoAllow,
+                    ),
+                )
+            }
+            if (status.autoAllow) {
+                if (status.fcmPackages < 0) {
+                    add(Level.WARN, "自动放行", "已开启，系统框架还没有完成应用扫描", "稍后再查一次；一直如此请重启手机")
+                } else {
+                    add(Level.INFO, "自动放行", "已开启，系统框架识别到 ${status.fcmPackages} 个包含 FCM 的应用", null)
+                }
+            }
+        }
+
+        /** Problems first, each group by the most recent push. */
+        private fun addAppRows() {
+            val apps = status.apps ?: return
+            section("放行的应用（${apps.size}）")
+            if (apps.isEmpty()) {
+                add(Level.WARN, "还没有放行任何应用", "在“应用”页放行需要推送的应用", null)
+                return
+            }
+            val attention = ArrayList<Pair<Row, Long>>()
+            val normal = ArrayList<Pair<Row, Long>>()
+            for (name in apps) {
+                val app = status.appChecks[name] ?: continue
+                val verdict = AppVerdict.of(app)
+                var label = env.label(name)
+                if (app.auto) label += "（自动）"
+                val pushes = if (app.lastPush == 0L) "开机以来还没有收到推送"
+                else env.relativeTime(app.lastPush) + "收到推送 · 开机以来 " + app.pushCount +
+                        " 次 · 发通知 " + app.notifyCount + " 次"
+                val process = when {
+                    app.running -> "运行中"
+                    app.stopped -> "已停止，推送时由模块拉起"
+                    else -> "未运行"
+                }
+                var detail = (verdict.text?.let { it + "\n" } ?: "") + pushes + " · " + process
+                if (app.lastPush > 0L && app.notifyCount == 0L) {
+                    detail += "\n收到推送但应用没有发过通知：检查通知权限、通知类别，或应用本身没做通知"
+                }
+                // Only a fully disabled app counts in the summary; a muted channel is often deliberate.
+                val row = Row(
+                    RowKind.CHECK, page, verdict.level, label, detail, verdict.hint, RowAction.AppDetails(name),
+                    problem = verdict.level == Level.FAIL, packageName = name,
+                )
+                (if (verdict.attention) attention else normal) += row to app.lastPush
+            }
+            val order = compareBy<Pair<Row, Long>> { AppVerdict.rank(it.first.level) }.thenByDescending { it.second }
+            if (attention.isNotEmpty()) {
+                section("需要注意（${attention.size}）")
+                rows += attention.sortedWith(order).map { it.first }
+            }
+            if (normal.isNotEmpty()) {
+                section("正常（${normal.size}）")
+                rows += normal.sortedWith(order).map { it.first }
+            }
+            note("“收到推送”表示 GMS 已把消息交给该应用。收到了推送却没有弹出通知，问题通常在应用自己的通知设置或应用本身")
+        }
+
+        /** One row per event, newest first, under a section for each day. */
+        private fun addEventRows() {
+            val events = status.events ?: return
+            section("最近事件（开机以来，最新在上）")
+            val timeline = SelfCheck.mergeEvents(events, status.pushEvents)
+            if (timeline.lines.isEmpty()) {
+                note("熄屏、深度 Doze、网络切换、FCM 连接变化和收到推送会记录在这里")
+                return
+            }
+            note("FCM 断线前后是否刚熄屏、进入深度 Doze 或切换网络，通常能说明原因。“重连”是旧连接换成了新连接，中间不影响推送")
+            var day: String? = null
+            for (line in timeline.lines) {
+                // "MM-dd HH:mm:ss text"
+                val stamped = line.length > 15 && line[5] == ' ' && line[14] == ' '
+                val lineDay = if (stamped) line.substring(0, 5) else ""
+                if (lineDay != day) {
+                    day = lineDay
+                    section(if (stamped) dayLabel(lineDay) else "其他")
+                }
+                val text = if (stamped) line.substring(15) else line
+                rows += Row(
+                    RowKind.EVENT, page, Level.INFO, if (stamped) line.substring(6, 14) else "", text,
+                    eventKind = SelfCheck.eventKind(text),
+                )
+            }
+            timeline.notes.forEach { note(it) }
+        }
+    }
+}

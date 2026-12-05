@@ -1,0 +1,366 @@
+package com.uuapi.fcmfix.util;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Self-check protocol and verdicts. The module app adds EXTRA_CHECK to the status query;
+ * system_server then also answers the keys below, and the app turns them into verdicts.
+ */
+public final class SelfCheck {
+    public static final String EXTRA_CHECK = "selfCheck";
+    /**
+     * Optional: answer only this package's bundle. The app details sheet asks for one app on
+     * demand, so an app outside the bulk scan's time budget still gets a full answer.
+     */
+    public static final String EXTRA_PACKAGE = "package";
+
+    public static final String KEY_CONFIG_LOADED = "check.configLoaded";
+    public static final String KEY_MANUAL_COUNT = "check.manualCount";
+    public static final String KEY_AUTO_ALLOW = "check.autoAllow";
+    /** Installed FCM apps system_server knows of, or UNKNOWN when it has not scanned. */
+    public static final String KEY_FCM_PACKAGES = "check.fcmPackages";
+    public static final String KEY_GMS_POLICY = "check.gmsPolicy";
+    public static final String KEY_GMS_BUCKET = "check.gmsBucket";
+    public static final String KEY_GMS_DOZE = "check.gmsDoze";
+    /** 1 when a known third-party freezer (NoActive) is installed, 0 when not. */
+    public static final String KEY_NOACTIVE = "check.noActive";
+    /** True when the optional NoActive-compatibility check is enabled in the module app. */
+    public static final String KEY_NOACTIVE_COMPAT = "check.noActiveCompat";
+    /** Ringer mode (0 silent, 1 vibrate, 2 normal), notification volume and its maximum. */
+    public static final String KEY_RINGER = "check.ringer";
+    public static final String KEY_NOTIF_VOLUME = "check.notifVolume";
+    public static final String KEY_NOTIF_VOLUME_MAX = "check.notifVolumeMax";
+    public static final String KEY_NOTIF_MUTED = "check.notifMuted";
+    /** "name=value" lines of system settings the issue guide asks about. */
+    public static final String KEY_SETTINGS = "check.settings";
+    /** Packages system_server lets through, each with an APP_PREFIX + package Bundle. */
+    public static final String KEY_APPS = "check.apps";
+    /** GMS's FCM socket as system_server saw it: FCM_* state, remote, first-seen time. */
+    public static final String KEY_FCM_STATE = "check.fcmState";
+    public static final String KEY_FCM_REMOTE = "check.fcmRemote";
+    /** Why the established FCM socket looks dead; absent when it looks alive. */
+    public static final String KEY_FCM_STALL = "check.fcmStall";
+    public static final String KEY_FCM_SINCE = "check.fcmSince";
+    /** Connections replaced by a new one before the next sample; delivery was not interrupted. */
+    public static final String KEY_FCM_RECONNECTS = "check.fcmReconnects";
+    /** Samples that found no connection after one had been up, and the longest such gap. */
+    public static final String KEY_FCM_OUTAGES = "check.fcmOutages";
+    public static final String KEY_FCM_LONGEST_OUTAGE = "check.fcmLongestOutage";
+    /** Wall time a connection was last seen up; 0 before the first one. */
+    public static final String KEY_FCM_LAST_SEEN = "check.fcmLastSeen";
+    public static final String KEY_FCM_MONITOR_START = "check.fcmMonitorStart";
+    /** Timeline lines, oldest first: screen, deep Doze, network and FCM connection changes. */
+    public static final String KEY_EVENTS = "check.events";
+    /** Push lines, oldest first, kept apart so a busy chat cannot push the night out of KEY_EVENTS. */
+    public static final String KEY_PUSH_EVENTS = "check.pushEvents";
+    /** Timeline texts start with these; the app colours and filters lines by them. */
+    public static final String EVENT_PUSH = "推送 → ";
+    public static final String EVENT_FCM_UP = "FCM 已连接";
+    public static final String EVENT_FCM_RECONNECT = "FCM 重连";
+    public static final String EVENT_FCM_RESTORED = "FCM 恢复连接";
+    public static final String EVENT_FCM_DOWN = "FCM 断线";
+    public static final String EVENT_FCM_STALL = "FCM 无响应";
+    public static final String EVENT_NETWORK = "网络";
+    public static final String EVENT_SCREEN_ON = "亮屏";
+    public static final String EVENT_SCREEN_OFF = "熄屏";
+    public static final String EVENT_DOZE_ENTER = "进入深度 Doze";
+    public static final String EVENT_DOZE_EXIT = "退出深度 Doze";
+
+    public enum EventKind { FCM_UP, FCM_RECONNECT, FCM_DOWN, NETWORK, SCREEN, DOZE, PUSH, OTHER }
+
+    public static final int FCM_NONE = 0;
+    public static final int FCM_CONNECTING = 1;
+    public static final int FCM_CONNECTED = 2;
+    public static final String APP_PREFIX = "check.app.";
+
+    public static final String APP_AUTO = "auto";
+    public static final String APP_NOTIFY = "notify";
+    public static final String APP_BLOCKED_CHANNELS = "blockedChannels";
+    public static final String APP_BUCKET = "bucket";
+    public static final String APP_STOPPED = "stopped";
+    public static final String APP_RUNNING = "running";
+    public static final String APP_LAST_PUSH = "lastPush";
+    public static final String APP_PUSH_COUNT = "pushCount";
+    public static final String APP_LAST_NOTIFY = "lastNotify";
+    public static final String APP_NOTIFY_COUNT = "notifyCount";
+    /** Median delay from push to notification in milliseconds, or -1 when never measured. */
+    public static final String APP_LATENCY = "latency";
+
+    /** Value of an int key that could not be read on this firmware. */
+    public static final int UNKNOWN = -1;
+
+    public enum Level { OK, INFO, WARN, FAIL, UNKNOWN }
+
+    public static final class Verdict {
+        public final Level level;
+        public final String text;
+        /** What to do about it; null when nothing is needed. */
+        public final String hint;
+
+        Verdict(Level level, String text, String hint) {
+            this.level = level;
+            this.text = text;
+            this.hint = hint;
+        }
+    }
+
+    private SelfCheck() {
+    }
+
+    /** Oplus networking_control policy: a bitmask of 1 no mobile, 2 no Wi-Fi, 4 reject all. */
+    public static Verdict gmsPolicy(int policy) {
+        if (policy < 0) return new Verdict(Level.UNKNOWN, "无法查询", "当前固件可能没有该服务，可导出完整报告查看");
+        if (policy == 0) return new Verdict(Level.OK, "不限制", null);
+        String text = (policy & 4) != 0 ? "全部禁止"
+                : (policy & 3) == 3 ? "禁止 Wi‑Fi 和移动数据"
+                : (policy & 2) != 0 ? "禁止 Wi‑Fi" : "禁止移动数据";
+        return new Verdict(Level.FAIL, text + "（" + policy + "）",
+                "在系统电池/流量设置中恢复 GMS 的联网权限；国内网络还需自行保证 GMS 可达 Google 服务器");
+    }
+
+    public static String bucketName(int bucket) {
+        switch (bucket) {
+            case 5: return "豁免";
+            case 10: return "活跃";
+            case 20: return "工作集";
+            case 30: return "常用";
+            case 40: return "极少使用";
+            case 45: return "受限";
+            case 50: return "从不";
+            default: return String.valueOf(bucket);
+        }
+    }
+
+    public static Verdict gmsBucket(int bucket) {
+        if (bucket < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
+        String text = bucketName(bucket) + "（" + bucket + "）";
+        if (bucket <= 30) return new Verdict(Level.OK, text, null);
+        return new Verdict(Level.FAIL, text, "GMS 被系统降级，后台联网和任务会被推迟。重启后再看，仍是这样请导出报告反馈");
+    }
+
+    public static Verdict gmsDoze(int state) {
+        if (state < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
+        if (state > 0) return new Verdict(Level.OK, "已加入", null);
+        return new Verdict(Level.FAIL, "未加入", "GMS 不在电池优化白名单里，熄屏后长连接可能被限制；可在系统设置的电池优化中忽略 GMS");
+    }
+
+    /**
+     * NoActive (and forks) freeze a process and drop its broadcasts unless its own "receive FCM"     * switch is on or the app is in its FCM list. Its hook lives in the same system_server and
+     * cannot be reached from another module's class loader, so the only reliable fix is a setting
+     * on its side; report it instead of silently losing pushes.
+     */
+    public static Verdict noActive(int state) {
+        if (state < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
+        if (state == 0) return new Verdict(Level.OK, "未安装", null);
+        return new Verdict(Level.WARN, "已安装 NoActive",
+                "NoActive 会丢弃已冻结进程的广播，只有它自己的「接收 FCM」开关或 FCM 列表能放行；"
+                        + "请在 NoActive 中开启该开关，或把需要推送的应用加入其列表，否则推送会被它拦掉");
+    }
+
+    /**
+     * A push that arrives but makes no sound is the most common "no notification" complaint and
+     * the easiest to miss: the notification is in the shade, the phone simply stays quiet.
+     *
+     * @param ringer    AudioManager ringer mode (0 silent, 1 vibrate, 2 normal), -1 unknown
+     * @param volume    notification stream volume
+     * @param maxVolume notification stream maximum
+     * @param muted     the notification stream is muted
+     */
+    public static Verdict notificationSound(int ringer, int volume, int maxVolume, boolean muted) {
+        if (ringer < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
+        if (ringer == 0) {
+            return new Verdict(Level.FAIL, "系统处于静音模式",
+                    "通知会到达但不会响铃或振动；把侧边滑块或快捷开关切到响铃");
+        }
+        if (muted || (maxVolume > 0 && volume == 0)) {
+            return new Verdict(Level.FAIL, "通知音量为 0",
+                    "通知流被静音或音量为 0；用音量键调高通知音量（部分 ROM 需先退出静音模式）");
+        }
+        String text = "正常（音量 " + volume + "/" + maxVolume + "）";
+        if (maxVolume > 0 && volume * 8 <= maxVolume) {
+            return new Verdict(Level.WARN, "通知音量偏低（" + volume + "/" + maxVolume + "）",
+                    "音量过低容易漏掉推送提示，建议调高");
+        }
+        return new Verdict(Level.OK, text, null);
+    }
+
+    /**
+     * After an OTA the ColorOS hook signatures can move; the module keeps working until the
+     * firmware changes enough that a group reports a mismatch, so the warning is a prompt to
+     * look, not a claim that something broke.
+     */
+    public static Verdict otaChanged(boolean changed, String display) {
+        if (!changed) return new Verdict(Level.OK, "未变化", null);
+        return new Verdict(Level.WARN, "系统已升级",
+                "当前版本 " + display + "，hook 签名可能随固件变化；"
+                        + "确认状态页的 hook 组没有失配后可标记为已确认");
+    }
+
+    /** dns: 0 resolved to Google, 1 proxy fake-ip, 2 polluted or unresolvable. */    public static final int DNS_GOOGLE = 0;
+    public static final int DNS_FAKE_IP = 1;
+    public static final int DNS_POLLUTED = 2;
+
+    /**
+     * The app-side probe answers what FCM actually needs: the 5228 tunnel plus the HTTPS endpoints
+     * that issue the Firebase token. 1 reachable, 0 failed, -1 unknown.
+     */
+    public static Verdict reachability(int fcm, int auth, int fis, int dns) {
+        if (fcm < 0 && auth < 0 && fis < 0) return new Verdict(Level.UNKNOWN, "未检测", null);
+        if (dns == DNS_POLLUTED) {
+            return new Verdict(Level.FAIL, "DNS 不可用或已被污染",
+                    "mtalk.google.com 解析到了本机或非 Google 地址，FCM 无法注册；请检查 DNS，或改用代理");
+        }
+        if (dns == DNS_FAKE_IP) {
+            return new Verdict(Level.INFO, "由代理接管（fake-ip）",
+                    "代理正在接管 Google 流量；只要代理本身可用，FCM 会走代理");
+        }
+        if (fcm == 0) {
+            return new Verdict(Level.FAIL, "FCM 5228 不可达",
+                    "GMS 连不上 FCM 服务器：检查 5228–5230 是否被封，或改用代理");
+        }
+        if (auth == 0 || fis == 0) {
+            return new Verdict(Level.FAIL, "Google HTTPS 不可达",
+                    "5228 能连但 443 不通：GMS 拿不到 Firebase token，推送不会下发。"
+                            + "请让代理覆盖 accounts.google.com 与 firebaseinstallations.googleapis.com");
+        }
+        return new Verdict(Level.OK, "Google 服务可达", null);
+    }
+
+    public static Verdict configSync(boolean remoteLoaded, int remoteManual, boolean remoteAuto,
+                                     int localManual, boolean localAuto) {
+        if (!remoteLoaded) {
+            return new Verdict(Level.FAIL, "系统框架没有读到配置", "请在 FCMFix 中重新勾选一次应用，或重启手机");
+        }
+        if (remoteManual != localManual || remoteAuto != localAuto) {
+            return new Verdict(Level.WARN, "系统框架的配置和这里不一致",
+                    "模块会自动请求系统框架重新读取；一直不一致请重启手机（Android 14 以下必须重启）");
+        }
+        return new Verdict(Level.OK, "已同步", null);
+    }
+
+    public static Verdict appNotify(int notify, int blockedChannels) {
+        return appNotify(notify, blockedChannels, false);
+    }
+
+    /**
+     * An auto-allowed app was not picked by the user, so notifications switched off are most
+     * likely deliberate: report them without counting the app as a problem.
+     */
+    public static Verdict appNotify(int notify, int blockedChannels, boolean auto) {
+        if (notify == 0 && auto) {
+            return new Verdict(Level.INFO, "通知已关闭",
+                    "自动放行的应用，需要它的推送时在系统设置中打开通知；不需要可在“应用”页关闭放行");
+        }
+        if (notify == 0) return new Verdict(Level.FAIL, "通知已关闭", "推送到达后无法弹出通知；点进来可一键开启");
+        if (notify < 0) return new Verdict(Level.UNKNOWN, "通知状态未知", null);
+        if (blockedChannels > 0) {
+            return new Verdict(Level.WARN, blockedChannels + " 个通知类别已关闭",
+                    "这些类别里的消息不会弹出，可在该应用的通知设置中检查");
+        }
+        return new Verdict(Level.OK, "通知已开启", null);
+    }
+
+    public static String duration(long millis) {
+        long minutes = Math.max(0, millis) / 60_000;
+        if (minutes < 1) return "不到 1 分钟";
+        if (minutes < 60) return minutes + " 分钟";
+        return (minutes / 60) + " 小时 " + (minutes % 60) + " 分钟";
+    }
+
+    /**
+     * since is when system_server first saw the current socket and lastSeen when it last saw
+     * one up; both come from samples about a minute apart while the CPU is awake.
+     */
+    public static Verdict fcmConnection(int state, String remote, long since, int reconnects, int outages,
+                                        long longestOutage, long lastSeen, long monitorStart, long now) {
+        return fcmConnection(state, remote, null, since, reconnects, outages, longestOutage, lastSeen, monitorStart, now);
+    }
+
+    public static Verdict fcmConnection(int state, String remote, String stall, long since, int reconnects, int outages,
+                                        long longestOutage, long lastSeen, long monitorStart, long now) {
+        String history = fcmHistory(reconnects, outages, longestOutage);
+        if (state == FCM_CONNECTED && stall != null) {
+            return new Verdict(Level.WARN, "TCP 连接 " + remote + " 还在，但" + stall + "\n" + history,
+                    "GMS 可能并没有连上 FCM，打开 FCM Diagnostics 确认；一直如此可在亮屏时切换一次网络让 GMS 重连");
+        }
+        if (state == FCM_CONNECTED) {
+            String age = since - monitorStart < 120_000
+                    ? "FCMFix 开始监测时已连接，至今 " + duration(now - since)
+                    : "已持续 " + duration(now - since);
+            return new Verdict(Level.OK, "已连接 " + remote + "\n" + age + "\n" + history, null);
+        }
+        String down = lastSeen > 0 ? "，已断线约 " + duration(now - lastSeen) : "";
+        if (state == FCM_CONNECTING) {
+            return new Verdict(Level.WARN, "正在连接 " + remote + "，尚未成功" + down + "\n" + history,
+                    "一直停在这里，通常是 5228 端口被封或代理不通");
+        }
+        if (state == FCM_NONE) {
+            return new Verdict(Level.WARN, "GMS 当前没有连接 FCM 服务器（5228–5230 端口，或 443 端口的 mtalk.google.com）"
+                            + down + "\n" + history,
+                    "刚亮屏或刚切换网络时可能正在重连，稍后再查；一直如此通常是网络问题。经代理走 443 端口时可能识别不到，以实际收到推送为准");
+        }
+        return new Verdict(Level.UNKNOWN, "无法检测", null);
+    }
+
+    static String fcmHistory(int reconnects, int outages, long longestOutage) {
+        if (reconnects == 0 && outages == 0) return "开机以来没有断线或重连";
+        StringBuilder text = new StringBuilder("开机以来");
+        if (reconnects > 0) text.append("重连 ").append(reconnects).append(" 次");
+        if (outages > 0) {
+            if (reconnects > 0) text.append("，");
+            text.append("断线 ").append(outages).append(" 次（最长约 ").append(duration(longestOutage)).append("）");
+        }
+        if (outages == 0) text.append("，每次都马上连上了新连接，不影响推送");
+        return text.toString();
+    }
+
+    public static EventKind eventKind(String text) {
+        if (text.startsWith(EVENT_PUSH)) return EventKind.PUSH;
+        if (text.startsWith(EVENT_FCM_UP) || text.startsWith(EVENT_FCM_RESTORED)) return EventKind.FCM_UP;
+        if (text.startsWith(EVENT_FCM_RECONNECT)) return EventKind.FCM_RECONNECT;
+        if (text.startsWith(EVENT_FCM_DOWN) || text.startsWith(EVENT_FCM_STALL)) return EventKind.FCM_DOWN;
+        if (text.startsWith(EVENT_NETWORK)) return EventKind.NETWORK;
+        if (text.startsWith(EVENT_SCREEN_ON) || text.startsWith(EVENT_SCREEN_OFF)) return EventKind.SCREEN;
+        if (text.startsWith(EVENT_DOZE_ENTER) || text.startsWith(EVENT_DOZE_EXIT)) return EventKind.DOZE;
+        return EventKind.OTHER;
+    }
+
+    /** Events with an "MM-dd HH:mm:ss " prefix, merged newest first; LogRing's "…" lines go to notes. */
+    public static final class Timeline {
+        public final List<String> lines = new ArrayList<>();
+        public final List<String> notes = new ArrayList<>();
+    }
+
+    public static Timeline mergeEvents(List<String> events, List<String> pushes) {
+        Timeline timeline = new Timeline();
+        List<String> a = withoutNotes(events, "连接、网络、亮灭屏和 Doze 事件", timeline.notes);
+        List<String> b = withoutNotes(pushes, "推送记录", timeline.notes);
+        int i = a.size() - 1;
+        int j = b.size() - 1;
+        while (i >= 0 || j >= 0) {
+            if (j < 0 || (i >= 0 && a.get(i).compareTo(b.get(j)) > 0)) timeline.lines.add(a.get(i--));
+            else timeline.lines.add(b.get(j--));
+        }
+        return timeline;
+    }
+
+    private static List<String> withoutNotes(List<String> lines, String what, List<String> notes) {
+        List<String> result = new ArrayList<>();
+        if (lines == null) return result;
+        for (String line : lines) {
+            if (line.startsWith("…")) notes.add(what + "：" + line.replaceAll("[…（）]", ""));
+            else result.add(line);
+        }
+        return result;
+    }
+
+    /** null when the bucket needs no comment. */
+    public static Verdict appBucket(int bucket) {
+        if (bucket == 45 || bucket == 50) {
+            return new Verdict(Level.WARN, "待机分组：" + bucketName(bucket),
+                    "系统会严格推迟该应用的后台任务，可能拉取不到消息内容。在应用的耗电设置中允许后台行为");
+        }
+        return null;
+    }
+}

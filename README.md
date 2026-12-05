@@ -167,7 +167,7 @@ NoActive（`cn.myflv.noactive`）一类冻结模块在 system_server 里把已�
 
 ### 隐藏桌面图标
 
-设置 → 兼容性 → 隐藏桌面图标。桌面入口是一个 `activity-alias`，隐藏时只禁用这个别名，`MainActivity` 仍然可用；**快捷设置磁贴「FCMFix」是恢复入口**（也可 `adb shell am start -n com.kooritea.fcmfix/.MainActivity`）。
+设置 → 兼容性 → 隐藏桌面图标。桌面入口是一个 `activity-alias`，隐藏时只禁用这个别名，`MainActivity` 仍然可用；**快捷设置磁贴「FCMFix」是恢复入口**（也可 `adb shell am start -n com.uuapi.fcmfix/.MainActivity`）。
 
 ---
 

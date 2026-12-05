@@ -1,0 +1,343 @@
+package com.uuapi.fcmfix.xposed;
+
+import android.app.ActivityManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.usage.UsageStatsManager;
+import android.content.ContentResolver;
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.os.Bundle;
+import android.os.IBinder;
+import android.os.Parcel;
+import android.os.PowerManager;
+import android.os.SystemClock;
+import android.provider.Settings;
+
+import com.uuapi.fcmfix.util.ConfigSnapshot;
+import com.uuapi.fcmfix.util.FcmTrust;
+import com.uuapi.fcmfix.util.PushRecords;
+import com.uuapi.fcmfix.util.SelfCheck;
+
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * Answers the in-app self-check from system_server, which holds the permissions to read other
+ * apps' notification and standby state. Every item is read-only and degrades to UNKNOWN on
+ * firmware that lacks it; nothing here can affect delivery.
+ */
+final class SelfCheckCollector {
+    private static final String GMS = "com.google.android.gms";
+    /** Third-party freezer whose broadcast hook drops FCM deliveries to frozen processes. */
+    private static final String NOACTIVE = "cn.myflv.noactive";
+    /** Notifications follow this stream; deprecated but still the one the system mutes. */
+    @SuppressWarnings("deprecation")
+    private static final int NOTIF_STREAM = AudioManager.STREAM_NOTIFICATION;
+    private static final int MAX_APPS = 300;
+    /**
+     * Time budget for the per-app binder queries. The answer crosses an ordered broadcast with
+     * a ~10 s per-receiver window (answerSelfCheck uses goAsync); leave room for the GMS checks
+     * and the sock_diag sample that run first, and report what was collected when over budget.
+     */
+    private static final long APP_QUERY_BUDGET_MS = 7_000;
+    private static final PushRecords PUSHES = new PushRecords(256);
+    private static final PushRecords NOTIFICATIONS = new PushRecords(256);
+    /** Push timestamps waiting for the notification that answers them. */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> PENDING_PUSH =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final com.uuapi.fcmfix.util.PushLatency LATENCY =
+            new com.uuapi.fcmfix.util.PushLatency();
+
+    private SelfCheckCollector() {
+    }
+
+    static void recordPush(String packageName) {
+        long now = System.currentTimeMillis();
+        PUSHES.record(packageName, now);
+        // Kept until the app posts the matching notification, so the delay can be measured.
+        PENDING_PUSH.put(packageName, now);
+        FcmConnectionMonitor.push(packageName);
+    }
+
+    /** Called from the notification-post hook for allowlisted apps. */
+    static void recordNotification(String packageName) {
+        long now = System.currentTimeMillis();
+        NOTIFICATIONS.record(packageName, now);
+        Long pushedAt = PENDING_PUSH.remove(packageName);
+        if (pushedAt != null) LATENCY.record(packageName, now - pushedAt);
+    }
+
+    static void collect(Context context, ConfigSnapshot config, Bundle out) {
+        collect(context, config, out, null);
+    }
+
+    /**
+     * @param onlyPackage answer just this app's bundle instead of scanning every allowed app.
+     *                    The app details sheet asks for one app on demand, so an app past the
+     *                    bulk scan's time budget still gets a complete answer.
+     */
+    static void collect(Context context, ConfigSnapshot config, Bundle out, String onlyPackage) {
+        if (onlyPackage != null) {
+            collectOne(context, config, out, onlyPackage);
+            return;
+        }
+        out.putBoolean(SelfCheck.KEY_CONFIG_LOADED, config != null);
+        out.putInt(SelfCheck.KEY_FCM_PACKAGES, FcmPackages.size());
+        if (config != null) {
+            out.putInt(SelfCheck.KEY_MANUAL_COUNT, config.allowList.size());
+            out.putBoolean(SelfCheck.KEY_AUTO_ALLOW, config.autoAllowFcm());
+        }
+        PackageManager pm = context.getPackageManager();
+
+        int gmsUid = uidOf(pm, GMS);
+        out.putInt(SelfCheck.KEY_GMS_POLICY, gmsUid < 0 ? SelfCheck.UNKNOWN : networkPolicy(gmsUid));
+        out.putInt(SelfCheck.KEY_GMS_BUCKET, standbyBucket(context, GMS));
+        out.putInt(SelfCheck.KEY_GMS_DOZE, dozeWhitelisted(context, GMS));
+        boolean noActiveCompat = config != null && config.noActiveCompat();
+        out.putBoolean(SelfCheck.KEY_NOACTIVE_COMPAT, noActiveCompat);
+        if (noActiveCompat) {
+            out.putInt(SelfCheck.KEY_NOACTIVE, packageInstalled(context, NOACTIVE) ? 1 : 0);
+        }
+        // A silent phone looks exactly like "no notification"; report the sound state too.
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio != null) {
+            out.putInt(SelfCheck.KEY_RINGER, audio.getRingerMode());
+            out.putInt(SelfCheck.KEY_NOTIF_VOLUME, audio.getStreamVolume(NOTIF_STREAM));
+            out.putInt(SelfCheck.KEY_NOTIF_VOLUME_MAX, audio.getStreamMaxVolume(NOTIF_STREAM));
+            out.putBoolean(SelfCheck.KEY_NOTIF_MUTED, audio.isStreamMute(NOTIF_STREAM));
+        }
+
+        // Report the last sample and request a new one off-thread: this runs on a binder thread,
+        // where a sock_diag dump could block for seconds and eat the per-app budget below.
+        FcmConnectionMonitor.requestSample();
+        out.putInt(SelfCheck.KEY_FCM_STATE, FcmConnectionMonitor.state());
+        out.putString(SelfCheck.KEY_FCM_REMOTE, FcmConnectionMonitor.remote());
+        out.putString(SelfCheck.KEY_FCM_STALL, FcmConnectionMonitor.stall());
+        out.putLong(SelfCheck.KEY_FCM_SINCE, FcmConnectionMonitor.since());
+        out.putInt(SelfCheck.KEY_FCM_RECONNECTS, FcmConnectionMonitor.reconnects());
+        out.putInt(SelfCheck.KEY_FCM_OUTAGES, FcmConnectionMonitor.outages());
+        out.putLong(SelfCheck.KEY_FCM_LONGEST_OUTAGE, FcmConnectionMonitor.longestOutage());
+        out.putLong(SelfCheck.KEY_FCM_LAST_SEEN, FcmConnectionMonitor.lastSeen());
+        out.putLong(SelfCheck.KEY_FCM_MONITOR_START, FcmConnectionMonitor.startedAt());
+        out.putStringArrayList(SelfCheck.KEY_EVENTS, FcmConnectionMonitor.events());
+        out.putStringArrayList(SelfCheck.KEY_PUSH_EVENTS, FcmConnectionMonitor.pushes());
+
+        ContentResolver resolver = context.getContentResolver();
+        ArrayList<String> settings = new ArrayList<>();
+        settings.add("google_restric_info=" + setting(() -> Settings.Secure.getString(resolver, "google_restric_info")));
+        settings.add("deepsleep_switch_state=" + setting(() -> Settings.Secure.getString(resolver, "deepsleep_switch_state")));
+        out.putStringArrayList(SelfCheck.KEY_SETTINGS, settings);
+
+        if (config == null) return;
+        Set<String> fcm = FcmPackages.current();
+        Set<String> allowed = new TreeSet<>(config.allowList);
+        if (config.autoAllowFcm()) {
+            for (String name : fcm) if (config.allows(name, fcm)) allowed.add(name);
+        }
+        Set<String> running = runningPackages(context);
+        Object notifications = notificationService();
+        ArrayList<String> apps = new ArrayList<>();
+        long deadline = SystemClock.elapsedRealtime() + APP_QUERY_BUDGET_MS;
+        for (String name : allowed) {
+            if (apps.size() >= MAX_APPS) break;
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                XposedModule.printLog("Self-check per-app scan stopped at " + apps.size()
+                        + "/" + allowed.size() + " apps (time budget)");
+                break;
+            }
+            ApplicationInfo info;
+            try {
+                info = pm.getApplicationInfo(name, 0);
+            } catch (PackageManager.NameNotFoundException e) {
+                continue;
+            }
+            // A ticked system package such as "android" is harmless and gets no pushes; skip it.
+            if (!FcmTrust.isAppUid(info.uid)) continue;
+            out.putBundle(SelfCheck.APP_PREFIX + name,
+                    appBundle(context, config, name, info, running, notifications));
+            apps.add(name);
+        }
+        out.putStringArrayList(SelfCheck.KEY_APPS, apps);
+    }
+
+    private static void collectOne(Context context, ConfigSnapshot config, Bundle out, String packageName) {
+        out.putBoolean(SelfCheck.KEY_CONFIG_LOADED, config != null);
+        if (config == null) return;
+        ApplicationInfo info;
+        try {
+            info = context.getPackageManager().getApplicationInfo(packageName, 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            return;
+        }
+        // Same exclusions as the bulk scan: system uids never receive pushes, and only allowed
+        // packages are reported.
+        if (!FcmTrust.isAppUid(info.uid)) return;
+        if (!config.allows(packageName, FcmPackages.current())) return;
+        out.putBundle(SelfCheck.APP_PREFIX + packageName,
+                appBundle(context, config, packageName, info, runningPackages(context),
+                        notificationService()));
+        ArrayList<String> apps = new ArrayList<>();
+        apps.add(packageName);
+        out.putStringArrayList(SelfCheck.KEY_APPS, apps);
+    }
+
+    /** One app's bundle; the bulk scan and the on-demand query must report the same fields. */
+    private static Bundle appBundle(Context context, ConfigSnapshot config, String name,
+                                    ApplicationInfo info, Set<String> running, Object notifications) {
+        Bundle app = new Bundle();
+        app.putBoolean(SelfCheck.APP_AUTO, !config.allowList.contains(name));
+        int notify = notificationsEnabled(notifications, name, info.uid);
+        app.putInt(SelfCheck.APP_NOTIFY, notify);
+        // With notifications off entirely the channel list is moot, and that binder call is the
+        // expensive half of the per-app scan.
+        app.putInt(SelfCheck.APP_BLOCKED_CHANNELS,
+                notify == 0 ? 0 : blockedChannels(notifications, name, info.uid));
+        app.putInt(SelfCheck.APP_BUCKET, standbyBucket(context, name));
+        app.putBoolean(SelfCheck.APP_STOPPED, (info.flags & ApplicationInfo.FLAG_STOPPED) != 0);
+        app.putBoolean(SelfCheck.APP_RUNNING, running.contains(name));
+        long[] push = PUSHES.get(name);
+        app.putLong(SelfCheck.APP_LAST_PUSH, push == null ? 0 : push[0]);
+        app.putLong(SelfCheck.APP_PUSH_COUNT, push == null ? 0 : push[1]);
+        long[] notified = NOTIFICATIONS.get(name);
+        app.putLong(SelfCheck.APP_LAST_NOTIFY, notified == null ? 0 : notified[0]);
+        app.putLong(SelfCheck.APP_NOTIFY_COUNT, notified == null ? 0 : notified[1]);
+        app.putLong(SelfCheck.APP_LATENCY, LATENCY.median(name));
+        return app;
+    }
+
+    private interface Reader {
+        String read();
+    }
+
+    private static String setting(Reader reader) {
+        try {
+            return String.valueOf(reader.read());
+        } catch (Throwable e) {
+            return "?";
+        }
+    }
+
+    private static int uidOf(PackageManager pm, String name) {
+        try {
+            return pm.getPackageUid(name, 0);
+        } catch (Throwable e) {
+            return SelfCheck.UNKNOWN;
+        }
+    }
+
+    /** Oplus networking_control (OplusExSystemService): transaction 2 is getUidPolicy(uid). */
+    private static int networkPolicy(int uid) {
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
+        try {
+            IBinder binder = (IBinder) Class.forName("android.os.ServiceManager")
+                    .getMethod("checkService", String.class).invoke(null, "networking_control");
+            if (binder == null) return SelfCheck.UNKNOWN;
+            data.writeInterfaceToken("android.net.IOplusNetworkingControlManager");
+            data.writeInt(uid);
+            if (!binder.transact(2, data, reply, 0)) return SelfCheck.UNKNOWN;
+            reply.readException();
+            return reply.readInt();
+        } catch (Throwable e) {
+            XposedModule.logOnce("Self-check network policy unavailable: " + e);
+            return SelfCheck.UNKNOWN;
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    private static int standbyBucket(Context context, String name) {
+        try {
+            UsageStatsManager usage = context.getSystemService(UsageStatsManager.class);
+            Method method = UsageStatsManager.class.getMethod("getAppStandbyBucket", String.class);
+            return (Integer) method.invoke(usage, name);
+        } catch (Throwable e) {
+            XposedModule.logOnce("Self-check standby bucket unavailable: " + e);
+            return SelfCheck.UNKNOWN;
+        }
+    }
+
+    private static boolean packageInstalled(Context context, String name) {
+        try {
+            context.getPackageManager().getPackageInfo(name, 0);
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    private static int dozeWhitelisted(Context context, String name) {        try {
+            return context.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(name) ? 1 : 0;
+        } catch (Throwable e) {
+            return SelfCheck.UNKNOWN;
+        }
+    }
+
+    private static Set<String> runningPackages(Context context) {
+        Set<String> result = new HashSet<>();
+        try {
+            List<ActivityManager.RunningAppProcessInfo> processes =
+                    context.getSystemService(ActivityManager.class).getRunningAppProcesses();
+            if (processes != null) {
+                for (ActivityManager.RunningAppProcessInfo process : processes) {
+                    if (process.pkgList != null) result.addAll(Arrays.asList(process.pkgList));
+                }
+            }
+        } catch (Throwable e) {
+            XposedModule.logOnce("Self-check running processes unavailable: " + e);
+        }
+        return result;
+    }
+
+    /** INotificationManager; its per-package queries are limited to the system. */
+    private static Object notificationService() {
+        try {
+            return NotificationManager.class.getMethod("getService").invoke(null);
+        } catch (Throwable e) {
+            XposedModule.logOnce("Self-check notification service unavailable: " + e);
+            return null;
+        }
+    }
+
+    private static int notificationsEnabled(Object service, String name, int uid) {
+        if (service == null) return SelfCheck.UNKNOWN;
+        try {
+            Method method = Class.forName("android.app.INotificationManager")
+                    .getMethod("areNotificationsEnabledForPackage", String.class, int.class);
+            return (Boolean) method.invoke(service, name, uid) ? 1 : 0;
+        } catch (Throwable e) {
+            XposedModule.logOnce("Self-check notification state unavailable: " + e);
+            return SelfCheck.UNKNOWN;
+        }
+    }
+
+    private static int blockedChannels(Object service, String name, int uid) {
+        if (service == null) return SelfCheck.UNKNOWN;
+        try {
+            Method method = Class.forName("android.app.INotificationManager")
+                    .getMethod("getNotificationChannelsForPackage", String.class, int.class, boolean.class);
+            Object slice = method.invoke(service, name, uid, false);
+            List<?> channels = (List<?>) slice.getClass().getMethod("getList").invoke(slice);
+            int blocked = 0;
+            for (Object channel : channels) {
+                if (channel instanceof NotificationChannel
+                        && ((NotificationChannel) channel).getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                    blocked++;
+                }
+            }
+            return blocked;
+        } catch (Throwable e) {
+            XposedModule.logOnce("Self-check notification channels unavailable: " + e);
+            return SelfCheck.UNKNOWN;
+        }
+    }
+}
