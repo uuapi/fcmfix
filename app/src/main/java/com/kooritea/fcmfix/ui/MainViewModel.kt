@@ -21,10 +21,12 @@ import com.kooritea.fcmfix.ui.data.MaskStore
 import com.kooritea.fcmfix.ui.data.ModuleConfig
 import com.kooritea.fcmfix.ui.data.ModuleConnection
 import com.kooritea.fcmfix.ui.data.ModuleManifest
+import com.kooritea.fcmfix.ui.data.NetworkProbe
 import com.kooritea.fcmfix.ui.data.ReportExporter
 import com.kooritea.fcmfix.ui.data.StatusQuery
 import com.kooritea.fcmfix.ui.model.LocalConfig
 import com.kooritea.fcmfix.ui.model.AppCheck
+import com.kooritea.fcmfix.ui.model.Reachability
 import com.kooritea.fcmfix.ui.model.ReportEnv
 import com.kooritea.fcmfix.ui.model.StatusReport
 import com.kooritea.fcmfix.ui.model.StatusSnapshot
@@ -117,20 +119,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     private val mutableAppCheckPending = MutableStateFlow<Set<String>>(emptySet())
     val appCheckPending: StateFlow<Set<String>> = mutableAppCheckPending.asStateFlow()
 
+    /** App-side Google reachability; refreshed at most once a minute, independent of the query. */
+    private val mutableReach = MutableStateFlow<Reachability?>(null)
+    private var lastProbeAt = 0L
+
     private data class ReportInputs(
         val answer: Answer?,
         val connection: ModuleConnection.State,
         val apps: List<InstalledApp>?,
         val checks: Map<String, AppCheck>,
+        val reach: Reachability?,
     )
 
     /** Null until the first status query returns. */
     val report: StateFlow<StatusReport?> = combine(
-        answer, connection, mutableApps, mutableAppChecks,
-    ) { answer, connection, apps, checks ->
-        ReportInputs(answer, connection, apps, checks)
+        answer, connection, mutableApps, mutableAppChecks, mutableReach,
+    ) { answer, connection, apps, checks, reach ->
+        ReportInputs(answer, connection, apps, checks, reach)
     }.mapLatest { inputs ->
-        inputs.answer?.let { buildReport(it, inputs.connection, inputs.apps, inputs.checks) }
+        inputs.answer?.let { buildReport(it, inputs.connection, inputs.apps, inputs.checks, inputs.reach) }
     }.catch { error ->
         // Without this, one malformed answer kills the stateIn coroutine and the status page
         // spins on "正在检查…" for the rest of the process lifetime.
@@ -236,6 +243,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 }
                 sweepAutoEnableNotify(snapshot)
                 maybeResyncConfig(snapshot, local)
+                probeReachability()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -249,8 +257,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     }
 
     /** After a config change, once system_server has had a moment to reload it. */
-    private fun refreshSoon() {
-        delayedRefresh?.cancel()
+    /**
+     * Probes Google reachability at most once a minute. It runs off the main thread and never
+     * blocks a status refresh: the row appears as soon as the first answer is in.
+     */
+    private fun probeReachability() {
+        val now = System.currentTimeMillis()
+        if (now - lastProbeAt < 60_000) return
+        lastProbeAt = now
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching { NetworkProbe.probe() }.getOrNull()
+            if (result != null) mutableReach.value = result
+        }
+    }
+
+    private fun refreshSoon() {        delayedRefresh?.cancel()
         delayedRefresh = viewModelScope.launch {
             delay(800)
             refreshJob?.join()
@@ -294,12 +315,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         connection: ModuleConnection.State,
         apps: List<InstalledApp>?,
         onDemand: Map<String, AppCheck>,
+        reach: Reachability?,
     ): StatusReport {
-        val snapshot = if (onDemand.isEmpty()) {
+        val base = if (onDemand.isEmpty()) {
             answer.snapshot
         } else {
             answer.snapshot.copy(appChecks = answer.snapshot.appChecks + onDemand)
         }
+        val snapshot = base.copy(reach = reach)
         val module = (connection as? ModuleConnection.State.Bound)?.let {
             ModuleConnection.moduleInfo(it.service, ModuleManifest.targetApiVersion(app))
         }

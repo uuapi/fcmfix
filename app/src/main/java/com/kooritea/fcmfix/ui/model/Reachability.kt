@@ -1,0 +1,22 @@
+package com.kooritea.fcmfix.ui.model
+
+import com.kooritea.fcmfix.util.SelfCheck
+
+/**
+ * What the app-side probe found about the network path FCM needs. Unlike the rest of the status
+ * snapshot this is measured in the app process, because it needs INTERNET and must not run
+ * inside system_server.
+ */
+data class Reachability(
+    /** TCP 5228 to mtalk.google.com: 1 reachable, 0 failed, -1 unknown. */
+    val fcm5228: Int = SelfCheck.UNKNOWN,
+    /** TCP 443 to accounts.google.com. */
+    val auth443: Int = SelfCheck.UNKNOWN,
+    /** TCP 443 to firebaseinstallations.googleapis.com, which issues the FCM token. */
+    val fis443: Int = SelfCheck.UNKNOWN,
+    /** SelfCheck.DNS_GOOGLE / DNS_FAKE_IP / DNS_POLLUTED, or UNKNOWN. */
+    val dns: Int = SelfCheck.UNKNOWN,
+) {
+    val verdict: SelfCheck.Verdict
+        get() = SelfCheck.reachability(fcm5228, auth443, fis443, dns)
+}

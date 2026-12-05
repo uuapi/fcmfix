@@ -46,6 +46,25 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void reachabilityNamesTheBrokenLayer() {
+        assertEquals(SelfCheck.Level.OK,
+                SelfCheck.reachability(1, 1, 1, SelfCheck.DNS_GOOGLE).level);
+        // The case that took hours to find: 5228 up, HTTPS down, so no Firebase token.
+        SelfCheck.Verdict https = SelfCheck.reachability(1, 0, 0, SelfCheck.DNS_GOOGLE);
+        assertEquals(SelfCheck.Level.FAIL, https.level);
+        assertTrue(https.hint, https.hint.contains("Firebase token"));
+        assertEquals(SelfCheck.Level.FAIL,
+                SelfCheck.reachability(0, 1, 1, SelfCheck.DNS_GOOGLE).level);
+        assertEquals(SelfCheck.Level.FAIL,
+                SelfCheck.reachability(1, 1, 1, SelfCheck.DNS_POLLUTED).level);
+        assertEquals(SelfCheck.Level.INFO,
+                SelfCheck.reachability(1, 1, 1, SelfCheck.DNS_FAKE_IP).level);
+        assertEquals(SelfCheck.Level.UNKNOWN,
+                SelfCheck.reachability(SelfCheck.UNKNOWN, SelfCheck.UNKNOWN,
+                        SelfCheck.UNKNOWN, SelfCheck.UNKNOWN).level);
+    }
+
+    @Test
     public void noActiveWarnsOnlyWhenInstalled() {
         assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.noActive(SelfCheck.UNKNOWN).level);
         assertEquals(SelfCheck.Level.OK, SelfCheck.noActive(0).level);

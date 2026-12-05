@@ -287,6 +287,7 @@ class StatusReport private constructor(
             section("Google 服务")
             if (status.answered) {
                 add("FCM 连接（系统框架检测）", status.fcmVerdict(env.now))
+        status.reach?.let { add("Google 连通性", it.verdict) }
                 add("GMS 联网策略", SelfCheck.gmsPolicy(status.gmsPolicy))
                 add("GMS 待机分组", SelfCheck.gmsBucket(status.gmsBucket))
                 add("GMS 电池优化白名单", SelfCheck.gmsDoze(status.gmsDoze))

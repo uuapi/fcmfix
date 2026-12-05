@@ -574,6 +574,10 @@ public abstract class XposedModule {
                     if (trusted) {
                         printLog("FCM trusted service: " + target + ", action=" + intent.getAction()
                                 + ", method=" + methodName + ", gms=" + gms + ", selfBind=" + selfInWindow, true);
+                        // Apps such as Gmail receive their push through a service start, not a
+                        // broadcast; without this the app list reports "no push yet" even though
+                        // the notification was delivered.
+                        SelfCheckCollector.recordPush(target);
                     }
                     if (trusted && gms) OplusProxyFix.beginFcmDeliveryWindow(target);
                     if (!trusted) logOnce("FCM rejected: untrusted service sender uid=" + callerUid

@@ -71,6 +71,8 @@ data class StatusSnapshot(
     val pushEvents: List<String>? = null,
     /** Why the framework's last config load failed; null when it loaded fine. */
     val configError: String? = null,
+    /** App-side Google reachability probe; null until the first probe returns. */
+    val reach: Reachability? = null,
 ) {
     fun hooks(process: String): HookGroups = hooks[process] ?: HookGroups(null, null, null)
 

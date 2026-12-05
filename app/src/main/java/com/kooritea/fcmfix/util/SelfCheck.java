@@ -139,8 +139,7 @@ public final class SelfCheck {
     }
 
     /**
-     * NoActive (and forks) freeze a process and drop its broadcasts unless its own "receive FCM"
-     * switch is on or the app is in its FCM list. Its hook lives in the same system_server and
+     * NoActive (and forks) freeze a process and drop its broadcasts unless its own "receive FCM"     * switch is on or the app is in its FCM list. Its hook lives in the same system_server and
      * cannot be reached from another module's class loader, so the only reliable fix is a setting
      * on its side; report it instead of silently losing pushes.
      */
@@ -150,6 +149,37 @@ public final class SelfCheck {
         return new Verdict(Level.WARN, "已安装 NoActive",
                 "NoActive 会丢弃已冻结进程的广播，只有它自己的「接收 FCM」开关或 FCM 列表能放行；"
                         + "请在 NoActive 中开启该开关，或把需要推送的应用加入其列表，否则推送会被它拦掉");
+    }
+
+    /** dns: 0 resolved to Google, 1 proxy fake-ip, 2 polluted or unresolvable. */
+    public static final int DNS_GOOGLE = 0;
+    public static final int DNS_FAKE_IP = 1;
+    public static final int DNS_POLLUTED = 2;
+
+    /**
+     * The app-side probe answers what FCM actually needs: the 5228 tunnel plus the HTTPS endpoints
+     * that issue the Firebase token. 1 reachable, 0 failed, -1 unknown.
+     */
+    public static Verdict reachability(int fcm, int auth, int fis, int dns) {
+        if (fcm < 0 && auth < 0 && fis < 0) return new Verdict(Level.UNKNOWN, "未检测", null);
+        if (dns == DNS_POLLUTED) {
+            return new Verdict(Level.FAIL, "DNS 不可用或已被污染",
+                    "mtalk.google.com 解析到了本机或非 Google 地址，FCM 无法注册；请检查 DNS，或改用代理");
+        }
+        if (dns == DNS_FAKE_IP) {
+            return new Verdict(Level.INFO, "由代理接管（fake-ip）",
+                    "代理正在接管 Google 流量；只要代理本身可用，FCM 会走代理");
+        }
+        if (fcm == 0) {
+            return new Verdict(Level.FAIL, "FCM 5228 不可达",
+                    "GMS 连不上 FCM 服务器：检查 5228–5230 是否被封，或改用代理");
+        }
+        if (auth == 0 || fis == 0) {
+            return new Verdict(Level.FAIL, "Google HTTPS 不可达",
+                    "5228 能连但 443 不通：GMS 拿不到 Firebase token，推送不会下发。"
+                            + "请让代理覆盖 accounts.google.com 与 firebaseinstallations.googleapis.com");
+        }
+        return new Verdict(Level.OK, "Google 服务可达", null);
     }
 
     public static Verdict configSync(boolean remoteLoaded, int remoteManual, boolean remoteAuto,
