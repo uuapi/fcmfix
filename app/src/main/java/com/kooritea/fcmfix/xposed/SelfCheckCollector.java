@@ -8,6 +8,7 @@ import android.content.ContentResolver;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Parcel;
@@ -37,6 +38,9 @@ final class SelfCheckCollector {
     private static final String GMS = "com.google.android.gms";
     /** Third-party freezer whose broadcast hook drops FCM deliveries to frozen processes. */
     private static final String NOACTIVE = "cn.myflv.noactive";
+    /** Notifications follow this stream; deprecated but still the one the system mutes. */
+    @SuppressWarnings("deprecation")
+    private static final int NOTIF_STREAM = AudioManager.STREAM_NOTIFICATION;
     private static final int MAX_APPS = 300;
     /**
      * Time budget for the per-app binder queries. The answer crosses an ordered broadcast with
@@ -46,18 +50,29 @@ final class SelfCheckCollector {
     private static final long APP_QUERY_BUDGET_MS = 7_000;
     private static final PushRecords PUSHES = new PushRecords(256);
     private static final PushRecords NOTIFICATIONS = new PushRecords(256);
+    /** Push timestamps waiting for the notification that answers them. */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> PENDING_PUSH =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final com.kooritea.fcmfix.util.PushLatency LATENCY =
+            new com.kooritea.fcmfix.util.PushLatency();
 
     private SelfCheckCollector() {
     }
 
     static void recordPush(String packageName) {
-        PUSHES.record(packageName, System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        PUSHES.record(packageName, now);
+        // Kept until the app posts the matching notification, so the delay can be measured.
+        PENDING_PUSH.put(packageName, now);
         FcmConnectionMonitor.push(packageName);
     }
 
     /** Called from the notification-post hook for allowlisted apps. */
     static void recordNotification(String packageName) {
-        NOTIFICATIONS.record(packageName, System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        NOTIFICATIONS.record(packageName, now);
+        Long pushedAt = PENDING_PUSH.remove(packageName);
+        if (pushedAt != null) LATENCY.record(packageName, now - pushedAt);
     }
 
     static void collect(Context context, ConfigSnapshot config, Bundle out) {
@@ -90,6 +105,14 @@ final class SelfCheckCollector {
         out.putBoolean(SelfCheck.KEY_NOACTIVE_COMPAT, noActiveCompat);
         if (noActiveCompat) {
             out.putInt(SelfCheck.KEY_NOACTIVE, packageInstalled(context, NOACTIVE) ? 1 : 0);
+        }
+        // A silent phone looks exactly like "no notification"; report the sound state too.
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio != null) {
+            out.putInt(SelfCheck.KEY_RINGER, audio.getRingerMode());
+            out.putInt(SelfCheck.KEY_NOTIF_VOLUME, audio.getStreamVolume(NOTIF_STREAM));
+            out.putInt(SelfCheck.KEY_NOTIF_VOLUME_MAX, audio.getStreamMaxVolume(NOTIF_STREAM));
+            out.putBoolean(SelfCheck.KEY_NOTIF_MUTED, audio.isStreamMute(NOTIF_STREAM));
         }
 
         // Report the last sample and request a new one off-thread: this runs on a binder thread,
@@ -186,6 +209,7 @@ final class SelfCheckCollector {
         long[] notified = NOTIFICATIONS.get(name);
         app.putLong(SelfCheck.APP_LAST_NOTIFY, notified == null ? 0 : notified[0]);
         app.putLong(SelfCheck.APP_NOTIFY_COUNT, notified == null ? 0 : notified[1]);
+        app.putLong(SelfCheck.APP_LATENCY, LATENCY.median(name));
         return app;
     }
 

@@ -65,6 +65,18 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void notificationSoundCatchesTheSilentPhone() {
+        assertEquals(SelfCheck.Level.UNKNOWN,
+                SelfCheck.notificationSound(SelfCheck.UNKNOWN, 0, 0, false).level);
+        // Ringer silent: the notification arrives and the phone stays quiet.
+        assertEquals(SelfCheck.Level.FAIL, SelfCheck.notificationSound(0, 9, 15, false).level);
+        assertEquals(SelfCheck.Level.FAIL, SelfCheck.notificationSound(2, 0, 15, false).level);
+        assertEquals(SelfCheck.Level.FAIL, SelfCheck.notificationSound(2, 5, 15, true).level);
+        assertEquals(SelfCheck.Level.WARN, SelfCheck.notificationSound(2, 1, 15, false).level);
+        assertEquals(SelfCheck.Level.OK, SelfCheck.notificationSound(2, 9, 15, false).level);
+    }
+
+    @Test
     public void noActiveWarnsOnlyWhenInstalled() {
         assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.noActive(SelfCheck.UNKNOWN).level);
         assertEquals(SelfCheck.Level.OK, SelfCheck.noActive(0).level);

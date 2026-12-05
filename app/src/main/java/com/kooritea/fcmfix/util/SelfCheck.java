@@ -27,6 +27,11 @@ public final class SelfCheck {
     public static final String KEY_NOACTIVE = "check.noActive";
     /** True when the optional NoActive-compatibility check is enabled in the module app. */
     public static final String KEY_NOACTIVE_COMPAT = "check.noActiveCompat";
+    /** Ringer mode (0 silent, 1 vibrate, 2 normal), notification volume and its maximum. */
+    public static final String KEY_RINGER = "check.ringer";
+    public static final String KEY_NOTIF_VOLUME = "check.notifVolume";
+    public static final String KEY_NOTIF_VOLUME_MAX = "check.notifVolumeMax";
+    public static final String KEY_NOTIF_MUTED = "check.notifMuted";
     /** "name=value" lines of system settings the issue guide asks about. */
     public static final String KEY_SETTINGS = "check.settings";
     /** Packages system_server lets through, each with an APP_PREFIX + package Bundle. */
@@ -79,6 +84,8 @@ public final class SelfCheck {
     public static final String APP_PUSH_COUNT = "pushCount";
     public static final String APP_LAST_NOTIFY = "lastNotify";
     public static final String APP_NOTIFY_COUNT = "notifyCount";
+    /** Median delay from push to notification in milliseconds, or -1 when never measured. */
+    public static final String APP_LATENCY = "latency";
 
     /** Value of an int key that could not be read on this firmware. */
     public static final int UNKNOWN = -1;
@@ -151,8 +158,34 @@ public final class SelfCheck {
                         + "请在 NoActive 中开启该开关，或把需要推送的应用加入其列表，否则推送会被它拦掉");
     }
 
-    /** dns: 0 resolved to Google, 1 proxy fake-ip, 2 polluted or unresolvable. */
-    public static final int DNS_GOOGLE = 0;
+    /**
+     * A push that arrives but makes no sound is the most common "no notification" complaint and
+     * the easiest to miss: the notification is in the shade, the phone simply stays quiet.
+     *
+     * @param ringer    AudioManager ringer mode (0 silent, 1 vibrate, 2 normal), -1 unknown
+     * @param volume    notification stream volume
+     * @param maxVolume notification stream maximum
+     * @param muted     the notification stream is muted
+     */
+    public static Verdict notificationSound(int ringer, int volume, int maxVolume, boolean muted) {
+        if (ringer < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
+        if (ringer == 0) {
+            return new Verdict(Level.FAIL, "系统处于静音模式",
+                    "通知会到达但不会响铃或振动；把侧边滑块或快捷开关切到响铃");
+        }
+        if (muted || (maxVolume > 0 && volume == 0)) {
+            return new Verdict(Level.FAIL, "通知音量为 0",
+                    "通知流被静音或音量为 0；用音量键调高通知音量（部分 ROM 需先退出静音模式）");
+        }
+        String text = "正常（音量 " + volume + "/" + maxVolume + "）";
+        if (maxVolume > 0 && volume * 8 <= maxVolume) {
+            return new Verdict(Level.WARN, "通知音量偏低（" + volume + "/" + maxVolume + "）",
+                    "音量过低容易漏掉推送提示，建议调高");
+        }
+        return new Verdict(Level.OK, text, null);
+    }
+
+    /** dns: 0 resolved to Google, 1 proxy fake-ip, 2 polluted or unresolvable. */    public static final int DNS_GOOGLE = 0;
     public static final int DNS_FAKE_IP = 1;
     public static final int DNS_POLLUTED = 2;
 

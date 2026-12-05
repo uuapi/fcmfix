@@ -37,7 +37,10 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            // The hook classes are kept by proguard-rules.pro; everything else (Compose, the
+            // AndroidX surface, unused resources) is shrunk, which is most of the APK size.
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (keystorePropsFile.exists()) signingConfig signingConfigs.exclusive
         }

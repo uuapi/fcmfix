@@ -32,6 +32,8 @@ data class AppCheck(
     val pushCount: Long,
     val lastNotify: Long,
     val notifyCount: Long,
+    /** Median delay from push to notification in milliseconds, or -1 when never measured. */
+    val latency: Long,
 )
 
 /**
@@ -54,6 +56,11 @@ data class StatusSnapshot(
     val noActive: Int = SelfCheck.UNKNOWN,
     /** True when the optional NoActive-compatibility check is enabled. */
     val noActiveCompat: Boolean = false,
+    /** Ringer mode (0 silent, 1 vibrate, 2 normal), notification volume and its maximum. */
+    val ringer: Int = SelfCheck.UNKNOWN,
+    val notifVolume: Int = SelfCheck.UNKNOWN,
+    val notifVolumeMax: Int = SelfCheck.UNKNOWN,
+    val notifMuted: Boolean = false,
     val settings: List<String>? = null,
     val fcmState: Int = SelfCheck.UNKNOWN,
     val fcmRemote: String? = null,
@@ -111,6 +118,10 @@ data class StatusSnapshot(
                 gmsDoze = status.getInt(SelfCheck.KEY_GMS_DOZE, SelfCheck.UNKNOWN),
                 noActive = status.getInt(SelfCheck.KEY_NOACTIVE, SelfCheck.UNKNOWN),
                 noActiveCompat = status.getBoolean(SelfCheck.KEY_NOACTIVE_COMPAT, false),
+                ringer = status.getInt(SelfCheck.KEY_RINGER, SelfCheck.UNKNOWN),
+                notifVolume = status.getInt(SelfCheck.KEY_NOTIF_VOLUME, SelfCheck.UNKNOWN),
+                notifVolumeMax = status.getInt(SelfCheck.KEY_NOTIF_VOLUME_MAX, SelfCheck.UNKNOWN),
+                notifMuted = status.getBoolean(SelfCheck.KEY_NOTIF_MUTED, false),
                 settings = status.getStringArrayList(SelfCheck.KEY_SETTINGS),
                 fcmState = status.getInt(SelfCheck.KEY_FCM_STATE, SelfCheck.UNKNOWN),
                 fcmRemote = status.getString(SelfCheck.KEY_FCM_REMOTE),
@@ -163,6 +174,7 @@ data class StatusSnapshot(
                 pushCount = app.getLong(SelfCheck.APP_PUSH_COUNT),
                 lastNotify = app.getLong(SelfCheck.APP_LAST_NOTIFY),
                 notifyCount = app.getLong(SelfCheck.APP_NOTIFY_COUNT),
+                latency = app.getLong(SelfCheck.APP_LATENCY, -1L),
             )
         }
     }

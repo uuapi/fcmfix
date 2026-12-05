@@ -115,6 +115,13 @@ fun AppItem.matches(query: String): Boolean {
 @Composable
 fun pushText(lastPush: Long): String = relativeTime(lastPush) + "收到推送"
 
+/** Median push-to-notification delay: "<1 秒" / "12.3 秒" / "1.5 分钟". */
+fun latencyText(millis: Long): String = when {
+    millis < 1_000 -> "<1 秒"
+    millis < 60_000 -> String.format("%.1f 秒", millis / 1000.0)
+    else -> String.format("%.1f 分钟", millis / 60_000.0)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: Modifier = Modifier) {
@@ -409,7 +416,8 @@ fun AppDetailContent(
                 DetailRow(
                     if (check.lastPush > 0) Level.OK else Level.INFO, "推送",
                     if (check.lastPush == 0L) "还没有收到推送"
-                    else pushText(check.lastPush) + " · 共 ${check.pushCount} 次 · 发通知 ${check.notifyCount} 次",
+                    else pushText(check.lastPush) + " · 共 ${check.pushCount} 次 · 发通知 ${check.notifyCount} 次" +
+                        (if (check.latency >= 0) " · 平均 ${latencyText(check.latency)} 弹出" else ""),
                     if (check.lastPush > 0 && check.notifyCount == 0L) {
                         "收到了推送但应用没有发过通知：通知权限、通知类别，或应用本身没做通知"
                     } else null,
