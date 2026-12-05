@@ -119,6 +119,8 @@ data class AppUiState(
     val otaChanged: Boolean = false,
     /** A build id was confirmed before; false on the first run after installing. */
     val otaKnown: Boolean = false,
+    /** Set while a config backup is waiting to be shared. */
+    val exportedConfig: java.io.File? = null,
 ) {
     /** Nothing to show until LSPosed answered (or never will) and the first query returned. */
     val loading: Boolean get() = report == null || connection == ModuleConnection.State.Connecting
@@ -151,6 +153,14 @@ interface AppActions {
 
     /** Restarts system_server so a newly installed module build is loaded (soft reboot). */
     fun restartSystemServer()
+
+    /** Writes a config backup into the cache; the UI shares it. */
+    fun exportConfig()
+
+    fun clearExportedConfig()
+
+    /** Restores the allow list and switches from a backup file. */
+    fun importConfig(uri: android.net.Uri)
     fun allowAllFcm()
     fun clearAllowed()
     fun enableNotifications(packageName: String)
@@ -187,6 +197,9 @@ interface AppActions {
         override fun setHostsUrl(url: String) = Unit
         override fun acknowledgeOta() = Unit
         override fun restartSystemServer() = Unit
+        override fun exportConfig() = Unit
+        override fun clearExportedConfig() = Unit
+        override fun importConfig(uri: android.net.Uri) = Unit
         override fun allowAllFcm() = Unit
         override fun clearAllowed() = Unit
         override fun enableNotifications(packageName: String) = Unit
@@ -225,6 +238,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
     val hosts by viewModel.hosts.collectAsStateWithLifecycle()
     val otaChanged by viewModel.otaChanged.collectAsStateWithLifecycle()
     val otaKnown by viewModel.otaKnown.collectAsStateWithLifecycle()
+    val exportedConfig by viewModel.exportedConfig.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     // Re-check on return: pushes may have arrived, or notifications were turned on in settings.
@@ -248,6 +262,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
     val state = AppUiState(
         connection, config, apps, report, refreshing, scanning, viewModel.versionName,
         appCheckPending, lastRefresh, maskReport, hideIcon, hosts, otaChanged, otaKnown,
+        exportedConfig,
     )
     CompositionLocalProvider(LocalIconSource provides viewModel.icons) {
         FcmFixScreen(state, viewModel, snackbar)
@@ -392,13 +407,13 @@ private fun ChoiceRow(text: String, onClick: () -> Unit) {
     )
 }
 
-private fun shareReport(context: Context, report: File) {
+private fun shareReport(context: Context, report: File, title: String = "分享报告") {
     val uri = FileProvider.getUriForFile(context, context.packageName + ".reports", report)
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(send, "分享报告"))
+    context.startActivity(Intent.createChooser(send, title))
 }
 
 /** The three tabs and the settings page. */
@@ -415,6 +430,13 @@ fun FcmFixScreen(
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    // A config backup is written by the ViewModel; hand it to the system share sheet here.
+    LaunchedEffect(state.exportedConfig) {
+        state.exportedConfig?.let { file ->
+            shareReport(context, file, "分享配置备份")
+            actions.clearExportedConfig()
+        }
+    }
     val nav = remember(actions, context) {
         Navigation(
             context = context,

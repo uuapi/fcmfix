@@ -1,6 +1,8 @@
 package com.uuapi.fcmfix.ui
 
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +56,25 @@ fun SettingsScreen(
     var editingUrl by rememberSaveable { mutableStateOf(false) }
     var urlDraft by rememberSaveable { mutableStateOf("") }
     var confirmRestart by rememberSaveable { mutableStateOf(false) }
+    // Start in Download: that is where users save the backup they exported.
+    val importLauncher = rememberLauncherForActivityResult(
+        object : ActivityResultContracts.OpenDocument() {
+            override fun createIntent(context: android.content.Context, input: Array<String>): android.content.Intent {
+                val base = super.createIntent(context, input)
+                if (Build.VERSION.SDK_INT >= 26) {
+                    base.putExtra(
+                        android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                        android.net.Uri.parse(
+                            "content://com.android.externalstorage.documents/document/primary%3ADownload",
+                        ),
+                    )
+                }
+                return base
+            }
+        },
+    ) { uri ->
+        if (uri != null) actions.importConfig(uri)
+    }
     val fcmApps = state.apps?.filter { it.includeFcm }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -167,6 +188,20 @@ fun SettingsScreen(
                         urlDraft = state.hosts.url
                         editingUrl = true
                     }
+                }
+            }
+            item { SectionHeader("备份") }
+            item {
+                GroupCard {
+                    ActionRow(
+                        R.drawable.ic_refresh, "导出配置",
+                        "把放行列表和开关存成文件；换签名或重装后可用它恢复",
+                    ) { actions.exportConfig() }
+                    RowDivider()
+                    ActionRow(
+                        R.drawable.ic_refresh, "导入配置",
+                        "从备份文件恢复放行列表和开关（会覆盖当前配置）",
+                    ) { importLauncher.launch(arrayOf("text/plain", "*/*")) }
                 }
             }
             item { SectionHeader("报告") }

@@ -80,6 +80,19 @@ jobs:
     - name: Build with Gradle
       run: ./gradlew assembleRelease
 
+    # R8 必须保留入口类与模块元数据：keep 规则一旦失效，包能装但一个 hook 都不会装，
+    # 这种问题只有到真机上才会暴露，所以在发布前直接断言。
+    - name: Verify the release APK kept the Xposed entry
+      shell: bash
+      run: |
+        APK=app/build/outputs/apk/release/app-release-unsigned.apk
+        test -f "$APK" || { echo "::error::找不到 $APK"; exit 1; }
+        unzip -l "$APK" | grep -q 'META-INF/xposed/java_init.list' \
+          || { echo "::error::APK 缺少 META-INF/xposed/java_init.list"; exit 1; }
+        unzip -p "$APK" 'classes*.dex' | grep -a -q 'com/uuapi/fcmfix/XposedMain' \
+          || { echo "::error::R8 去掉了 com.uuapi.fcmfix.XposedMain，装上不会有任何 hook"; exit 1; }
+        echo "Xposed 入口存在"
+
     # 构建后用个人密钥签名：密钥来自本仓库 Secrets，只在 runner 临时目录存在，
     # job 结束即销毁，不依赖任何外部服务（原先的 signing-center + OIDC 已下线）。
     # vars.SIGNING_CERT_SHA256 配置后，指纹不符会直接失败——防止 Secrets 配错

@@ -30,6 +30,7 @@ import com.uuapi.fcmfix.ui.data.OtaStore
 import com.uuapi.fcmfix.ui.data.ReportExporter
 import com.uuapi.fcmfix.ui.data.RootShell
 import com.uuapi.fcmfix.ui.data.StatusQuery
+import com.uuapi.fcmfix.util.ConfigBackup
 import com.uuapi.fcmfix.ui.data.TileStore
 import com.uuapi.fcmfix.ui.model.HostsState
 import com.uuapi.fcmfix.ui.model.LocalConfig
@@ -141,6 +142,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     /** False on the first run, when no build has been confirmed yet. */
     private val mutableOtaKnown = MutableStateFlow(false)
     val otaKnown: StateFlow<Boolean> = mutableOtaKnown.asStateFlow()
+
+    /** A freshly written config backup; the UI shares it and clears it. */
+    private val mutableExportedConfig = MutableStateFlow<java.io.File?>(null)
+    val exportedConfig: StateFlow<java.io.File?> = mutableExportedConfig.asStateFlow()
 
     private data class ReportInputs(
         val answer: Answer?,
@@ -511,6 +516,66 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         viewModelScope.launch(Dispatchers.IO) {
             val result = RootShell.restartSystemServer()
             message(if (result.ok) "正在重启系统框架…" else "重启失败：${result.output}")
+        }
+    }
+
+    override fun exportConfig() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val config = mutableConfig.value
+            if (config == null) {
+                message("配置还没加载，稍后再试")
+                return@launch
+            }
+            val dir = java.io.File(app.cacheDir, "reports")
+            if (!dir.isDirectory && !dir.mkdirs()) {
+                message("无法创建目录：$dir")
+                return@launch
+            }
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT)
+                .format(java.util.Date())
+            val file = java.io.File(dir, "fcmfix-config-$stamp.txt")
+            val text = ConfigBackup.render(
+                config.autoAllowFcm, config.autoEnableNotify, config.keepNotifications,
+                config.noActiveCompat, mutableHosts.value.url, config.allowList, config.excludeList,
+            )
+            try {
+                file.writeText(text)
+                mutableExportedConfig.value = file
+            } catch (e: java.io.IOException) {
+                message("导出配置失败：" + e.message)
+            }
+        }
+    }
+
+    override fun clearExportedConfig() {
+        mutableExportedConfig.value = null
+    }
+
+    override fun importConfig(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val text = try {
+                app.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            } catch (e: Throwable) {
+                Log.e(TAG, "importConfig", e)
+                null
+            }
+            val restore = ConfigBackup.parse(text)
+            if (restore == null) {
+                message("这不是 FCMFix 的配置文件")
+                return@launch
+            }
+            updateConfig {
+                it.copy(
+                    allowList = restore.allowList,
+                    excludeList = restore.excludeList,
+                    autoAllowFcm = restore.autoAllow,
+                    autoEnableNotify = restore.autoEnableNotify,
+                    keepNotifications = restore.keepNotifications,
+                    noActiveCompat = restore.noActiveCompat,
+                )
+            }
+            restore.hostsUrl?.let { setHostsUrl(it) }
+            message("已导入配置：${restore.allowList.size} 个放行应用")
         }
     }
 

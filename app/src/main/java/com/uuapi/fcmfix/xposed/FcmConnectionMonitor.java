@@ -18,6 +18,7 @@ import android.system.StructTimeval;
 import com.uuapi.fcmfix.util.FcmSockets;
 import com.uuapi.fcmfix.util.InetDiag;
 import com.uuapi.fcmfix.util.LogRing;
+import com.uuapi.fcmfix.util.NetFormat;
 import com.uuapi.fcmfix.util.SelfCheck;
 
 import java.io.FileDescriptor;
@@ -167,7 +168,7 @@ final class FcmConnectionMonitor {
 
     /** "1.2.3.4:5228（Wi‑Fi）"; says so when the socket is not on the default network. */
     private static String describe(InetDiag.Socket socket) {
-        String address = socket.remote.getHostAddress() + ":" + socket.remotePort;
+        String address = NetFormat.hostPort(socket.remote.getHostAddress(), socket.remotePort);
         if (socket.mark < 0) return address;
         int netId = socket.mark & 0xffff;
         String name = networkNames.get(netId);
@@ -308,7 +309,7 @@ final class FcmConnectionMonitor {
         } else {
             state = connecting != null ? SelfCheck.FCM_CONNECTING : SelfCheck.FCM_NONE;
             remote = connecting == null ? null
-                    : connecting.remote.getHostAddress() + ":" + connecting.remotePort;
+                    : NetFormat.hostPort(connecting.remote.getHostAddress(), connecting.remotePort);
         }
     }
 
