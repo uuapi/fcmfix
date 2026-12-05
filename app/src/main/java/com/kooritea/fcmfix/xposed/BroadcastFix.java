@@ -9,6 +9,7 @@ import com.kooritea.fcmfix.libxposed.XC_MethodHook;
 import com.kooritea.fcmfix.libxposed.XposedBridge;
 import com.kooritea.fcmfix.libxposed.XposedHelpers;
 
+import com.kooritea.fcmfix.util.IceboxUtils;
 import com.kooritea.fcmfix.util.XposedUtils;
 
 public class BroadcastFix extends XposedModule {
@@ -145,6 +146,12 @@ public class BroadcastFix extends XposedModule {
                         // cos15 unfreeze
                         OplusProxyFix.unfreeze(target);
                         SelfCheckCollector.recordPush(target);
+                        if (getBooleanConfig("includeIceBoxDisableApp", false)
+                                && !IceboxUtils.isAppEnabled(context, target)) {
+                            // Bounded, best-effort: IceBox activates the app through its own
+                            // provider; without its SDK permission this logs and returns.
+                            IceboxUtils.requestActivation(context, target);
+                        }
                     }
                 }
             }

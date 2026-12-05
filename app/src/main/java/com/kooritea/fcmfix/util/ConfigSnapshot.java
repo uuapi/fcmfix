@@ -22,7 +22,8 @@ public final class ConfigSnapshot {
         allowList = packageSet(values, "allowList");
         excludeList = packageSet(values, "excludeList");
         Map<String, Boolean> flags = new HashMap<>();
-        for (String key : new String[]{"disableAutoCleanNotification", AUTO_ALLOW_FCM, NOACTIVE_COMPAT}) {
+        for (String key : new String[]{"disableAutoCleanNotification", AUTO_ALLOW_FCM,
+                NOACTIVE_COMPAT, "includeIceBoxDisableApp"}) {
             Object value = values.get(key);
             if (value != null && !(value instanceof Boolean)) throw new IllegalArgumentException("Invalid " + key);
             flags.put(key, Boolean.TRUE.equals(value));

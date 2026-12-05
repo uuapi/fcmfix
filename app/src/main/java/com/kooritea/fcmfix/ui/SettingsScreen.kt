@@ -124,6 +124,12 @@ fun SettingsScreen(
                         "隐藏后从快捷设置磁贴「FCMFix」打开（也可用 adb shell am start -n com.kooritea.fcmfix/.MainActivity）",
                         state.hideIcon, true, actions::setHideIcon,
                     )
+                    RowDivider()
+                    SwitchRow(
+                        R.drawable.ic_guide, "IceBox（冰箱）冻结的应用也唤醒",
+                        "被冰箱冻结的应用收到推送时，通过冰箱自己的接口解冻；需在冰箱里授予 FCMFix 的 SDK 权限",
+                        config?.iceBox == true, editable, actions::setIceBox,
+                    )
                 }
             }
             item { SectionHeader("网络") }

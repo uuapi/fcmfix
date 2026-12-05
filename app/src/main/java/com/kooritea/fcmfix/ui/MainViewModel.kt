@@ -539,6 +539,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         mutableHosts.update { it.copy(url = url) }
     }
 
+    override fun setIceBox(enabled: Boolean) = updateConfig { it.copy(iceBox = enabled) }
+
     override fun allowAllFcm() {
         val fcm = apps.value?.filter { it.includeFcm }?.map { it.packageName } ?: return
         updateConfig { config ->

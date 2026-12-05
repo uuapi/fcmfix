@@ -141,6 +141,9 @@ interface AppActions {
     fun setHostsEnabled(enabled: Boolean)
     fun updateHosts()
     fun setHostsUrl(url: String)
+
+    /** Optional: let IceBox (冰箱) unfreeze a frozen target when its push arrives. */
+    fun setIceBox(enabled: Boolean)
     fun allowAllFcm()
     fun clearAllowed()
     fun enableNotifications(packageName: String)
@@ -175,6 +178,7 @@ interface AppActions {
         override fun setHostsEnabled(enabled: Boolean) = Unit
         override fun updateHosts() = Unit
         override fun setHostsUrl(url: String) = Unit
+        override fun setIceBox(enabled: Boolean) = Unit
         override fun allowAllFcm() = Unit
         override fun clearAllowed() = Unit
         override fun enableNotifications(packageName: String) = Unit
