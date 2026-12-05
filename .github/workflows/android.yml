@@ -141,19 +141,23 @@ jobs:
       if: steps.sign.outcome == 'success'
       shell: bash
       env:
-        EXPECTED_CERT_SHA256: ${{ vars.SIGNING_CERT_SHA256 || '714b30215f12ce6aaa2388b33c8f3766f19b35e09856b5dabf0f06c929ac5009' }}
+        CONFIGURED_CERT_SHA256: ${{ vars.SIGNING_CERT_SHA256 }}
       run: |
         BT="/usr/local/lib/android/sdk/build-tools/${{ env.BUILD_TOOL_VERSION }}"
         APK="app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk"
+        # The release key's fingerprint is public, so it is the default; vars.SIGNING_CERT_SHA256
+        # overrides it after a key rotation.
+        EXPECTED="${CONFIGURED_CERT_SHA256:-714b30215f12ce6aaa2388b33c8f3766f19b35e09856b5dabf0f06c929ac5009}"
         ACTUAL=$("$BT/apksigner" verify --print-certs "$APK" \
-          | awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}' | tr -d '[:space:]')
+          | awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}' | tr -d '[:space:]' | tr 'A-F' 'a-f')
         echo "signing certificate SHA-256: $ACTUAL"
-        if [ -z "$EXPECTED_CERT_SHA256" ]; then
-          echo "::error::no expected certificate is configured"
+        echo "expected certificate SHA-256: $EXPECTED"
+        if [ -z "$ACTUAL" ]; then
+          echo "::error::apksigner reported no certificate"
           exit 1
         fi
-        if [ "$ACTUAL" != "$EXPECTED_CERT_SHA256" ]; then
-          echo "::error::APK signed with $ACTUAL, expected $EXPECTED_CERT_SHA256"
+        if [ "$ACTUAL" != "$EXPECTED" ]; then
+          echo "::error::APK signed with $ACTUAL, expected $EXPECTED"
           exit 1
         fi
 
