@@ -1,0 +1,2 @@
+# Shell scripts must keep LF: Android's sh rejects CRLF with "syntax error: unexpected 'do '".
+*.sh text eol=lf
