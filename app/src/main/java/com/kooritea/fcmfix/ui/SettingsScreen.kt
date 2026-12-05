@@ -115,6 +115,12 @@ fun SettingsScreen(
                         "检测是否装了 NoActive 等冻结模块。它们会丢弃已冻结应用的广播，只放行自己「接收 FCM」开关或 FCM 列表内的应用；开启后状态页会提示当前情况",
                         config?.noActiveCompat == true, editable, actions::setNoActiveCompat,
                     )
+                    RowDivider()
+                    SwitchRow(
+                        R.drawable.ic_settings, "隐藏桌面图标",
+                        "隐藏后从快捷设置磁贴「FCMFix」打开（也可用 adb shell am start -n com.kooritea.fcmfix/.MainActivity）",
+                        state.hideIcon, true, actions::setHideIcon,
+                    )
                 }
             }
             item { SectionHeader("报告") }

@@ -110,6 +110,8 @@ data class AppUiState(
     val lastRefresh: Long = 0,
     /** Hide package names in exported/copied reports (app-local preference). */
     val maskReport: Boolean = false,
+    /** The launcher alias is disabled; the quick settings tile opens the app instead. */
+    val hideIcon: Boolean = false,
 ) {
     /** Nothing to show until LSPosed answered (or never will) and the first query returned. */
     val loading: Boolean get() = report == null || connection == ModuleConnection.State.Connecting
@@ -128,6 +130,9 @@ interface AppActions {
     fun setKeepNotifications(enabled: Boolean)
     /** Optional: report whether a NoActive-style freezer is installed and how to let pushes through. */
     fun setNoActiveCompat(enabled: Boolean)
+
+    /** Hides the launcher alias; the quick settings tile stays as the way back in. */
+    fun setHideIcon(enabled: Boolean)
     fun allowAllFcm()
     fun clearAllowed()
     fun enableNotifications(packageName: String)
@@ -157,6 +162,7 @@ interface AppActions {
         override fun setAutoEnableNotify(enabled: Boolean) = Unit
         override fun setKeepNotifications(enabled: Boolean) = Unit
         override fun setNoActiveCompat(enabled: Boolean) = Unit
+        override fun setHideIcon(enabled: Boolean) = Unit
         override fun allowAllFcm() = Unit
         override fun clearAllowed() = Unit
         override fun enableNotifications(packageName: String) = Unit
@@ -191,6 +197,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
     val appCheckPending by viewModel.appCheckPending.collectAsStateWithLifecycle()
     val lastRefresh by viewModel.lastRefresh.collectAsStateWithLifecycle()
     val maskReport by viewModel.maskReport.collectAsStateWithLifecycle()
+    val hideIcon by viewModel.hideIcon.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     // Re-check on return: pushes may have arrived, or notifications were turned on in settings.
@@ -213,7 +220,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
 
     val state = AppUiState(
         connection, config, apps, report, refreshing, scanning, viewModel.versionName,
-        appCheckPending, lastRefresh, maskReport,
+        appCheckPending, lastRefresh, maskReport, hideIcon,
     )
     CompositionLocalProvider(LocalIconSource provides viewModel.icons) {
         FcmFixScreen(state, viewModel, snackbar)

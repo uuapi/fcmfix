@@ -17,6 +17,7 @@ import com.kooritea.fcmfix.ui.data.AppIcons
 import com.kooritea.fcmfix.ui.data.ConfigStore
 import com.kooritea.fcmfix.ui.data.InstalledApp
 import com.kooritea.fcmfix.ui.data.InstalledApps
+import com.kooritea.fcmfix.ui.data.IconStore
 import com.kooritea.fcmfix.ui.data.MaskStore
 import com.kooritea.fcmfix.ui.data.ModuleConfig
 import com.kooritea.fcmfix.ui.data.ModuleConnection
@@ -176,6 +177,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     private val mutableMaskReport = MutableStateFlow(MaskStore.maskReportPackages(app))
     val maskReport: StateFlow<Boolean> = mutableMaskReport.asStateFlow()
 
+    /** App-local preference: the launcher alias is disabled; the QS tile is the way back. */
+    private val mutableHideIcon = MutableStateFlow(IconStore.hidden(app))
+    val hideIcon: StateFlow<Boolean> = mutableHideIcon.asStateFlow()
+
     private val mutableAppListUnreadable = MutableStateFlow(false)
 
     /** One app or none: the app-list permission was denied. */
@@ -196,6 +201,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     init {
         ModuleConnection.start()
+        // A package update can reset component states, so the stored choice is re-applied.
+        IconStore.apply(app)
         viewModelScope.launch {
             connection.collect { state ->
                 when (state) {
@@ -415,6 +422,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     override fun setKeepNotifications(enabled: Boolean) = updateConfig { it.copy(keepNotifications = enabled) }
 
     override fun setNoActiveCompat(enabled: Boolean) = updateConfig { it.copy(noActiveCompat = enabled) }
+
+    override fun setHideIcon(enabled: Boolean) {
+        IconStore.setHidden(app, enabled)
+        mutableHideIcon.value = enabled
+        if (enabled) {
+            message("桌面图标已隐藏，可从快捷设置磁贴「FCMFix」打开")
+        } else {
+            message("桌面图标已恢复")
+        }
+    }
 
     override fun allowAllFcm() {
         val fcm = apps.value?.filter { it.includeFcm }?.map { it.packageName } ?: return
