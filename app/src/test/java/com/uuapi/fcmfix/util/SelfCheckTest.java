@@ -90,6 +90,14 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void configSyncComparesTheOtherSwitchesToo() {
+        // Same counts, but one side has NoActive compat on: the config did not really sync.
+        assertEquals(SelfCheck.Level.WARN, SelfCheck.configSync(true, 0, true, 0, true,
+                SelfCheck.CONFIG_FLAG_NOACTIVE_COMPAT, 0).level);
+        assertEquals(SelfCheck.Level.OK, SelfCheck.configSync(true, 0, true, 0, true, 3, 3).level);
+    }
+
+    @Test
     public void otaChangeWarnsUntilConfirmed() {
         assertEquals(SelfCheck.Level.OK, SelfCheck.otaChanged(false, "build").level);
         SelfCheck.Verdict changed = SelfCheck.otaChanged(true, "OPD2415_16.0.10.600(EX01)");

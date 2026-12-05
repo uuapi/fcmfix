@@ -94,6 +94,7 @@ final class SelfCheckCollector {
         if (config != null) {
             out.putInt(SelfCheck.KEY_MANUAL_COUNT, config.allowList.size());
             out.putBoolean(SelfCheck.KEY_AUTO_ALLOW, config.autoAllowFcm());
+            out.putInt(SelfCheck.KEY_CONFIG_FLAGS, config.flags());
         }
         PackageManager pm = context.getPackageManager();
 

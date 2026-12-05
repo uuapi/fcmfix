@@ -49,7 +49,7 @@ data class ModuleInfo(
 )
 
 /** The module app's own copy of the config, to compare with what system_server loaded. */
-data class LocalConfig(val manualCount: Int, val autoAllow: Boolean)
+data class LocalConfig(val manualCount: Int, val autoAllow: Boolean, val flags: Int = 0)
 
 /** What the report needs besides the status answer. */
 class ReportEnv(
@@ -179,7 +179,7 @@ class StatusReport private constructor(
         }
 
         val sync = env.localConfig?.let {
-            SelfCheck.configSync(status.configLoaded, status.manualCount, status.autoAllow, it.manualCount, it.autoAllow)
+            SelfCheck.configSync(status.configLoaded, status.manualCount, status.autoAllow, it.manualCount, it.autoAllow, status.configFlags, it.flags)
         }
 
         return listOf(
@@ -417,6 +417,7 @@ class StatusReport private constructor(
                     "配置同步", SelfCheck.configSync(
                         status.configLoaded, status.manualCount, status.autoAllow,
                         local.manualCount, local.autoAllow,
+                        status.configFlags, local.flags,
                     ),
                 )
             }

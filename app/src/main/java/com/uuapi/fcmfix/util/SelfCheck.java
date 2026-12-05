@@ -27,6 +27,8 @@ public final class SelfCheck {
     public static final String KEY_NOACTIVE = "check.noActive";
     /** True when the optional NoActive-compatibility check is enabled in the module app. */
     public static final String KEY_NOACTIVE_COMPAT = "check.noActiveCompat";
+    /** Bit flags of the remaining switches, so config sync covers them too. */
+    public static final String KEY_CONFIG_FLAGS = "check.configFlags";
     /** Ringer mode (0 silent, 1 vibrate, 2 normal), notification volume and its maximum. */
     public static final String KEY_RINGER = "check.ringer";
     public static final String KEY_NOTIF_VOLUME = "check.notifVolume";
@@ -248,10 +250,20 @@ public final class SelfCheck {
 
     public static Verdict configSync(boolean remoteLoaded, int remoteManual, boolean remoteAuto,
                                      int localManual, boolean localAuto) {
+        return configSync(remoteLoaded, remoteManual, remoteAuto, localManual, localAuto, 0, 0);
+    }
+
+    /** Bit flags of the switches that are not covered by the manual count or auto-allow. */
+    public static final int CONFIG_FLAG_KEEP_NOTIFICATIONS = 1;
+    public static final int CONFIG_FLAG_NOACTIVE_COMPAT = 2;
+
+    public static Verdict configSync(boolean remoteLoaded, int remoteManual, boolean remoteAuto,
+                                     int localManual, boolean localAuto,
+                                     int remoteFlags, int localFlags) {
         if (!remoteLoaded) {
             return new Verdict(Level.FAIL, "系统框架没有读到配置", "请在 FCMFix 中重新勾选一次应用，或重启手机");
         }
-        if (remoteManual != localManual || remoteAuto != localAuto) {
+        if (remoteManual != localManual || remoteAuto != localAuto || remoteFlags != localFlags) {
             return new Verdict(Level.WARN, "系统框架的配置和这里不一致",
                     "模块会自动请求系统框架重新读取；一直不一致请重启手机（Android 14 以下必须重启）");
         }

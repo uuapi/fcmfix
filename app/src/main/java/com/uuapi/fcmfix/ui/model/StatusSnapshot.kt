@@ -48,6 +48,8 @@ data class StatusSnapshot(
     val configLoaded: Boolean = false,
     val manualCount: Int = 0,
     val autoAllow: Boolean = false,
+    /** Bit flags of the remaining switches, so config sync covers them too. */
+    val configFlags: Int = 0,
     val fcmPackages: Int = SelfCheck.UNKNOWN,
     val gmsPolicy: Int = SelfCheck.UNKNOWN,
     val gmsBucket: Int = SelfCheck.UNKNOWN,
@@ -114,6 +116,7 @@ data class StatusSnapshot(
                 configLoaded = status.getBoolean(SelfCheck.KEY_CONFIG_LOADED),
                 manualCount = status.getInt(SelfCheck.KEY_MANUAL_COUNT),
                 autoAllow = status.getBoolean(SelfCheck.KEY_AUTO_ALLOW),
+                configFlags = status.getInt(SelfCheck.KEY_CONFIG_FLAGS, 0),
                 fcmPackages = status.getInt(SelfCheck.KEY_FCM_PACKAGES, SelfCheck.UNKNOWN),
                 gmsPolicy = status.getInt(SelfCheck.KEY_GMS_POLICY, SelfCheck.UNKNOWN),
                 gmsBucket = status.getInt(SelfCheck.KEY_GMS_BUCKET, SelfCheck.UNKNOWN),

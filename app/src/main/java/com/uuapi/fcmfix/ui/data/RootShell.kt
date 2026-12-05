@@ -30,4 +30,10 @@ object RootShell {
     }
 
     fun available(): Boolean = run("id").output.contains("uid=0")
+
+    /**
+     * Restarts system_server so a freshly installed module build is loaded without a full reboot.
+     * The framework, zygote and every app restart; the device is back in about half a minute.
+     */
+    fun restartSystemServer(): Result = run("kill -9 $(pidof system_server)")
 }

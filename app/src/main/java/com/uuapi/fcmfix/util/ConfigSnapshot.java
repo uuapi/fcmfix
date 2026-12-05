@@ -39,6 +39,18 @@ public final class ConfigSnapshot {
         return options.get(NOACTIVE_COMPAT);
     }
 
+    /** The switches the app's config-sync check compares besides the allow list and auto-allow. */
+    public int flags() {
+        int flags = 0;
+        if (Boolean.TRUE.equals(options.get("disableAutoCleanNotification"))) {
+            flags |= SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS;
+        }
+        if (Boolean.TRUE.equals(options.get(NOACTIVE_COMPAT))) {
+            flags |= SelfCheck.CONFIG_FLAG_NOACTIVE_COMPAT;
+        }
+        return flags;
+    }
+
     /** Whether a push to this package is let through; fcmPackages are the installed FCM apps. */
     public boolean allows(String packageName, Set<String> fcmPackages) {
         if (packageName == null) return false;

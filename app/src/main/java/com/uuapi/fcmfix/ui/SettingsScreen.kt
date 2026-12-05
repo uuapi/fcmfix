@@ -53,6 +53,7 @@ fun SettingsScreen(
     var confirmClearAll by rememberSaveable { mutableStateOf(false) }
     var editingUrl by rememberSaveable { mutableStateOf(false) }
     var urlDraft by rememberSaveable { mutableStateOf("") }
+    var confirmRestart by rememberSaveable { mutableStateOf(false) }
     val fcmApps = state.apps?.filter { it.includeFcm }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -128,13 +129,19 @@ fun SettingsScreen(
                     RowDivider()
                     ActionRow(
                         R.drawable.ic_refresh, "系统版本确认",
-                        if (state.otaChanged) {
-                            "系统已升级到 ${Build.DISPLAY}，确认 hook 无失配后点此标记已确认"
-                        } else {
-                            "当前 ${Build.DISPLAY}（已确认）"
+                        when {
+                            state.otaChanged ->
+                                "系统已升级到 ${Build.DISPLAY}，确认 hook 无失配后点此标记已确认"
+                            !state.otaKnown -> "当前 ${Build.DISPLAY}（首次运行）"
+                            else -> "当前 ${Build.DISPLAY}（已确认）"
                         },
                         enabled = state.otaChanged,
                     ) { actions.acknowledgeOta() }
+                    RowDivider()
+                    ActionRow(
+                        R.drawable.ic_refresh, "重启系统框架",
+                        "更新模块后无需整机重启：重启系统框架即可加载新版本（约 30 秒，需要 Root）",
+                    ) { confirmRestart = true }
                 }
             }
             item { SectionHeader("网络") }
@@ -192,6 +199,20 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+    if (confirmRestart) {
+        AlertDialog(
+            onDismissRequest = { confirmRestart = false },
+            title = { Text("重启系统框架？") },
+            text = { Text("会短暂黑屏并重启系统界面（约 30 秒），已打开的应用会被关闭，但不会重启整机。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestart = false
+                    actions.restartSystemServer()
+                }) { Text("重启") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text("取消") } },
+        )
     }
     if (editingUrl) {
         AlertDialog(

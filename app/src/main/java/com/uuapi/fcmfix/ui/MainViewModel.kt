@@ -138,6 +138,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     private val mutableOtaChanged = MutableStateFlow(false)
     val otaChanged: StateFlow<Boolean> = mutableOtaChanged.asStateFlow()
 
+    /** False on the first run, when no build has been confirmed yet. */
+    private val mutableOtaKnown = MutableStateFlow(false)
+    val otaKnown: StateFlow<Boolean> = mutableOtaKnown.asStateFlow()
+
     private data class ReportInputs(
         val answer: Answer?,
         val connection: ModuleConnection.State,
@@ -229,6 +233,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         IconStore.apply(app)
         // An OTA can move the hook signatures; warn until the new build is confirmed.
         val confirmed = OtaStore.confirmedDisplay(app)
+        mutableOtaKnown.value = confirmed != null
         mutableOtaChanged.value = confirmed != null && confirmed != Build.DISPLAY
         // The quick settings tile shows 未接通 until the module answers, then its level.
         viewModelScope.launch {
@@ -271,7 +276,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             if (showIndicator) mutableRefreshing.value = true
             try {
                 val bundle = StatusQuery.query(app)
-                val local = mutableConfig.value?.let { LocalConfig(it.allowList.size, it.autoAllowFcm) }
+                val local = mutableConfig.value?.let {
+                    LocalConfig(
+                        it.allowList.size, it.autoAllowFcm,
+                        (if (it.keepNotifications) SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS else 0) or
+                            (if (it.noActiveCompat) SelfCheck.CONFIG_FLAG_NOACTIVE_COMPAT else 0),
+                    )
+                }
                 val snapshot = StatusSnapshot.from(bundle)
                 answer.value = Answer(snapshot, local)
                 mutableLastRefresh.value = System.currentTimeMillis()
@@ -473,7 +484,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     override fun acknowledgeOta() {
         OtaStore.confirm(app, Build.DISPLAY)
         mutableOtaChanged.value = false
+        mutableOtaKnown.value = true
         message("已确认系统版本：${Build.DISPLAY}")
+    }
+
+    override fun restartSystemServer() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = RootShell.restartSystemServer()
+            message(if (result.ok) "正在重启系统框架…" else "重启失败：${result.output}")
+        }
     }
 
     override fun setHideIcon(enabled: Boolean) {        IconStore.setHidden(app, enabled)
