@@ -10,8 +10,6 @@
         tools:ignore="QueryAllPackagesPermission" />
     <!-- Read by system_server only (sock_diag network callbacks); never granted to the app itself. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- IceBox (冰箱) SDK: granted inside IceBox itself; without it the activation call is a no-op. -->
-    <uses-permission android:name="com.catchingnow.icebox.SDK" />
 
     <application
         android:allowBackup="true"
@@ -44,10 +42,6 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
-        <!-- Only used as the PendingIntent target IceBox calls back; it never handles a broadcast. -->
-        <receiver
-            android:name=".util.IceboxUtils"
-            android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"            android:authorities="${applicationId}.reports"
             android:exported="false"
