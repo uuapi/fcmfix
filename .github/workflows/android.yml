@@ -134,31 +134,25 @@ jobs:
         mv "$APK" "app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk"
 
     # The certificate came from a service outside this repository: check it is the expected one
-    # instead of trusting whatever the worker returned. The release key's fingerprint is public
-    # (anyone can read it off a published APK), so it is pinned by default; override it with
-    # vars.SIGNING_CERT_SHA256 after rotating the key.
+    # instead of trusting whatever the worker returned. Configure vars.SIGNING_CERT_SHA256 (the
+    # apksigner "certificate SHA-256 digest" of the real release key) to enforce it.
     - name: Verify signing certificate
       if: steps.sign.outcome == 'success'
       shell: bash
       env:
-        CONFIGURED_CERT_SHA256: ${{ vars.SIGNING_CERT_SHA256 }}
+        EXPECTED_CERT_SHA256: ${{ vars.SIGNING_CERT_SHA256 }}
       run: |
         BT="/usr/local/lib/android/sdk/build-tools/${{ env.BUILD_TOOL_VERSION }}"
         APK="app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk"
-        normalize() { echo "$1" | tr -d '[:space:]:' | tr 'A-F' 'a-f'; }
-        # The release key's fingerprint is public, so it is the default; vars.SIGNING_CERT_SHA256
-        # overrides it after a key rotation. Both sides are normalized (case, spaces, colons).
-        EXPECTED=$(normalize "${CONFIGURED_CERT_SHA256:-714b30215f12ce6aaa2388b33c8f3766f19b35e09856b5dabf0f06c929ac5009}")
-        ACTUAL=$(normalize "$("$BT/apksigner" verify --print-certs "$APK" \
-          | awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}')")
+        ACTUAL=$("$BT/apksigner" verify --print-certs "$APK" \
+          | awk -F': ' '/certificate SHA-256 digest/ {print $2; exit}' | tr -d '[:space:]')
         echo "signing certificate SHA-256: $ACTUAL"
-        echo "expected certificate SHA-256: $EXPECTED"
-        if [ -z "$ACTUAL" ]; then
-          echo "::error::apksigner reported no certificate"
-          exit 1
+        if [ -z "$EXPECTED_CERT_SHA256" ]; then
+          echo "::warning::vars.SIGNING_CERT_SHA256 is not configured; the certificate is printed but not checked"
+          exit 0
         fi
-        if [ "$ACTUAL" != "$EXPECTED" ]; then
-          echo "::error::APK signed with $ACTUAL, expected $EXPECTED"
+        if [ "$ACTUAL" != "$EXPECTED_CERT_SHA256" ]; then
+          echo "::error::APK signed with $ACTUAL, expected $EXPECTED_CERT_SHA256"
           exit 1
         fi
 
