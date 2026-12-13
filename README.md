@@ -245,7 +245,7 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 - 数据源默认 [`fcm-hosts.cagedbird.cn`](https://github.com/cagedbird043/fcm-hosts-next)（每天更新 4 次，12 IPv4 + 12 IPv6），也可在设置里填自己的地址（`HostsUrl` 校验：**仅 https**、ASCII、真实主机名、≤512 字符，http 直接拒绝——这份列表会通过 root bind mount 决定 `mtalk.google.com` 的解析结果，明文源等于让路径上任何人接管推送，何况 targetSdk 34 下 cleartext 本来就被系统阻断）；
 - 只接受 `mtalk.google.com` / `alt{1..8}-mtalk` / `mtalk4` / `mtalk-dev` / `mtalk-staging` 这几个域名，其它一律丢弃（防止 hosts 变成流量劫持入口）；
 - 生效方式：写入 `/data/adb/fcmfix/hosts` → `mount -o bind` 覆盖 `/system/etc/hosts` → 在 `/data/adb/service.d` 放一个开机脚本保持；关闭时解绑并删除脚本与文件，完全可回滚；
-- **卸载自清理**：开机脚本每次启动先确认模块仍安装（`pm path io.github.uuapi.fcmfix`），测到已卸载就删掉自己和 `/data/adb/fcmfix`，不会把 bind mount 与残留脚本留在设备上（卸载时应用已经没有 su，没法自己回收）；
+- **卸载自清理**：开机脚本每次启动先确认模块仍安装（`pm path com.uuapi.fcmfix`），测到已卸载就删掉自己和 `/data/adb/fcmfix`，不会把 bind mount 与残留脚本留在设备上（卸载时应用已经没有 su，没法自己回收）；
 - **代理优先**：检测到 VPN / 系统 HTTP 代理 / fake-ip DNS 时**拒绝启用**；
 - **归属检测**：`bindhost`、去广告模块同样会 bind mount 这个文件，两者会互相覆盖。启用前会检查挂载来源、已启用的模块自带 hosts、以及文件里的去广告条目，任一命中就拒绝并提示"把 mtalk 条目加进那个模块的列表"。
 
@@ -259,7 +259,7 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 
 ### 隐藏桌面图标与磁贴
 
-设置 → 兼容性 → 隐藏桌面图标。桌面入口是一个 `activity-alias`，隐藏时只禁用这个别名，`MainActivity` 仍然可用；**快捷设置磁贴是恢复入口**（也可 `adb shell am start -n io.github.uuapi.fcmfix/.MainActivity`）。
+设置 → 兼容性 → 隐藏桌面图标。桌面入口是一个 `activity-alias`，隐藏时只禁用这个别名，`MainActivity` 仍然可用；**快捷设置磁贴是恢复入口**（也可 `adb shell am start -n com.uuapi.fcmfix/.MainActivity`）。
 
 磁贴图标是专门的 24dp 单色矢量（面板会自动着色），文案随状态变化：**未接通 / 正常 / 需处理 / 异常**，点击直接打开应用。
 
@@ -364,23 +364,22 @@ SHA-256：`BC:92:25:AC:F2:31:79:C2:E5:A5:CA:96:79:83:CD:6D:59:57:A9:85:26:CC:C3:
 
 LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背后是**一个模块一个 GitHub 仓库**：`Xposed-Modules-Repo/<applicationId>`。所以"能在仓库里搜到"需要两件事，只发自己仓库的 release 是不够的。
 
-**一次性开通**（需要模块作者本人的 GitHub 账号，自动化做不了）：
+> **当前状态（2026-12-13）：暂不在 LSPosed 仓库里，请从 [Releases](https://github.com/uuapi/fcmfix/releases) 下载安装。**
+> `com.uuapi.*` 需要 `uuapi.com` 根域的 TXT 校验，该域名不归本仓库维护者所有，Bot 已拒绝（issue #3135）。当天曾按 Bot 建议把 applicationId 改成 `io.github.uuapi.fcmfix` 并成功拿到仓库（issue #3137），但换 id 等于换应用、会让现有用户全部卸载重装，权衡后**已回退到 `com.uuapi.fcmfix`**。等域名校验问题解决（自有域名，或维护方人工放行）再启用下面的流程。
 
-1. 打开 <https://modules.lsposed.org/submission>，选 **I'd like to Submit a new package**，Package name 填 `io.github.uuapi.fcmfix`，说明里写模块用途 + 源码地址，提交会跳转到 `Xposed-Modules-Repo/submission` 的预填 Issue；
-2. 等 `XposedBot` 建好 `Xposed-Modules-Repo/io.github.uuapi.fcmfix` 并邀请你（邮件标题 `XposedBot invited you to Xposed-Modules-Repo/io.github.uuapi.fcmfix`），把角色确认为 **Admin**；
-3. 包名用 `io.github.<GitHub 用户名>` 前缀时**不需要** DNS 校验，Bot 只核对 applicationId 与账号是否对应。用自有域名（例如 `com.example.*`）才需要在根域加 TXT `lsposed-modules-repo-verification=<GitHub 用户名>`。
+**一次性开通**（前提是能通过反向域名校验）：
 
-> ⚠️ **2026-12-13 更换了 applicationId**（`com.uuapi.fcmfix` → `io.github.uuapi.fcmfix`），因为 `com.uuapi.*` 需要 `uuapi.com` 的 DNS 校验而该域名不归本仓库维护者所有，LSPosed 仓库因此拒绝了以旧包名提交的申请。换 id 等于换应用：**老用户必须卸载旧版再装新版**，先用「备份 → 导出配置」保存放行列表，装完导入。旧包名的版本不会再有更新。
+1. 打开 <https://modules.lsposed.org/submission>，选 **I'd like to Submit a new package**，Package name 填 `com.uuapi.fcmfix`，说明里写模块用途 + 源码地址（可附 <https://github.com/uuapi/fcmfix/releases> 证明已有公开版本），提交会跳转到 `Xposed-Modules-Repo/submission` 的预填 Issue；
+2. 等 `XposedBot` 建好 `Xposed-Modules-Repo/com.uuapi.fcmfix` 并邀请你（邮件标题 `XposedBot invited you to Xposed-Modules-Repo/com.uuapi.fcmfix`），把角色确认为 **Admin**（只有 maintain 改不了仓库 description，而 description 非空是上架条件）；
+3. 反向域名校验：在 `uuapi.com` 根域加一条 TXT 记录，值就是 `lsposed-modules-repo-verification=uuapi`（Bot 会核对）。没有这个域名就只能走人工申诉 <https://modules.lsposed.org/submission?type=appeal>。
 
-**之后每次发版**（不需要手工传包，也不需要 PAT）：
+**之后每次发版**（本仓库 CI 已接好，不需要手工传包）：
 
 | 步骤 | 内容 |
 |---|---|
-| 同步 | 模块仓库里的 `.github/workflows/main.yml`（内容就是本仓库的 [`.github/xposed-module-repo.yml`](.github/xposed-module-repo.yml)）：每 6 小时拉一次 `uuapi/fcmfix` 的最新 release，下载同一份已签名 APK 再发到该仓库。用的是模块仓库自己的 `GITHUB_TOKEN`，所以本仓库不需要任何 secret |
-| 想立刻同步 | 在该模块仓库的 Actions 里手动 **Run workflow**，或等下一次定时 |
-| 产物 | tag 仍是 `versionCode-versionName`，资产是同一个 `fcmfix-ci-<versionName>.apk`——LSPosed 仓库要求的就是这两点 |
-
-这样设计的原因：`Xposed-Modules-Repo/*` 属于 XposedBot 的组织，只有对**那个**仓库有写权限的令牌才能在里面发 release；把镜像放在那一侧，就不用把个人令牌塞进本仓库的 CI。
+| Secret | `XPOSED_REPO_TOKEN`：维护 `Xposed-Modules-Repo/com.uuapi.fcmfix` 的账号的 classic PAT，对该仓库有 `contents: write`。没配时 CI 只跳过这一步，不失败 |
+| 触发 | 正常 `push` 到 `master`（改动落在 `app/src/**`、`app/build.gradle`、`gradle.properties`），签名成功即自动同步 |
+| 产物 | 同一份已签名 APK，tag 仍是 `versionCode-versionName`——LSPosed 仓库要求的就是这个格式，且必须带 apk 资产 |
 
 > 不要往 `Xposed-Modules-Repo/com.kooritea.fcmfix` 发：那是上游的签名密钥，本分支换过密钥、versionCode 又从 1 起，发过去等于给上游用户一个装不上的"新版本"。
 
@@ -390,7 +389,7 @@ LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背�
 
 1. LSPosed 中启用模块，作用域勾选 **系统框架**（可选 **电池**，用于拦截电池服务的 GMS 封网写入；不勾选时这 4 组 hook 不会加载，状态页也不会为它们显示行），重启手机；
 2. 打开应用，在「应用」页放行需要推送的应用（或设置中「放行所有包含 FCM 的应用」），确认这些应用**通知已开启**（状态页 FAIL 会提示，横幅可一键开启）；
-3. 压制后台的模块（如 NoActive）请确保 **GMS 在其白名单**、并开启其自身的 FCM 救援开关——两个 FCMFix 系模块不要同时启用（**旧包名 `com.uuapi.fcmfix` 也算一个**，升级到 `io.github.uuapi.fcmfix` 后先卸掉它，否则两套 hook 会同时装进 system_server）。
+3. 压制后台的模块（如 NoActive）请确保 **GMS 在其白名单**、并开启其自身的 FCM 救援开关——两个 FCMFix 系模块不要同时启用。
 
 > 本模块**不需要**把 `com.google.android.gms` 加进作用域：上游那个 GMS 侧的 reconnect 调试辅助没有安装（见 `XposedMain` 注释），推送链路全部由 system_server 侧的 hook 完成。
 

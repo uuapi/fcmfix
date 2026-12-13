@@ -68,13 +68,7 @@ public abstract class XposedModule {
                     return size() > 64;
                 }
             });
-    /**
-     * The installed application id (not this file's package). Every cross-process channel below is
-     * keyed on it, and the app side derives the same strings from context.packageName, so the two
-     * only agree while this constant matches build.gradle's applicationId.
-     */
-    protected static final String MODULE_PACKAGE_NAME = "io.github.uuapi.fcmfix";
-    private static final String ACTION_UPDATE_CONFIG = MODULE_PACKAGE_NAME + ".update.config";
+    protected static final String MODULE_PACKAGE_NAME = "com.uuapi.fcmfix";
     private static final String ACTION_QUERY_STATUS = MODULE_PACKAGE_NAME + HookStatus.QUERY_ACTION_SUFFIX;
     private static final String ACTION_ENABLE_NOTIFY = MODULE_PACKAGE_NAME + ".enable.notify";
     private static final DiagnosticLogger diagnosticLogger = new DiagnosticLogger(
@@ -325,14 +319,14 @@ public abstract class XposedModule {
             }, packageFilter);
 
             IntentFilter updateConfigIntentFilter = new IntentFilter();
-            updateConfigIntentFilter.addAction(ACTION_UPDATE_CONFIG);
+            updateConfigIntentFilter.addAction("com.uuapi.fcmfix.update.config");
             if (Build.VERSION.SDK_INT >= 34) {
                 updateConfigIntentFilter.addAction(ACTION_QUERY_STATUS);
                 updateConfigIntentFilter.addAction(ACTION_ENABLE_NOTIFY);
                 context.registerReceiver(new BroadcastReceiver() {
                     public void onReceive(Context receiverContext, Intent intent) {
                         String action = intent.getAction();
-                        if (ACTION_UPDATE_CONFIG.equals(action) && isConfigSender(this)) {
+                        if ("com.uuapi.fcmfix.update.config".equals(action) && isConfigSender(this)) {
                             onUpdateConfig();
                         } else if (ACTION_ENABLE_NOTIFY.equals(action) && isConfigSender(this)) {
                             String pkg = intent.getStringExtra("pkg");
@@ -356,7 +350,7 @@ public abstract class XposedModule {
                 context.registerReceiver(new BroadcastReceiver() {
                     public void onReceive(Context context, Intent intent) {
                         String action = intent.getAction();
-                        if (ACTION_UPDATE_CONFIG.equals(action)) {
+                        if ("com.uuapi.fcmfix.update.config".equals(action)) {
                             onUpdateConfig();
                         }
                     }
@@ -369,8 +363,7 @@ public abstract class XposedModule {
             context.registerReceiver(new BroadcastReceiver() {
                 public void onReceive(Context context, Intent intent) {
                     String action = intent.getAction();
-                    if (Intent.ACTION_PACKAGE_REMOVED.equals(action)
-                            && MODULE_PACKAGE_NAME.equals(intent.getData().getSchemeSpecificPart())) {
+                    if (Intent.ACTION_PACKAGE_REMOVED.equals(action) && "com.uuapi.fcmfix".equals(intent.getData().getSchemeSpecificPart())) {
                         Bundle extras = intent.getExtras();
                         if (extras != null && extras.containsKey(Intent.EXTRA_REPLACING) && extras.getBoolean(Intent.EXTRA_REPLACING)) {
                             return;
