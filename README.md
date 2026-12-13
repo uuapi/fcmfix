@@ -310,7 +310,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
 | 版本号 | 由 tag 驱动（`git tag --list '[0-9]*-*'` 取最大 + 1），`versionName` 为时间戳 + commit；两者都通过 `-PfcmfixVersionCode` / `-PfcmfixVersionName` 传给 Gradle，`build.gradle` 不再留硬编码版本号（本地构建回退 `1` / `dev-local`） |
-| 签名 | CI 用 [`uuapi/autosign@v1`](https://github.com/uuapi/autosign)，密钥只存在于 runner 临时目录；`SIGNING_CERT_SHA256` 指纹不符直接失败 |
+| 签名 | CI 用 [`uuapi/apkautosign@v1`](https://github.com/uuapi/apkautosign)，密钥只存在于 runner 临时目录；`SIGNING_CERT_SHA256` 指纹不符直接失败 |
 | 发布说明 | `generate_release_notes: true`，按 commit 自动生成 |
 
 ---
@@ -342,7 +342,7 @@ keyPassword=…
 
 存在时 debug/release 均以该密钥签名；不存在时回退默认 debug 签名。
 
-CI 通过 `uuapi/autosign@v1` 签名，密钥来自仓库 Secrets：
+CI 通过 `uuapi/apkautosign@v1` 签名，密钥来自仓库 Secrets：
 
 | Secret / 变量 | 内容 |
 |---|---|

@@ -98,7 +98,7 @@ jobs:
     # 或密钥被替换却静默产出错误签名的包。
     - name: Sign APK with personal key
       id: sign
-      uses: uuapi/autosign@v1
+      uses: uuapi/apkautosign@v1
       with:
         apk-path: app/build/outputs/apk/release/app-release-unsigned.apk
         keystore-base64: ${{ secrets.AUTOSIGN_KEYSTORE_BASE64 }}
@@ -126,7 +126,7 @@ jobs:
       run: |
         {
           echo "signing certificate SHA-256: ${{ steps.sign.outputs.cert-sha256 }}"
-          echo "signed with: uuapi/autosign@v1 (personal keystore from repository secrets)"
+          echo "signed with: uuapi/apkautosign@v1 (personal keystore from repository secrets)"
         } > SIGNING_INFO.txt
 
     - name: Upload built apk
