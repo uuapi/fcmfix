@@ -20,11 +20,16 @@ def resolvedVersionCode = versionCodeProp ? versionCodeProp.toString().trim().to
 def resolvedVersionName = versionNameProp ? versionNameProp.toString().trim() : 'dev-local'
 
 android {
+    // The code package stays com.uuapi.fcmfix: moving every source file would touch the Xposed
+    // entry point named in META-INF/xposed/java_init.list and the ProGuard keep rules for no
+    // functional gain. The applicationId is what the framework, LSPosed and the module repository
+    // see, and the LSPosed repository requires the id to be a prefix the author can prove
+    // (io.github.<user>), which com.uuapi.* cannot be without owning uuapi.com.
     namespace = "com.uuapi.fcmfix"
     compileSdkVersion 36
 
     defaultConfig {
-        applicationId "com.uuapi.fcmfix"
+        applicationId "io.github.uuapi.fcmfix"
         minSdkVersion 29
         targetSdkVersion 34
         versionCode resolvedVersionCode

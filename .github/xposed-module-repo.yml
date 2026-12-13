@@ -1,0 +1,57 @@
+# Copy this file to the Xposed module repository as .github/workflows/main.yml:
+#
+#   Xposed-Modules-Repo/io.github.uuapi.fcmfix/.github/workflows/main.yml
+#
+# Why it lives on that side: the repository belongs to XposedBot's organisation, and only a token
+# with write access to *that* repository can create releases in it. Running the mirror there uses
+# the repository's own GITHUB_TOKEN, so uuapi/fcmfix needs no personal access token at all.
+#
+# What LSPosed Manager requires, and this workflow preserves:
+#   - repository name == application id (io.github.uuapi.fcmfix)
+#   - release tag == "<versionCode>-<versionName>"
+#   - a release asset that is an APK
+#
+# The APK is not rebuilt here: the signed artifact published by uuapi/fcmfix is downloaded and
+# re-uploaded, so the bytes users install are the ones whose signature the source CI verified.
+
+name: Mirror release
+
+on:
+  schedule:
+    # Every 6 hours; GitHub's scheduler may delay a run under load.
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror the newest release of uuapi/fcmfix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: uuapi/fcmfix
+        run: |
+          set -euo pipefail
+          latest=$(curl -fsSL -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$SOURCE/releases/latest")
+          tag=$(printf '%s' "$latest" | python3 -c 'import json,sys; print(json.load(sys.stdin)["tag_name"])')
+          url=$(printf '%s' "$latest" | python3 -c '
+import json,sys
+assets = json.load(sys.stdin)["assets"]
+print(next(a["browser_download_url"] for a in assets if a["name"].endswith(".apk")))
+')
+          printf '%s' "$latest" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("body") or "")' > notes.md
+          asset=$(basename "$url")
+          # A tag can carry only one release; re-running the job is a no-op, not a failure.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag already mirrored"
+            exit 0
+          fi
+          curl -fsSL -o "$asset" "$url"
+          gh release create "$tag" "$asset" \
+            --title "Auto Release ${tag#*-}" \
+            --notes-file notes.md
+          echo "mirrored $tag ($asset)"

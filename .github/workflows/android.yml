@@ -149,46 +149,11 @@ jobs:
         files: |
           ${{ github.workspace }}/app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk
 
-    # ---------------------------------------------------------------------------------------------
-    # Mirror the release into this fork's own module repository, so LSPosed Manager can list it on
-    # the 「仓库」 page (modules.lsposed.org reads releases from Xposed-Modules-Repo/<package>).
+    # The Xposed module repository (Xposed-Modules-Repo/io.github.uuapi.fcmfix) mirrors this
+    # release on its own side: that repository belongs to the bot and only its own GITHUB_TOKEN can
+    # create releases there, so no personal access token is needed here. See
+    # .github/xposed-module-repo.yml for the workflow that does the mirroring, and README's
+    # 「发布到 LSPosed 仓库」 section for the one-time submission.
     #
-    # Requirements on the repository side (one-time, done by the bot after the submission issue):
-    #   - repository name must be the application id: Xposed-Modules-Repo/com.uuapi.fcmfix
-    #   - a non-empty description (it becomes the module name in the manager)
-    #   - the release tag must be "<versionCode>-<versionName>", with an APK asset — which is
-    #     exactly the tag this workflow already uses for its own release.
-    #
-    # XPOSED_REPO_TOKEN is a classic PAT of the account that maintains that repository, with
-    # contents:write on it. Without the secret the step is skipped, not failed: a fork that only
-    # builds for itself should not need a token. Deliberately never points at
-    # Xposed-Modules-Repo/com.kooritea.fcmfix — that repository belongs to the upstream signing
-    # key, and this build carries a different key plus a versionCode that restarts at 1.
-    - name: Check Xposed repository token
-      id: xposed
-      if: github.event_name == 'push' && steps.sign.outcome == 'success' && steps.changes.outputs.src == 'true'
-      env:
-        TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}
-      run: |
-        if [ -n "$TOKEN" ]; then
-          echo "enabled=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "enabled=false" >> "$GITHUB_OUTPUT"
-          echo "::notice::未配置 XPOSED_REPO_TOKEN，跳过 Xposed 仓库镜像发布"
-        fi
-
-    - name: Release to Xposed module repository
-      if: steps.xposed.outputs.enabled == 'true'
-      # The module repository belongs to the bot; a hiccup there must not fail this repository's
-      # build (the release above is already out).
-      continue-on-error: true
-      uses: softprops/action-gh-release@v2
-      with:
-        repository: Xposed-Modules-Repo/com.uuapi.fcmfix
-        token: "${{ secrets.XPOSED_REPO_TOKEN }}"
-        name: "Auto Release ${{ env.VERSION_NAME }}"
-        tag_name: ${{ env.VERSION_CODE }}-${{ env.VERSION_NAME }}
-        body_path: SIGNING_INFO.txt
-        generate_release_notes: true
-        files: |
-          ${{ github.workspace }}/app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk
+    # Do not publish to Xposed-Modules-Repo/com.kooritea.fcmfix: that repository belongs to the
+    # upstream signing key, and this build carries a different key.

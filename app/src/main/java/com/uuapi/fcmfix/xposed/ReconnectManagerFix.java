@@ -86,7 +86,7 @@ public class ReconnectManagerFix extends XposedModule {
                 @Override
                 protected void afterHookedMethod(final MethodHookParam param) throws Throwable {
                     IntentFilter intentFilter = new IntentFilter();
-                    intentFilter.addAction("com.uuapi.fcmfix.log");
+                    intentFilter.addAction("io.github.uuapi.fcmfix.log");
                     if (Build.VERSION.SDK_INT >= 34) {
                         context.registerReceiver(logBroadcastReceive, intentFilter, Context.RECEIVER_EXPORTED);
                     } else {
@@ -230,7 +230,7 @@ public class ReconnectManagerFix extends XposedModule {
     private final BroadcastReceiver logBroadcastReceive = new BroadcastReceiver() {
         public void onReceive(Context context, Intent intent) {
             String action = intent.getAction();
-            if ("com.uuapi.fcmfix.log".equals(action)) {
+            if ("io.github.uuapi.fcmfix.log".equals(action)) {
                 try{
                     XposedHelpers.callStaticMethod(GcmChimeraService,GcmChimeraServiceLogMethodName , new Class<?>[]{String.class, Object[].class}, "[fcmfix] " + intent.getStringExtra("text"), null);
                 }catch (Throwable e){
@@ -325,8 +325,8 @@ public class ReconnectManagerFix extends XposedModule {
                 openFcmFixButton.setOnClickListener(view -> {
                     Intent intent = new Intent(Intent.ACTION_VIEW);
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    intent.setPackage("com.uuapi.fcmfix");
-                    intent.setComponent(new ComponentName("com.uuapi.fcmfix","com.uuapi.fcmfix.MainActivity"));
+                    intent.setPackage("io.github.uuapi.fcmfix");
+                    intent.setComponent(new ComponentName("io.github.uuapi.fcmfix","com.uuapi.fcmfix.MainActivity"));
                     context.startActivity(intent);
                 });
                 linearLayout2.addView(openFcmFixButton);

@@ -9,7 +9,7 @@ else
 fi
 [ $# -gt 0 ] && shift
 GMS=com.google.android.gms
-MODULE=com.uuapi.fcmfix
+MODULE=io.github.uuapi.fcmfix
 
 section() { echo; echo "== $1"; }
 
