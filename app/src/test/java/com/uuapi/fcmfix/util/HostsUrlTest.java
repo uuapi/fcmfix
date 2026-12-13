@@ -9,10 +9,18 @@ import org.junit.Test;
 public class HostsUrlTest {
 
     @Test
-    public void acceptsHttpAndHttps() {
+    public void acceptsHttps() {
         assertTrue(HostsUrl.isValid("https://fcm-hosts.cagedbird.cn/fcm_dual.hosts"));
-        assertTrue(HostsUrl.isValid("http://example.com/hosts"));
         assertTrue(HostsUrl.isValid("https://example.com:8443/fcm.hosts"));
+    }
+
+    @Test
+    public void rejectsCleartextHttp() {
+        // The list becomes the DNS answer for mtalk.google.com via a root bind mount, so a
+        // plain-http source would let anyone on the path pick the FCM endpoint. targetSdk 34 also
+        // blocks cleartext outright, which made an accepted http URL fail at download time.
+        assertFalse(HostsUrl.isValid("http://example.com/hosts"));
+        assertFalse(HostsUrl.isValid("http://fcm-hosts.cagedbird.cn/fcm_dual.hosts"));
     }
 
     @Test
@@ -43,7 +51,7 @@ public class HostsUrlTest {
         assertFalse(HostsUrl.isValid("https://"));
         assertFalse(HostsUrl.isValid("https:///path"));
         assertFalse(HostsUrl.isValid("https://localhostonly/path"));
-        assertTrue(HostsUrl.isValid("http://localhost:8080/hosts"));
+        assertTrue(HostsUrl.isValid("https://localhost:8080/hosts"));
     }
 
     @Test

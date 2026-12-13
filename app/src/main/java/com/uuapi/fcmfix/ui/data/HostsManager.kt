@@ -16,6 +16,7 @@ object HostsManager {
     private const val SCRIPT = "/data/adb/service.d/fcmfix-hosts.sh"
     private const val TARGET = "/system/etc/hosts"
     private const val MAX_BYTES = 512 * 1024
+    private const val MODULE_PACKAGE = "com.uuapi.fcmfix"
 
     data class Status(
         val root: Boolean = false,
@@ -63,7 +64,7 @@ object HostsManager {
 
     /** Downloads and validates a list; throws when the source is unreachable or empty. */
     fun download(url: String): List<HostsFile.Entry> {
-        if (!HostsUrl.isValid(url)) throw IllegalArgumentException("数据源地址无效")
+        if (!HostsUrl.isValid(url)) throw IllegalArgumentException("数据源地址无效：必须是 https")
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 15_000
@@ -95,13 +96,27 @@ object HostsManager {
     fun apply(cacheFile: String, entries: List<HostsFile.Entry>): RootShell.Result {
         val script = buildString {
             appendLine("mkdir -p $DIR")
+            // Mounting a file that was never written leaves an empty /system/etc/hosts until reboot.
+            appendLine("[ -s \"$cacheFile\" ] || { echo '列表缓存不存在'; exit 1; }")
             appendLine("cp \"$cacheFile\" $FILE")
             appendLine("chmod 644 $FILE")
             appendLine("umount $TARGET 2>/dev/null")
-            appendLine("mount -o bind $FILE $TARGET")
+            appendLine("mount -o bind $FILE $TARGET || exit 1")
             appendLine("mkdir -p /data/adb/service.d")
-            append("printf '#!/system/bin/sh\\nuntil [ \"\$(getprop sys.boot_completed)\" = \"1\" ]; do sleep 1; done\\nmount -o bind $FILE $TARGET\\n' > $SCRIPT")
-            appendLine()
+            // One echo per line instead of a single printf: the boot script contains $(...) and
+            // quotes, and the old form depended on three layers of unescaping (Kotlin string, sh,
+            // printf) agreeing. That is the kind of line that breaks silently when someone edits
+            // it, and a broken "wait for boot" loop means hosts never gets re-mounted.
+            appendLine("echo '#!/system/bin/sh' > $SCRIPT")
+            appendLine("echo 'until [ \"\$(getprop sys.boot_completed)\" = \"1\" ]; do sleep 1; done' >> $SCRIPT")
+            // Self-cleaning: uninstalling the module cannot run su, so the script has to notice by
+            // itself instead of leaving a bind mount and a stale boot script behind forever.
+            appendLine("echo 'if [ -n \"\$(pm path $MODULE_PACKAGE 2>/dev/null)\" ]; then' >> $SCRIPT")
+            appendLine("echo '  mount -o bind $FILE $TARGET' >> $SCRIPT")
+            appendLine("echo 'else' >> $SCRIPT")
+            appendLine("echo '  rm -f $SCRIPT' >> $SCRIPT")
+            appendLine("echo '  rm -rf $DIR' >> $SCRIPT")
+            appendLine("echo 'fi' >> $SCRIPT")
             appendLine("chmod 755 $SCRIPT")
             appendLine("ndc resolver flushdefaultif 2>/dev/null || true")
         }

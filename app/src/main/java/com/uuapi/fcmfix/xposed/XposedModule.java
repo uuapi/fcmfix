@@ -114,15 +114,7 @@ public abstract class XposedModule {
     private static void callAllOnCanReadConfig() {
         initReceiver();
         if ("android".equals(getSelfPackageName())) {
-            new Thread(() -> {
-                try {
-                    Thread.sleep(60000);
-                    isBootComplete = true;
-                    printLog("Boot Complete");
-                } catch (Throwable e) {
-                    printLog(e.getMessage());
-                }
-            }).start();
+            awaitBootCompleted();
         } else {
             isBootComplete = true;
         }
@@ -132,6 +124,67 @@ public abstract class XposedModule {
             } catch (Throwable e) {
                 printLog(e.getMessage());
             }
+        }
+    }
+
+    /** Give up waiting for the boot to finish after this long and enable the hooks anyway. */
+    private static final long BOOT_WAIT_TIMEOUT_MS = 180_000L;
+    private static final long BOOT_POLL_INTERVAL_MS = 500L;
+    /** Set when android.os.SystemProperties cannot be reached at all. */
+    private static volatile boolean bootPropertyBroken = false;
+
+    /**
+     * system_server is hooked while it is still booting, and the delivery gates must not be
+     * bypassed before the framework has finished starting. This used to be a blind
+     * {@code Thread.sleep(60000)}, which left every hook inert for the first minute after the user
+     * unlocked — exactly the window in which a just-rebooted phone receives its first pushes, and
+     * a phone that boots to a lock screen started that minute at unlock time, minutes after boot.
+     * Poll the property the platform sets itself instead: the wait ends when boot really ends, and
+     * is zero for a device unlocked long after boot.
+     */
+    private static void awaitBootCompleted() {
+        if (isBootCompleted()) {
+            isBootComplete = true;
+            printLog("Boot Complete");
+            return;
+        }
+        if (bootPropertyBroken) {
+            // Cannot tell when boot ends; a disabled module is worse than an early one.
+            isBootComplete = true;
+            printLog("无法读取 sys.boot_completed，直接启用 hook");
+            return;
+        }
+        new Thread(() -> {
+            long deadline = SystemClock.elapsedRealtime() + BOOT_WAIT_TIMEOUT_MS;
+            while (SystemClock.elapsedRealtime() < deadline) {
+                try {
+                    Thread.sleep(BOOT_POLL_INTERVAL_MS);
+                } catch (InterruptedException e) {
+                    break;
+                }
+                if (isBootCompleted() || bootPropertyBroken) {
+                    isBootComplete = true;
+                    printLog("Boot Complete");
+                    return;
+                }
+            }
+            // Never stay disabled forever on an image that does not publish the property in time.
+            isBootComplete = true;
+            printLog("等待 sys.boot_completed 超过 " + (BOOT_WAIT_TIMEOUT_MS / 1000)
+                    + " 秒，按启动完成处理");
+        }, "FCMFix-boot-wait").start();
+    }
+
+    /** sys.boot_completed, read reflectively: SystemProperties is not part of the public SDK. */
+    private static boolean isBootCompleted() {
+        try {
+            Class<?> properties = Class.forName("android.os.SystemProperties");
+            Object value = properties.getMethod("get", String.class, String.class)
+                    .invoke(null, "sys.boot_completed", "");
+            return "1".equals(String.valueOf(value));
+        } catch (Throwable e) {
+            bootPropertyBroken = true;
+            return false;
         }
     }
 
@@ -520,6 +573,23 @@ public abstract class XposedModule {
                 method.getName(), method.getReturnType().getName(), types);
     }
 
+    /** First parameter whose exact type name matches, or -1. Firmware-tolerant parameter lookup. */
+    protected static int indexOfParameterType(Method method, String typeName) {
+        Class<?>[] types = method.getParameterTypes();
+        for (int i = 0; i < types.length; i++) {
+            if (typeName.equals(types[i].getName())) return i;
+        }
+        return -1;
+    }
+
+    protected static boolean containsString(Object[] args, String expected) {
+        if (expected == null) return false;
+        for (Object arg : args) {
+            if (expected.equals(arg)) return true;
+        }
+        return false;
+    }
+
     /**
      * The ColorOS-fork delivery trust model: a gate is only bypassed when the invocation
      * carries a real GMS sender, an exact FCM action and an allowlisted explicit target.
@@ -552,14 +622,24 @@ public abstract class XposedModule {
             if (param.method instanceof Method) {
                 Method method = (Method) param.method;
                 int index = attributionIndex(method);
-                if (index >= 0) {
+                if (index >= 0 && index < param.args.length) {
                     int callerUid = (Integer) param.args[index];
                     String methodName = method.getName();
                     // Validate the actual callee too, not only the Intent destination.
                     if ("isAppClassifyRestricted".equals(methodName)) {
-                        if (!target.equals(param.args[1])) return false;
+                        // The classify gate receives the target as one of several String
+                        // arguments, and which one differs between firmware builds. Any match is
+                        // safe here: trustedDelivery already required the Intent to address
+                        // exactly this allowlisted package.
+                        if (!containsString(param.args, target)) return false;
                     } else {
-                        int serviceIndex = "isAllowStartFromBindService".equals(methodName) ? 3 : 4;
+                        // Locate the ServiceRecord by type instead of trusting a literal index:
+                        // the signature table pins the callerUid slot, not the others.
+                        int serviceIndex = indexOfParameterType(method, "com.android.server.am.ServiceRecord");
+                        if (serviceIndex < 0) {
+                            serviceIndex = "isAllowStartFromBindService".equals(methodName) ? 3 : 4;
+                        }
+                        if (serviceIndex >= param.args.length || param.args[serviceIndex] == null) return false;
                         Object info = XposedHelpers.getObjectField(param.args[serviceIndex], "appInfo");
                         if (!(info instanceof android.content.pm.ApplicationInfo)
                                 || !target.equals(((android.content.pm.ApplicationInfo) info).packageName)) return false;
@@ -568,8 +648,9 @@ public abstract class XposedModule {
                     String[] packages = packagesForUid(callerUid);
                     boolean selfInWindow = packages != null && java.util.Arrays.asList(packages).contains(target)
                             && OplusProxyFix.isInFcmDeliveryWindow(callerUid);
+                    // The delivery type tag ("bsgcm") is also position-dependent; match by value.
                     boolean gcmBind = "isAllowStartFromBindService".equals(methodName)
-                            && "bsgcm".equals(param.args[5]);
+                            && containsString(param.args, "bsgcm");
                     boolean trusted = FcmTrust.allowsService(intent.getAction(), gms, selfInWindow, gcmBind);
                     if (trusted) {
                         printLog("FCM trusted service: " + target + ", action=" + intent.getAction()

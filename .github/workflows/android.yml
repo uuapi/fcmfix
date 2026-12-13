@@ -63,14 +63,11 @@ jobs:
         echo "VERSION_CODE=$NEXT" >> $GITHUB_ENV
         echo "previous tag: ${LAST:-none} -> version code $NEXT"
 
-    - name: Set version name and code
-      run: |
-        sed -i "s/versionName \".*\"/versionName \"${{ env.VERSION_NAME }}\"/" app/build.gradle
-        sed -i "s/versionCode [0-9]\+/versionCode ${{ env.VERSION_CODE }}/" app/build.gradle
-        grep -E "version(Code|Name)" app/build.gradle
-
+    # versionCode/versionName have exactly one source: these Gradle properties. The build file no
+    # longer carries a literal versionCode that a local build could ship by accident (64 was left
+    # behind once and outranked every CI release).
     - name: Unit tests
-      run: ./gradlew testDebugUnitTest
+      run: ./gradlew testDebugUnitTest -PfcmfixVersionCode=${{ env.VERSION_CODE }} -PfcmfixVersionName=${{ env.VERSION_NAME }}
 
     # Errors fail the run; warnings (PrivateApi reflection, OldTargetApi) are expected for a
     # hooking module and stay visible in the report.
@@ -78,7 +75,7 @@ jobs:
       run: ./gradlew lintDebug
 
     - name: Build with Gradle
-      run: ./gradlew assembleRelease
+      run: ./gradlew assembleRelease -PfcmfixVersionCode=${{ env.VERSION_CODE }} -PfcmfixVersionName=${{ env.VERSION_NAME }}
 
     # R8 必须保留入口类与模块元数据：keep 规则一旦失效，包能装但一个 hook 都不会装，
     # 这种问题只有到真机上才会暴露，所以在发布前直接断言。
@@ -139,9 +136,9 @@ jobs:
         retention-days: 14
         path: ${{ github.workspace }}/app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk
 
-    # 只有签名成功的构建才发布；签名失败时 job 已中止，不会走到这一步。
+    # 只有签名成功、且改动确实落到源码/构建文件时才发布；只改文档的推送不再产出 release。
     - name: Release
-      if: github.event_name == 'push' && steps.sign.outcome == 'success'
+      if: github.event_name == 'push' && steps.sign.outcome == 'success' && steps.changes.outputs.src == 'true'
       uses: softprops/action-gh-release@v2
       with:
         name: "Auto Release ${{ env.VERSION_NAME }}"
@@ -152,16 +149,7 @@ jobs:
         files: |
           ${{ github.workspace }}/app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk
 
-    # Publishes to the upstream module repository; this fork keeps its own signing key, so the
-    # step only applies when TOKEN_CLASSIC is configured (upstream). Never fail the build here.
-    - name: Release lsposed module repository
-      if: github.event_name == 'push' && steps.sign.outcome == 'success' && steps.changes.outputs.src == 'true'
-      continue-on-error: true
-      uses: softprops/action-gh-release@v2
-      with:
-        name: "Auto Release ${{ env.VERSION_NAME }}"
-        tag_name: ${{ env.VERSION_CODE }}-${{ env.VERSION_NAME }}
-        repository: Xposed-Modules-Repo/com.kooritea.fcmfix
-        token: "${{ secrets.TOKEN_CLASSIC }}"
-        files: |
-          ${{ github.workspace }}/app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk
+    # NOTE: this fork deliberately publishes nothing to Xposed-Modules-Repo. The upstream
+    # com.kooritea.fcmfix repository belongs to another signing key, so pushing this build there
+    # would hand upstream users an APK they cannot install over their copy (and versionCode here
+    # restarts at 1). Publish to a module repository of your own instead, never to that one.

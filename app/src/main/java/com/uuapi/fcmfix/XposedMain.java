@@ -11,7 +11,6 @@ import com.uuapi.fcmfix.xposed.OplusGoogleServiceFix;
 import com.uuapi.fcmfix.xposed.OplusProxyFix;
 import com.uuapi.fcmfix.xposed.OplusStartupFix;
 import com.uuapi.fcmfix.xposed.PowerkeeperFix;
-import com.uuapi.fcmfix.xposed.ReconnectManagerFix;
 import com.uuapi.fcmfix.xposed.XposedModule;
 
 import io.github.libxposed.api.XposedModuleInterface;
@@ -103,11 +102,11 @@ public class XposedMain extends io.github.libxposed.api.XposedModule {
             new OplusBatteryNetworkFix(param.getClassLoader());
         }
 
-        if ("com.google.android.gms".equals(param.getPackageName()) && param.isFirstPackage()) {
-            XposedModule.setSelfPackageName("com.google.android.gms");
-            XposedBridge.log("[fcmfix] start hook com.google.android.gms");
-            new ReconnectManagerFix(param.getClassLoader());
-        }
+        // The upstream GMS-side reconnect-log helper is deliberately not installed: module.prop's
+        // scope.list does not include com.google.android.gms, so onPackageReady never runs there
+        // and the hook could not install anyway. Adding GMS to the scope just to run an upstream
+        // debug helper would put unverified code inside the GMS process; the FCM delivery fix does
+        // not need it (the socket monitor already reports reconnects from system_server).
 
         if ("com.miui.powerkeeper".equals(param.getPackageName()) && param.isFirstPackage()) {
             XposedModule.setSelfPackageName("com.miui.powerkeeper");

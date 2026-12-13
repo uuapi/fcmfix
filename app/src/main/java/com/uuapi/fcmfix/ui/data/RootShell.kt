@@ -12,18 +12,33 @@ object RootShell {
 
     data class Result(val ok: Boolean, val output: String)
 
+    /**
+     * Reads stdout on its own thread and only then waits with a timeout. Reading the stream
+     * inline (readText) blocks until EOF, which made the timeout useless: a su that sat on an
+     * authorisation dialog or on a hung command kept the caller waiting forever.
+     */
     fun run(script: String): Result {
         return try {
             val process = ProcessBuilder("su", "-c", script)
                 .redirectErrorStream(true)
                 .start()
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            val finished = process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)
-            if (!finished) {
-                process.destroy()
-                return Result(false, "su 超时")
+            val output = StringBuilder()
+            val reader = Thread({
+                try {
+                    process.inputStream.bufferedReader().use { output.append(it.readText()) }
+                } catch (_: Throwable) {
+                }
+            }, "FCMFix-su-reader").apply {
+                isDaemon = true
+                start()
             }
-            Result(process.exitValue() == 0, output.trim())
+            if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                reader.join(1000)
+                return Result(false, "su 超时（${TIMEOUT_SECONDS} 秒未返回）")
+            }
+            reader.join(2000)
+            Result(process.exitValue() == 0, output.toString().trim())
         } catch (e: Throwable) {
             Result(false, e.message ?: e.toString())
         }

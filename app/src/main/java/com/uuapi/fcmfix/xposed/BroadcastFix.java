@@ -24,85 +24,71 @@ public class BroadcastFix extends XposedModule {
 
     protected void startHookBroadcastIntentLocked(){
         Method targetMethod = null;
-        int intent_args_index = 0;
-        int appOp_args_index = 0;
+        // -1 means "not found". 0 was the sentinel before, which treated a firmware that keeps the
+        // Intent in slot 0 as a lookup failure.
+        int intentArgsIndex = -1;
+        int appOpArgsIndex = -1;
         if(Build.VERSION.SDK_INT >= 35){
             // API 35+ moves the entry point to BroadcastController on the tested OxygenOS 16
             // build, with intent at 3 and appOp at 13. Verify the assumed positions and fall
             // back to the AMS search below on any other firmware instead of giving up.
             Method controller = XposedUtils.tryFindMethodMostParam(classLoader,"com.android.server.am.BroadcastController","broadcastIntentLocked");
-            if(controller != null
-                    && controller.getParameterTypes().length > 13
-                    && controller.getParameterTypes()[3] == Intent.class
-                    && controller.getParameterTypes()[13] == int.class){
-                targetMethod = controller;
-                intent_args_index = 3;
-                appOp_args_index = 13;
+            if(controller != null){
+                Class<?>[] types = controller.getParameterTypes();
+                if(types.length > 13 && types[3] == Intent.class && types[13] == int.class){
+                    targetMethod = controller;
+                    intentArgsIndex = 3;
+                    appOpArgsIndex = 13;
+                }
             }
         }
         if(targetMethod == null){
             targetMethod = XposedUtils.tryFindMethodMostParam(classLoader,"com.android.server.am.ActivityManagerService","broadcastIntentLocked");
             if(targetMethod != null){
-                Parameter[] parameters = targetMethod.getParameters();
-                if(Build.VERSION.SDK_INT == Build.VERSION_CODES.Q){
-                    intent_args_index = 2;
-                    appOp_args_index = 9;
-                }else if(Build.VERSION.SDK_INT == Build.VERSION_CODES.R){
-                    intent_args_index = 3;
-                    appOp_args_index = 10;
-                }else if(Build.VERSION.SDK_INT == 31){
-                    intent_args_index = 3;
-                    if(parameters[11].getType() == int.class){
-                        appOp_args_index = 11;
-                    }
-                    if(parameters[12].getType() == int.class){
-                        appOp_args_index = 12;
-                    }
-                }else if(Build.VERSION.SDK_INT == 32){
-                    intent_args_index = 3;
-                    if(parameters[11].getType() == int.class){
-                        appOp_args_index = 11;
-                    }
-                    if(parameters[12].getType() == int.class){
-                        appOp_args_index = 12;
-                    }
-                }else if(Build.VERSION.SDK_INT == 33){
-                    intent_args_index = 3;
-                    appOp_args_index = 12;
-                } else if(Build.VERSION.SDK_INT == 34){
-                    intent_args_index = 3;
-                    if(parameters[12].getType() == int.class){
-                        appOp_args_index = 12;
-                    }
-                    if(parameters[13].getType() == int.class){
-                        appOp_args_index = 13;
-                    }
-                } else { // API >= 35: Q, R, 31-34 were handled above.
-                    intent_args_index = 3;
-                    if(parameters[12].getType() == int.class){
-                        appOp_args_index = 12;
-                    }
-                    if(parameters[13].getType() == int.class){
-                        appOp_args_index = 13;
+                Class<?>[] types = targetMethod.getParameterTypes();
+                int sdk = Build.VERSION.SDK_INT;
+                if(sdk == Build.VERSION_CODES.Q){
+                    intentArgsIndex = 2;
+                    appOpArgsIndex = 9;
+                }else if(sdk == Build.VERSION_CODES.R){
+                    intentArgsIndex = 3;
+                    appOpArgsIndex = 10;
+                }else if(sdk == 33){
+                    intentArgsIndex = 3;
+                    appOpArgsIndex = 12;
+                }else{
+                    // 31/32 carry appOp at 12 when it is present, 34+ at 13: take the last int slot
+                    // in that range. Every index is bounds-checked; a miss falls through to the
+                    // parameter-name search instead of throwing inside system_server.
+                    intentArgsIndex = 3;
+                    int[] candidates = sdk <= 32 ? new int[]{11, 12} : new int[]{12, 13};
+                    for(int candidate : candidates){
+                        if(candidate < types.length && types[candidate] == int.class) appOpArgsIndex = candidate;
                     }
                 }
-                if(intent_args_index == 0 || appOp_args_index == 0){
-                    intent_args_index = 0;
-                    appOp_args_index = 0;
+                boolean found = intentArgsIndex >= 0 && appOpArgsIndex >= 0
+                        && intentArgsIndex < types.length && appOpArgsIndex < types.length
+                        && types[intentArgsIndex] == Intent.class && types[appOpArgsIndex] == int.class;
+                if(!found){
+                    intentArgsIndex = -1;
+                    appOpArgsIndex = -1;
                     // 根据参数名称查找，部分经过混淆的系统无效
+                    Parameter[] parameters = targetMethod.getParameters();
                     for(int i = 0; i < parameters.length; i++){
                         if("appOp".equals(parameters[i].getName()) && parameters[i].getType() == int.class){
-                            appOp_args_index = i;
+                            appOpArgsIndex = i;
                         }
                         if("intent".equals(parameters[i].getName()) && parameters[i].getType() == Intent.class){
-                            intent_args_index = i;
+                            intentArgsIndex = i;
                         }
                     }
                 }
             }
         }
-        if(targetMethod != null && intent_args_index != 0 & appOp_args_index != 0 && targetMethod.getParameters()[intent_args_index].getType() == Intent.class && targetMethod.getParameters()[appOp_args_index].getType() == int.class){
-            createBroadcastIntentLockedHooker(intent_args_index,appOp_args_index,targetMethod);
+        if(targetMethod != null && intentArgsIndex >= 0 && appOpArgsIndex >= 0
+                && targetMethod.getParameterTypes()[intentArgsIndex] == Intent.class
+                && targetMethod.getParameterTypes()[appOpArgsIndex] == int.class){
+            createBroadcastIntentLockedHooker(intentArgsIndex, appOpArgsIndex, targetMethod);
         } else {
             printLog("broadcastIntentLocked hook 位置查找失败，fcmfix将不会工作。");
         }
@@ -142,13 +128,46 @@ public class BroadcastFix extends XposedModule {
                         intent.addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES);
                         printLog("Send Forced Start Broadcast: " + target, true);
                         recordHookHit("broadcast stopped-flag");
-                        // cos15 unfreeze
-                        OplusProxyFix.unfreeze(target);
-                        SelfCheckCollector.recordPush(target);
+                        // Adding the flag is the upstream fix and stays unconditional. The freeze
+                        // exemption is a privilege, so it needs a real sender: the FCM action is
+                        // only a string any app can put in a broadcast, and unfreezing on that
+                        // would let any app keep an allowlisted package awake and rewrite the
+                        // push statistics. Unknown attribution keeps the old behaviour (delivery
+                        // first) and says so once in the log.
+                        Integer senderUid = senderUid(methodHookParam.args);
+                        if (senderUid == null) {
+                            logOnce("FCM broadcast sender unattributed, freeze window kept: " + target);
+                            OplusProxyFix.unfreeze(target);
+                            SelfCheckCollector.recordPush(target);
+                        } else if (isGmsUid(senderUid)) {
+                            OplusProxyFix.unfreeze(target);
+                            SelfCheckCollector.recordPush(target);
+                        } else {
+                            logOnce("FCM broadcast not from GMS (uid=" + senderUid
+                                    + "), freeze window not opened: " + target);
+                        }
                     }
                 }
             }
         });
+    }
+
+    /**
+     * The process that called broadcastIntentLocked, or null when this firmware keeps it in a
+     * shape we cannot read. callerApp is a ProcessRecord on every AOSP shape checked so far.
+     */
+    private static Integer senderUid(Object[] args) {
+        for (Object arg : args) {
+            if (arg == null || !"com.android.server.am.ProcessRecord".equals(arg.getClass().getName())) {
+                continue;
+            }
+            try {
+                Object uid = XposedHelpers.getObjectField(arg, "uid");
+                if (uid instanceof Integer) return (Integer) uid;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
     }
 
 }

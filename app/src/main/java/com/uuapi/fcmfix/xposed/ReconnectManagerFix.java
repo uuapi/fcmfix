@@ -38,6 +38,14 @@ import com.uuapi.fcmfix.libxposed.XposedBridge;
 import com.uuapi.fcmfix.libxposed.XposedHelpers;
 
 
+/**
+ * Upstream kooritea's GMS reconnect-log helper, kept for reference only.
+ *
+ * <p>XposedMain deliberately does not install it: module.prop's scope.list has no
+ * com.google.android.gms, so this class could never be reached, and adding GMS to the scope just
+ * to run an upstream debug helper would put unverified code inside the GMS process. The delivery
+ * fix does not depend on it — FcmConnectionMonitor reports reconnects from system_server.
+ */
 public class ReconnectManagerFix extends XposedModule {
 
     private Class<?> GcmChimeraService;

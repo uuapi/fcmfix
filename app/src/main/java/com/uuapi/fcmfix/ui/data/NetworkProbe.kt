@@ -65,14 +65,54 @@ object NetworkProbe {
                     ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
             }
         } ?: false
-        return vpn || systemProxy(context) != null
+        return vpn || systemProxy(context) != null || pacProxy(context)
     }
 
-    /** "host:port" from Settings.Global, or null when no proxy is configured. */
-    private fun systemProxy(context: Context): String? =
-        Settings.Global.getString(context.contentResolver, "http_proxy")
+    /**
+     * The proxy the default network actually uses, as "host:port". A per-network proxy (set on
+     * the Wi-Fi AP) never shows up in Settings.Global, so reading only that reported "no proxy"
+     * on a device whose apps all go through one — and then hosts would be enabled on top of it.
+     */
+    private fun systemProxy(context: Context): String? {
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val link = manager?.activeNetwork?.let { manager.getLinkProperties(it) }
+        val proxy = link?.httpProxy
+        if (proxy != null && proxy.host != null) return proxy.host + ":" + proxy.port
+        return Settings.Global.getString(context.contentResolver, "http_proxy")
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
+    }
+
+    /** A PAC file means a proxy is in play even though no fixed host:port exists. */
+    private fun pacProxy(context: Context): Boolean {
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        val link = manager.activeNetwork?.let { manager.getLinkProperties(it) } ?: return false
+        return link.httpProxy?.pacFileUrl != null
+    }
+
+    /**
+     * Splits "host:port", "http://host:port" and "[::1]:8080". The old proxy.split(":")[0] read
+     * "http" as the host and threw on IPv6, which surfaced as "5228 unreachable" and pointed the
+     * user at the hosts feature while a working proxy was in the way.
+     */
+    private fun splitProxy(raw: String): Pair<String, Int>? {
+        var value = raw.trim()
+        if (value.isEmpty()) return null
+        value = value.substringAfter("://", value).substringBefore('/')
+        if (value.startsWith("[")) {
+            val end = value.indexOf(']')
+            if (end <= 1) return null
+            val host = value.substring(1, end)
+            val port = value.substring(end + 1).removePrefix(":").toIntOrNull() ?: 8080
+            return host to port
+        }
+        val colon = value.lastIndexOf(':')
+        if (colon < 0) return value to 8080
+        if (value.indexOf(':') != colon) return null // bare IPv6 without brackets: cannot tell the port
+        val port = value.substring(colon + 1).toIntOrNull() ?: 8080
+        val host = value.substring(0, colon)
+        return if (host.isEmpty()) null else host to port
+    }
 
     private fun tcp(host: String, port: Int): Int = try {
         Socket().use { socket ->
@@ -85,9 +125,7 @@ object NetworkProbe {
 
     /** Opens host:port through the HTTP proxy and checks the CONNECT status line. */
     private fun tunnel(proxy: String, host: String, port: Int): Int = try {
-        val parts = proxy.split(":")
-        val proxyHost = parts[0]
-        val proxyPort = parts.getOrNull(1)?.toIntOrNull() ?: 8080
+        val (proxyHost, proxyPort) = splitProxy(proxy) ?: return 0
         Socket().use { socket ->
             socket.connect(InetSocketAddress(proxyHost, proxyPort), CONNECT_TIMEOUT_MS)
             socket.soTimeout = CONNECT_TIMEOUT_MS

@@ -13,6 +13,25 @@ import com.uuapi.fcmfix.libxposed.XposedHelpers;
 public class AutoStartFix extends XposedModule {
     private final String FCM_RECEIVE = ".android.c2dm.intent.RECEIVE";
 
+    /**
+     * The BroadcastRecord's intent, or null when the call does not carry one. Every hook in this
+     * class used to cast args[N] and read "intent" unchecked, so a null argument or an unexpected
+     * shape threw inside the callback and only reached the log as a callback error.
+     */
+    private static Intent recordIntent(Object record) {
+        if (record == null) return null;
+        try {
+            Object intent = XposedHelpers.getObjectField(record, "intent");
+            return intent instanceof Intent ? (Intent) intent : null;
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private static Intent argument(Object[] args, int index) {
+        return index < args.length ? recordIntent(args[index]) : null;
+    }
+
     public AutoStartFix(ClassLoader classLoader){
         super(classLoader);
         try{
@@ -30,7 +49,8 @@ public class AutoStartFix extends XposedModule {
             XposedUtils.findAndHookMethodAnyParam(BroadcastQueueInjector,"checkApplicationAutoStart",new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam methodHookParam) {
-                    Intent intent = (Intent) XposedHelpers.getObjectField(methodHookParam.args[2], "intent");
+                    Intent intent = argument(methodHookParam.args, 2);
+                    if(intent == null) return;
                     if(isFCMIntent(intent)){
                         String target = intent.getComponent() == null ? intent.getPackage() : intent.getComponent().getPackageName();
                         if(targetIsAllow(target)){
@@ -50,7 +70,8 @@ public class AutoStartFix extends XposedModule {
             XposedUtils.findAndHookMethodAnyParam(BroadcastQueueImpl,"checkApplicationAutoStart",new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam methodHookParam) {
-                    Intent intent = (Intent) XposedHelpers.getObjectField(methodHookParam.args[1], "intent");
+                    Intent intent = argument(methodHookParam.args, 1);
+                    if(intent == null) return;
                     if(isFCMIntent(intent)){
                         String target = intent.getComponent() == null ? intent.getPackage() : intent.getComponent().getPackageName();
                         if(targetIsAllow(target)){
@@ -72,7 +93,8 @@ public class AutoStartFix extends XposedModule {
             XposedUtils.findAndHookMethodAnyParam(BroadcastQueueImpl,"checkApplicationAutoStart", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam methodHookParam) {
-                    Intent intent = (Intent) XposedHelpers.getObjectField(methodHookParam.args[1], "intent");
+                    Intent intent = argument(methodHookParam.args, 1);
+                    if (intent == null) return;
                     String target = intent.getComponent() == null ? intent.getPackage() : intent.getComponent().getPackageName();
                     if (targetIsAllow(target)) {
                         // 无日志，先放了
@@ -93,7 +115,8 @@ public class AutoStartFix extends XposedModule {
             XposedUtils.findAndHookMethodAnyParam(BroadcastQueueImpl,"checkReceiverIfRestricted", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam methodHookParam) {
-                    Intent intent = (Intent) XposedHelpers.getObjectField(methodHookParam.args[1], "intent");
+                    Intent intent = argument(methodHookParam.args, 1);
+                    if (intent == null) return;
                     String target = intent.getComponent() == null ? intent.getPackage() : intent.getComponent().getPackageName();
                     if(targetIsAllow(target)){
                         if(isFCMIntent(intent)){
@@ -148,7 +171,8 @@ public class AutoStartFix extends XposedModule {
             XposedUtils.findAndHookMethodAnyParam(SmartPowerService, "shouldInterceptBroadcast", new XC_MethodHook() {
                 @Override
                 protected void beforeHookedMethod(MethodHookParam methodHookParam) {
-                    Intent intent = (Intent) XposedHelpers.getObjectField(methodHookParam.args[1], "intent");
+                    Intent intent = argument(methodHookParam.args, 1);
+                    if (intent == null) return;
                     String target = intent.getComponent() == null ? intent.getPackage() : intent.getComponent().getPackageName();
                     if(targetIsAllow(target)) {
                         if(isFCMIntent(intent)){
@@ -188,14 +212,17 @@ public class AutoStartFix extends XposedModule {
             XposedUtils.findAndHookMethodAnyParam(AutoStartManagerService,"shouldInterceptService",new XC_MethodHook() {
 
                 @Override
-                protected void afterHookedMethod(MethodHookParam param) {
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    // This ran as an after-hook and called setResult there, where the return value
+                    // of the hooked method is already fixed: the MIUI service gate was never
+                    // actually bypassed by this block.
+                    if (!(param.args.length > 0 && param.args[0] instanceof Intent)) return;
                     Intent intent = (Intent) param.args[0];
-                    if("com.google.firebase.MESSAGING_EVENT".equals(intent.getAction())){
-                        String target = intent.getComponent() == null ? intent.getPackage() : intent.getComponent().getPackageName();
-                        if(targetIsAllow(target)){
-                            printLog("Disable MIUI Intercept: " + target, true);
-                            param.setResult(false);
-                        }
+                    if(intent == null || !"com.google.firebase.MESSAGING_EVENT".equals(intent.getAction())) return;
+                    String target = intent.getComponent() == null ? intent.getPackage() : intent.getComponent().getPackageName();
+                    if(targetIsAllow(target)){
+                        printLog("Disable MIUI Intercept: " + target, true);
+                        param.setResult(false);
                     }
                 }
             });

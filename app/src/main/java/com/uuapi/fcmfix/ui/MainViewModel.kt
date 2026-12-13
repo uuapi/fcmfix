@@ -663,7 +663,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     override fun setHostsUrl(url: String) {
         val trimmed = url.trim()
         if (!HostsUrl.isValid(trimmed)) {
-            message("数据源地址无效：只支持 http(s) 且必须带域名")
+            message("数据源地址无效：必须是 https 且带域名")
             return
         }
         HostsStore.setUrl(app, trimmed)
@@ -796,6 +796,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         return ReportMask.apply(text, names)
     }
 
+    /**
+     * The body collect-report.sh writes carries package names too (logcat greps, dumpsys
+     * headers, the per-app sections), so masking only the appended self-check left most of an
+     * exported file readable — the exact opposite of what "打码包名" promises.
+     */
+    private suspend fun maskFile(file: File): File = withContext(Dispatchers.IO) {
+        try {
+            val text = file.readText()
+            val masked = maskIfEnabled(text)
+            if (masked != text) file.writeText(masked)
+        } catch (e: IOException) {
+            Log.w(TAG, "maskFile", e)
+        }
+        file
+    }
+
     override fun startExport() {
         val allowed = answer.value?.snapshot?.apps
         if (allowed.isNullOrEmpty()) {
@@ -816,6 +832,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             val appendix = "\n== 自查结果\n" + checkText + "\n" + ReportExporter.logsText(logs)
             mutableExport.value = try {
                 val file = ReportExporter.export(app, packageName, maskIfEnabled(appendix))
+                    .let { if (mutableMaskReport.value) maskFile(it) else it }
                 lastReport = file
                 ExportState.Done(file)
             } catch (e: ReportExporter.Failure) {

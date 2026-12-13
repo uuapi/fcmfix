@@ -10,6 +10,15 @@ if (keystorePropsFile.exists()) {
     keystorePropsFile.withInputStream { keystoreProps.load(it) }
 }
 
+// One source of truth for the version. CI passes -PfcmfixVersionCode=… / -PfcmfixVersionName=…
+// (there the code follows the release tags). A local build falls back to 1/dev-local instead of a
+// literal number that could outrank a real release — an older build.gradle kept versionCode 64
+// and every local APK installed over version codes 1..12 published by CI.
+def versionCodeProp = project.findProperty('fcmfixVersionCode') ?: System.getenv('FCMFIX_VERSION_CODE')
+def versionNameProp = project.findProperty('fcmfixVersionName') ?: System.getenv('FCMFIX_VERSION_NAME')
+def resolvedVersionCode = versionCodeProp ? versionCodeProp.toString().trim().toInteger() : 1
+def resolvedVersionName = versionNameProp ? versionNameProp.toString().trim() : 'dev-local'
+
 android {
     namespace = "com.uuapi.fcmfix"
     compileSdkVersion 36
@@ -18,8 +27,8 @@ android {
         applicationId "com.uuapi.fcmfix"
         minSdkVersion 29
         targetSdkVersion 34
-        versionCode 64
-        versionName "dev-oplus-gates"
+        versionCode resolvedVersionCode
+        versionName resolvedVersionName
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

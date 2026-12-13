@@ -104,7 +104,11 @@ public final class InetDiag {
                 readAttributes(buffer, start + NLMSG_HEADER + MESSAGE_LENGTH, start + length, socket);
                 out.add(socket);
             }
-            buffer.position(start + ((length + 3) & ~3));
+            // A datagram whose last message needs no padding ends exactly at the limit; advancing
+            // past it would throw IllegalArgumentException and turn one odd reply into a failed
+            // sample (the status page then flaps to UNKNOWN until the next one).
+            buffer.position(Math.min(start + ((length + 3) & ~3), buffer.limit()));
+
         }
         return false;
     }

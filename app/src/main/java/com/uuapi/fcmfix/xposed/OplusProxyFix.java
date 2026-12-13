@@ -90,7 +90,9 @@ public class OplusProxyFix extends XposedModule {
         Object proxyValue = XposedHelpers.getStaticObjectField(resultEnum, "PROXY");
 
         /*
-        XXX only tested on OnePlus13T ColorOS 15
+        Shape observed on a OnePlus 13T running ColorOS 15 (inherited from the ColorOS fork).
+        It is a description, not an assumption: the hook checks the argument types below and
+        returns without touching the call when they do not match.
         private RESULT shouldProxy( 8 args
             00 Intent intent,
             01 int callingPid,
@@ -161,7 +163,9 @@ public class OplusProxyFix extends XposedModule {
         }
 
         /*
-        XXX only tested on OnePlus13T ColorOS 15
+        Shape observed on a OnePlus 13T running ColorOS 15 (inherited from the ColorOS fork).
+        Both the 3-arg and the 4-arg form are probed at runtime and cached, so this block
+        documents what the probe expects rather than what the code assumes.
         unfreezeIfNeed: 3 args
             00 int uid,
             01 WorkSource ws,

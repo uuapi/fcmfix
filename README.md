@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-Compose%20Material%203-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-106%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-107%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-29-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
@@ -53,7 +53,7 @@
 | 步骤 | 操作 | 完成标志 |
 |---|---|---|
 | 1 | LSPosed 中启用模块，作用域勾选 **系统框架**（可选 **电池**） | 状态页「模块」显示 **已激活** |
-| 2 | 重启手机 | 状态页「系统框架 Hook」显示 **23 项生效** |
+| 2 | 重启手机 | 状态页「系统框架 Hook」显示 **24 项生效** |
 | 3 | 应用页放行需要的应用，或设置里打开 **自动放行** | 状态页「放行应用」大于 0 |
 
 之后状态页顶部的结论卡会告诉你**还差什么**——没有推送时，它会指出是连接、DNS、通知声音还是应用自身的问题。
@@ -68,7 +68,7 @@
 
 | 增量 | 内容 |
 |---|---|
-| **Hook 扩展** | 移植 ColorOS 版的 **7 组 oplus 启动闸门旁路**（上游只旁路 1 个旧路径），覆盖 ColorOS/OxygenOS 16 迁移后的全部拦截位置；同时移植其 **GMS 侧修复**（联网策略、Doze 白名单、电池封网）与 **Hans 冻结窗口**（场景冻结 / cgroup 快速冻结 / 后台任务 / Osense 场景代理）。system_server 内共 **23 组** hook，另有一组运行在 `com.oplus.battery` |
+| **Hook 扩展** | 移植 ColorOS 版的 **7 组 oplus 启动闸门旁路**（上游只旁路 1 个旧路径），覆盖 ColorOS/OxygenOS 16 迁移后的全部拦截位置；同时移植其 **GMS 侧修复**（联网策略、Doze 白名单、电池封网）与 **Hans 冻结窗口**（场景冻结 / cgroup 快速冻结 / 后台任务 / Osense 场景代理）。system_server 内共 **24 组** hook，另有一组（4 组）运行在 `com.oplus.battery` |
 | **诊断体系** | FCM 连接 sock_diag 监测、Google 连通性（代理感知）、通知声音、推送→通知延迟、通知渠道静音、hosts 归属检测、hook 组状态（命中计数 / 回调异常 / 加载版本）、事件时间线、Root 报告导出 |
 | **界面重写** | Jetpack Compose + Material 3（状态 / 应用 / 时间线 / 设置四页），动态取色、宽屏限宽、快捷设置磁贴、隐藏桌面图标 |
 
@@ -170,8 +170,10 @@ flowchart LR
 ```
 
 - **发送方核验**：广播路径读取 `BroadcastRecord.callingUid`；服务路径按 `OplusAttribution` 中经国行固件核对的 **3 张参数位签名表**定位调用方 UID（未知签名 fail-closed 并记 `Unsupported Oplus delivery signature`）——防止恶意应用伪造 GMS 广播为自己解锁启动闸门；
+- **stopped 广播那条路径也核验发送方**：`BroadcastFix` 补 `FLAG_INCLUDE_STOPPED_PACKAGES` 是无条件的上游修复（只影响投递），但随之而来的解冻与"推送计数"要看 `broadcastIntentLocked` 的 `callerApp.uid` 是否 GMS。否则任意应用只要发一条 action 为 `c2dm.intent.RECEIVE`、显式指向白名单包的广播，就能反复给那个包开冻结豁免、并把伪造的"推送"塞进延迟统计。固件把 `callerApp` 放在读不到的形状时保留旧行为（投递优先）并在日志里记一次 `sender unattributed`；
 - **动作域限定**：只处理 `FcmTrust` 中的 FCM action 集合（`c2dm.intent.RECEIVE` / `MESSAGING_EVENT` / `INSTANCE_ID_EVENT`）；
 - **投递窗口**：可信投递为目标 UID 建立 20 秒窗口（`FcmDeliveryWindow`），供 service 闸门判断"应用自己 bind 自己的 `FirebaseMessagingService`"这类回环场景。
+- **例外：MIUI/HyperOS 兼容 hook 不走这套门控**。`AutoStartFix` 里 `BroadcastQueueModernStubImpl` / `AutoStartManagerServiceStubImpl` 两处只判断"目标在放行列表"就放行（上游保留的妥协，FCM action 判定被注释掉），在 Oplus 固件上这些类不存在、不会安装；如果你在 MIUI 上用，请知道它的放行面比本表描述的更宽。
 
 ---
 
@@ -229,7 +231,7 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 | **状态** | 顶部结论卡 → 模块 / hook 组状态（生效 / 失配 / 不适用，**失配原因逐条列出**）→ 配置同步 → FCM 连接 → Google 连通性 → 通知声音 → 收到推送但没有通知 → GMS 联网策略 / 待机分组 / 电池白名单 → 反馈（复制结果 / 导出完整报告 / 查看模块日志） |
 | **应用** | 搜索 + 筛选 chips（全部 / 包含 FCM / 已放行 / 需要注意）；**自动放行开关**（放行 + excludeList 排除语义）；每行显示 FCM / 自动放行徽标、待处理问题或最近推送；详情弹层含通知、被静音的渠道、待机分组、推送次数、**平均弹出延迟**、进程状态 |
 | **时间线** | 亮灭屏、深度 Doze、网络切换、FCM 连接变化、推送事件按天分组，按类型筛选（chips 可勾选） |
-| **设置** | 推送（通知保留 / 自动开启通知）、应用（全部放行 / 清除全部）、兼容性（NoActive 检查 / 隐藏图标 / 系统版本确认 / 重启系统框架）、网络（FCM Hosts）、备份（导出 / 导入配置）、报告（打码包名）、关于 |
+| **设置** | 推送（通知保留 / 自动开启通知）、应用（全部放行 / 清除全部）、兼容性（NoActive 检查 / 隐藏图标 / 系统版本确认 / 重启系统框架）、网络（FCM Hosts）、备份（导出 / 导入配置）、报告（打码包名，覆盖脚本正文与自查附件两份内容）、关于 |
 
 ---
 
@@ -239,9 +241,10 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 
 给**没有代理**的用户准备的兜底：把 `mtalk*.google.com` 固定到实测最优 IP，绕开 DNS 污染。
 
-- 数据源默认 [`fcm-hosts.cagedbird.cn`](https://github.com/cagedbird043/fcm-hosts-next)（每天更新 4 次，12 IPv4 + 12 IPv6），也可在设置里填自己的地址（`HostsUrl` 校验：仅 http(s)、ASCII、真实主机名、≤512 字符）；
+- 数据源默认 [`fcm-hosts.cagedbird.cn`](https://github.com/cagedbird043/fcm-hosts-next)（每天更新 4 次，12 IPv4 + 12 IPv6），也可在设置里填自己的地址（`HostsUrl` 校验：**仅 https**、ASCII、真实主机名、≤512 字符，http 直接拒绝——这份列表会通过 root bind mount 决定 `mtalk.google.com` 的解析结果，明文源等于让路径上任何人接管推送，何况 targetSdk 34 下 cleartext 本来就被系统阻断）；
 - 只接受 `mtalk.google.com` / `alt{1..8}-mtalk` / `mtalk4` / `mtalk-dev` / `mtalk-staging` 这几个域名，其它一律丢弃（防止 hosts 变成流量劫持入口）；
 - 生效方式：写入 `/data/adb/fcmfix/hosts` → `mount -o bind` 覆盖 `/system/etc/hosts` → 在 `/data/adb/service.d` 放一个开机脚本保持；关闭时解绑并删除脚本与文件，完全可回滚；
+- **卸载自清理**：开机脚本每次启动先确认模块仍安装（`pm path com.uuapi.fcmfix`），测到已卸载就删掉自己和 `/data/adb/fcmfix`，不会把 bind mount 与残留脚本留在设备上（卸载时应用已经没有 su，没法自己回收）；
 - **代理优先**：检测到 VPN / 系统 HTTP 代理 / fake-ip DNS 时**拒绝启用**；
 - **归属检测**：`bindhost`、去广告模块同样会 bind mount 这个文件，两者会互相覆盖。启用前会检查挂载来源、已启用的模块自带 hosts、以及文件里的去广告条目，任一命中就拒绝并提示"把 mtalk 条目加进那个模块的列表"。
 
@@ -301,11 +304,11 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **106 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **107 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
-| 版本号 | 由 tag 驱动（`git tag --list '[0-9]*-*'` 取最大 + 1），`versionName` 为时间戳 + commit |
+| 版本号 | 由 tag 驱动（`git tag --list '[0-9]*-*'` 取最大 + 1），`versionName` 为时间戳 + commit；两者都通过 `-PfcmfixVersionCode` / `-PfcmfixVersionName` 传给 Gradle，`build.gradle` 不再留硬编码版本号（本地构建回退 `1` / `dev-local`） |
 | 签名 | CI 用 [`uuapi/autosign@v1`](https://github.com/uuapi/autosign)，密钥只存在于 runner 临时目录；`SIGNING_CERT_SHA256` 指纹不符直接失败 |
 | 发布说明 | `generate_release_notes: true`，按 commit 自动生成 |
 
@@ -358,9 +361,11 @@ SHA-256：`BC:92:25:AC:F2:31:79:C2:E5:A5:CA:96:79:83:CD:6D:59:57:A9:85:26:CC:C3:
 
 ## 安装
 
-1. LSPosed 中启用模块，作用域勾选 **系统框架**（可选 **电池**，用于拦截电池服务的 GMS 封网写入），重启手机；
+1. LSPosed 中启用模块，作用域勾选 **系统框架**（可选 **电池**，用于拦截电池服务的 GMS 封网写入；不勾选时这 4 组 hook 不会加载，状态页也不会为它们显示行），重启手机；
 2. 打开应用，在「应用」页放行需要推送的应用（或设置中「放行所有包含 FCM 的应用」），确认这些应用**通知已开启**（状态页 FAIL 会提示，横幅可一键开启）；
 3. 压制后台的模块（如 NoActive）请确保 **GMS 在其白名单**、并开启其自身的 FCM 救援开关——两个 FCMFix 系模块不要同时启用。
+
+> 本模块**不需要**把 `com.google.android.gms` 加进作用域：上游那个 GMS 侧的 reconnect 调试辅助没有安装（见 `XposedMain` 注释），推送链路全部由 system_server 侧的 hook 完成。
 
 > ⚠️ system_server 级 Hook：安装前请保留进入安全模式或禁用模块的恢复手段；OTA 后 Hook 失配时会保持系统原行为并在状态页显示。
 
@@ -383,7 +388,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 
 | 现象 | 大概率原因 | 怎么确认 |
 |---|---|---|
-| 状态页「系统框架 Hook」不是 23 项 | 作用域没勾 / 框架 API 版本低 / 固件类名差异 | 看失配原因；`hook error` 同步在 logcat |
+| 状态页「系统框架 Hook」不是 24 项 | 作用域没勾 / 框架 API 版本低 / 固件类名差异 | 看失配原因；`hook error` 同步在 logcat |
 | 「系统框架没有响应」 | 刚软重启完，框架还没起来 | 应用会自动重试 3 次；仍失败则重开应用 |
 | 「系统框架运行 vX，当前安装 vY」 | 更新模块后没重启 | 设置 → 兼容性 → **重启系统框架** |
 | 收到推送但通知不弹 | 通知权限 / 渠道静音 / 应用自身逻辑 | 应用详情里的「通知」「被静音的渠道」两行 |
@@ -391,7 +396,14 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 | 「配置同步」不一致 | 框架侧配置缓存 | 重启系统框架；模块已把加载期间到达的更新排队重跑 |
 | 导出报告失败 | 无 Root / 脚本异常 | 失败信息现在会区分这两种情况 |
 
-已知限制：部分框架（模拟器上实测 LSPosed v2.0.0）的 hook 侧远程配置有内存缓存，修改放行后系统框架可能读到旧值——状态页「配置同步」会显示不一致，重启手机后恢复。
+已知限制：
+
+- **只处理当前用户（用户 0）**：`isGmsUid` 只认当前用户的 GMS，分身 / 工作资料（用户 10、999 等）里的应用不会得到 stopped 广播修复与闸门旁路。需要多用户支持的话这不是配置问题，得改信任模型。
+- **系统框架启动完成前不介入**：hook 依据 `sys.boot_completed` 放行（旧版本是固定 `sleep 60`，解锁后的第一分钟全部不生效）；属性 180 秒内没有变为 `1` 时按已完成处理，并在模块日志里写明。
+- **电池侧 hook 需要勾选「电池」作用域**，否则那 4 组不会加载，状态页也不会显示它们（不是故障，但也不会报错）。
+- **Android 10（minSdk 29）上「通知保留」不会生效**：`cancelAllNotificationsInt` 只有 API 30+ 的参数位，该组会以 `hook error` 出现并保持系统原行为。
+- **有 5 组 hook 不进状态页**：`OplusProxyFix` 的 `shouldProxy` / `unfreezeIfNeed` / `registerGmsRestrictObserver` / `updateGmsRestrict` / `isGoogleRestricInfoOn` 走的是 `try/catch` 而不是 `runHook`，失配只在 logcat 里可见，状态页的"N 项生效"不包含它们。
+- 部分框架（模拟器上实测 LSPosed v2.0.0）的 hook 侧远程配置有内存缓存，修改放行后系统框架可能读到旧值——状态页「配置同步」会显示不一致，重启手机后恢复。
 
 ---
 
@@ -401,7 +413,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 | --- | --- | --- | --- |
 | 目标系统 | Android 10–15 通用 | 国行 ColorOS 16/17 | **OxygenOS 16 / ColorOS 16 系**（Android 16 实测） |
 | 启动闸门 | 1 处（旧路径） | 7 组 | **7 组（移植）+ 旧路径保留** |
-| GMS 侧修复 | ✗ | Google 联网 / Doze / 电池封网 | **同左（三组已移植，23 组 hook）** |
+| GMS 侧修复 | ✗ | Google 联网 / Doze / 电池封网 | **同左（三组已移植，24 组 hook）** |
 | 诊断 | logcat | 状态/应用/时间线三页 + 报告导出 | **同左 + 连通性 / 声音 / 延迟 / 渠道 / 断线归因 / 命中计数 / 版本一致性** |
 | 一键开启通知 | ✗ | ✗ | **✓** |
 | 自动放行 | ✗ | ✓ | **✓（含 excludeList）** |
