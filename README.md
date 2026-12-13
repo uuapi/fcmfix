@@ -40,6 +40,7 @@
 - [兼容性与降级设计](#兼容性与降级设计)
 - [工程与质量](#工程与质量)
 - [构建](#构建)
+- [发布到 LSPosed 仓库](#发布到-lsposed-仓库)
 - [安装](#安装)
 - [排障](#排障)
 - [与上游 / ColorOS 版对比](#与上游--coloros-版对比)
@@ -356,6 +357,28 @@ SHA-256：`BC:92:25:AC:F2:31:79:C2:E5:A5:CA:96:79:83:CD:6D:59:57:A9:85:26:CC:C3:
 
 > ⚠️ **2026-12-05 更换了签名密钥**，历史 release 与 tag 已删除，versionCode 从 1 重新开始。
 > 已安装旧版本的用户必须**卸载重装**——先用「备份 → 导出配置」保存放行列表，重装后导入即可恢复。
+
+---
+
+## 发布到 LSPosed 仓库
+
+LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背后是**一个模块一个 GitHub 仓库**：`Xposed-Modules-Repo/<applicationId>`。所以"能在仓库里搜到"需要两件事，只发自己仓库的 release 是不够的。
+
+**一次性开通**（需要模块作者本人的 GitHub 账号，自动化做不了）：
+
+1. 打开 <https://modules.lsposed.org/submission>，选 **I'd like to Submit a new package**，Package name 填 `com.uuapi.fcmfix`，说明里写模块用途 + 源码地址，提交会跳转到 `Xposed-Modules-Repo/submission` 的预填 Issue；
+2. 等 `XposedBot` 建好 `Xposed-Modules-Repo/com.uuapi.fcmfix` 并邀请你（邮件标题 `XposedBot invited you to Xposed-Modules-Repo/com.uuapi.fcmfix`），把角色确认为 **Admin**；
+3. 反向域名校验：`com.uuapi.*` 要求在 `uuapi.com` 根域加一条 TXT 记录 `lsposed-modules-repo-verification=uuapi`（Bot 会核对）。没有这个域名就用 `io.github.uuapi.` 前缀的包名——但换包名等于换应用、老用户要卸载重装并重新勾选放行，能加 TXT 就别换。
+
+**之后每次发版**（本仓库 CI 已接好，不需要手工传包）：
+
+| 步骤 | 内容 |
+|---|---|
+| Secret | `XPOSED_REPO_TOKEN`：维护 `Xposed-Modules-Repo/com.uuapi.fcmfix` 的账号的 classic PAT，对该仓库有 `contents: write`。没配时 CI 只跳过这一步，不失败 |
+| 触发 | 正常 `push` 到 `master`（改动落在 `app/src/**`、`app/build.gradle`、`gradle.properties`），签名成功即自动同步 |
+| 产物 | 同一份已签名 APK，tag 仍是 `versionCode-versionName`——LSPosed 仓库要求的就是这个格式，且必须带 apk 资产 |
+
+> 不要往 `Xposed-Modules-Repo/com.kooritea.fcmfix` 发：那是上游的签名密钥，本分支换过密钥、versionCode 又从 1 起，发过去等于给上游用户一个装不上的"新版本"。
 
 ---
 
