@@ -1,5 +1,6 @@
 package com.uuapi.fcmfix.ui.data
 
+import com.uuapi.fcmfix.util.HostsConflict
 import com.uuapi.fcmfix.util.HostsFile
 import com.uuapi.fcmfix.util.HostsUrl
 import java.net.HttpURLConnection
@@ -33,11 +34,20 @@ object HostsManager {
         val mountedFrom: String? = null,
         val moduleFiles: List<String> = emptyList(),
         val adBlockLines: Int = 0,
+        /** /data/adb/bindhosts exists: its list lives outside module dirs, hence the separate probe. */
+        val bindhostsInstalled: Boolean = false,
     ) {
-        /** Our own file is the one mounted. */
-        val ours: Boolean get() = mountedFrom?.contains(DIR) == true
+        private val verdict: HostsConflict.Result =
+            HostsConflict.classify(mountedFrom, moduleFiles, bindhostsInstalled, adBlockLines, DIR)
 
-        val takenByAnother: Boolean get() = !ours && (moduleFiles.isNotEmpty() || adBlockLines > 0)
+        /** Our own file is the one mounted. */
+        val ours: Boolean get() = verdict.owner == HostsConflict.Owner.OURS
+
+        /** Another module owns the file, now or at the next boot. */
+        val takenByAnother: Boolean get() = verdict.takenByAnother()
+
+        /** What to call the owner in the UI ("bindhosts", "hosts 模块 xxx", a path), null when free. */
+        val label: String? get() = verdict.label
     }
 
     fun owner(): Owner {
@@ -59,7 +69,13 @@ object HostsManager {
         val adBlock = RootShell.run(
             "grep -c -E '^(0\\.0\\.0\\.0|127\\.0\\.0\\.1)[[:space:]]' $TARGET 2>/dev/null || echo 0",
         ).output.trim().toIntOrNull() ?: 0
-        return Owner(mountedFrom = mounted, moduleFiles = modules, adBlockLines = adBlock)
+        val bindhosts = RootShell.run("[ -d /data/adb/bindhosts ] && echo yes || true").output.trim() == "yes"
+        return Owner(
+            mountedFrom = mounted,
+            moduleFiles = modules,
+            adBlockLines = adBlock,
+            bindhostsInstalled = bindhosts,
+        )
     }
 
     /** Downloads and validates a list; throws when the source is unreachable or empty. */
@@ -94,34 +110,60 @@ object HostsManager {
     }
 
     fun apply(cacheFile: String, entries: List<HostsFile.Entry>): RootShell.Result {
+        val bootScript = bootScript()
+        // Base64 instead of echoing line by line: the script contains $(...) and quotes, and the old
+        // form depended on three layers of unescaping (Kotlin string, sh, echo) agreeing.
+        val encoded = android.util.Base64.encodeToString(
+            bootScript.toByteArray(Charsets.UTF_8),
+            android.util.Base64.NO_WRAP,
+        )
         val script = buildString {
             appendLine("mkdir -p $DIR")
             // Mounting a file that was never written leaves an empty /system/etc/hosts until reboot.
             appendLine("[ -s \"$cacheFile\" ] || { echo '列表缓存不存在'; exit 1; }")
             appendLine("cp \"$cacheFile\" $FILE")
             appendLine("chmod 644 $FILE")
-            appendLine("umount $TARGET 2>/dev/null")
-            appendLine("mount -o bind $FILE $TARGET || exit 1")
+            // Only take the mount over when it is free or already ours: if another hosts module owns
+            // it, unmounting would silently break that module for the rest of the session.
+            appendLine("cur=\$(awk '\$2==\"$TARGET\"{print \$1; exit}' /proc/self/mounts 2>/dev/null)")
+            appendLine("if [ -z \"\$cur\" ] || [ \"\$cur\" = \"$FILE\" ]; then")
+            appendLine("  umount $TARGET 2>/dev/null")
+            appendLine("  mount -o bind $FILE $TARGET || exit 1")
+            appendLine("else")
+            appendLine("  echo \"\$cur 已接管 $TARGET，跳过挂载\"")
+            appendLine("  exit 2")
+            appendLine("fi")
             appendLine("mkdir -p /data/adb/service.d")
-            // One echo per line instead of a single printf: the boot script contains $(...) and
-            // quotes, and the old form depended on three layers of unescaping (Kotlin string, sh,
-            // printf) agreeing. That is the kind of line that breaks silently when someone edits
-            // it, and a broken "wait for boot" loop means hosts never gets re-mounted.
-            appendLine("echo '#!/system/bin/sh' > $SCRIPT")
-            appendLine("echo 'until [ \"\$(getprop sys.boot_completed)\" = \"1\" ]; do sleep 1; done' >> $SCRIPT")
-            // Self-cleaning: uninstalling the module cannot run su, so the script has to notice by
-            // itself instead of leaving a bind mount and a stale boot script behind forever.
-            appendLine("echo 'if [ -n \"\$(pm path $MODULE_PACKAGE 2>/dev/null)\" ]; then' >> $SCRIPT")
-            appendLine("echo '  mount -o bind $FILE $TARGET' >> $SCRIPT")
-            appendLine("echo 'else' >> $SCRIPT")
-            appendLine("echo '  rm -f $SCRIPT' >> $SCRIPT")
-            appendLine("echo '  rm -rf $DIR' >> $SCRIPT")
-            appendLine("echo 'fi' >> $SCRIPT")
+            appendLine("echo $encoded | base64 -d > $SCRIPT")
             appendLine("chmod 755 $SCRIPT")
             appendLine("ndc resolver flushdefaultif 2>/dev/null || true")
         }
         return RootShell.run(script)
     }
+
+    /**
+     * The boot script. It must not fight another hosts module: whoever mounts last wins, and the boot
+     * order is not ours to control, so a second mounts-over-ours every other reboot would make the
+     * device's hosts state look random. '~' stands for '$' — the script is written into a Kotlin
+     * string, where a literal dollar would start a template.
+     */
+    internal fun bootScript(): String = """
+        |#!/system/bin/sh
+        |until [ "~(getprop sys.boot_completed)" = "1" ]; do sleep 1; done
+        |if [ -n "~(pm path $MODULE_PACKAGE 2>/dev/null)" ]; then
+        |  cur=~(awk '~2=="$TARGET"{print ~1; exit}' /proc/self/mounts 2>/dev/null)
+        |  case "~cur" in
+        |    ""|$FILE)
+        |      mount -o bind $FILE $TARGET ;;
+        |    *)
+        |      # Another hosts module owns the file: do not take it over, just record why.
+        |      echo "~(date '+%F %T') /system/etc/hosts 已由 ~cur 接管，跳过挂载" >> $DIR/conflict.log ;;
+        |  esac
+        |else
+        |  rm -f $SCRIPT
+        |  rm -rf $DIR
+        |fi
+    """.trimMargin().replace('~', '$')
 
     fun disable(): RootShell.Result = RootShell.run(
         buildString {

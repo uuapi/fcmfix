@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-Compose%20Material%203-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-133%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-146%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-29-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
@@ -247,13 +247,28 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 - 只接受 `mtalk.google.com` / `alt{1..8}-mtalk` / `mtalk4` / `mtalk-dev` / `mtalk-staging` 这几个域名，其它一律丢弃（防止 hosts 变成流量劫持入口）；
 - 生效方式：写入 `/data/adb/fcmfix/hosts` → `mount -o bind` 覆盖 `/system/etc/hosts` → 在 `/data/adb/service.d` 放一个开机脚本保持；关闭时解绑并删除脚本与文件，完全可回滚；
 - **卸载自清理**：开机脚本每次启动先确认模块仍安装（`pm path com.uuapi.fcmfix`），测到已卸载就删掉自己和 `/data/adb/fcmfix`，不会把 bind mount 与残留脚本留在设备上（卸载时应用已经没有 su，没法自己回收）；
-- **代理优先**：检测到 VPN / 系统 HTTP 代理 / fake-ip DNS 时**拒绝启用**；
-- **归属检测**：`bindhost`、去广告模块同样会 bind mount 这个文件，两者会互相覆盖。启用前会检查挂载来源、已启用的模块自带 hosts、以及文件里的去广告条目，任一命中就拒绝并提示"把 mtalk 条目加进那个模块的列表"。
+- **代理优先，并且点名**：检测到 VPN / TUN 接口 / 系统 HTTP 代理 / fake-ip 时**拒绝启用**，提示会写明是哪一个——`Surfing`、`Clash`、`Clash Meta`、`sing-box`、`SagerNet`、`NekoBox`、`v2rayNG`、`Shadowsocks`（靠已安装包名 + TUN 接口名判定"正在用"，只装不运行不算）；
+- **hosts 归属检测（含 bindhosts v2）**：见下。
+
+### hosts 冲突：bindhosts / 去广告模块
+
+同一个 `/system/etc/hosts` 只能有一个 bind mount，**后挂的赢**，而开机时谁后挂是随机的——两个都装就等于每次开机掷硬币。所以启用前会做四层判定，任一命中就拒绝并点名：
+
+| 判定 | 依据 | 为什么需要 |
+|---|---|---|
+| 挂载来源不是我们 | `/proc/self/mounts` 里 `/system/etc/hosts` 的源 | 最权威：谁在挂载就是谁说了算 |
+| bindhosts 已安装 | `/data/adb/bindhosts/` 目录 | **v2 的列表在 `/data/adb/bindhosts/hosts`，不在 `/data/adb/modules/*` 里**，只看模块目录会漏掉它 |
+| 启用的模块自带 hosts | `/data/adb/modules/*/system/etc/hosts`（跳过带 `disable` 的） | 它下次开机会挂上来 |
+| 文件里有去广告条目 | `0.0.0.0` / `127.0.0.1` 行数 | 没有模块目录也能看出已被接管 |
+
+拒绝时的提示会给出**具体的接管者**（`bindhosts` / `hosts 模块 <id>` / 路径 / `去广告条目（N 行）`），并说明该把 mtalk 条目加进谁的列表。
+
+**修复而不是硬抢**：开机脚本现在自己也会检查——`/proc/self/mounts` 里目标已被别人挂着时**跳过挂载**，并把原因写进 `/data/adb/fcmfix/conflict.log`；立即生效的那次启用同样只在"目标空闲或本来就是我们的"才 `umount` 后重挂。这样即使你先开了本模块、后来又装了 bindhosts，也不会出现"每次开机谁赢随机"的拉锯。
 
 | 检测结果 | 行为 |
 |---|---|
-| VPN / HTTP 代理 / fake-ip | ❌ 禁止启用，代理优先 |
-| 其它模块已接管 hosts | ❌ 禁止启用，避免互相覆盖 |
+| VPN / TUN 代理 / HTTP 代理 / fake-ip | ❌ 禁止启用，提示点名到具体客户端 |
+| 其它模块已接管 hosts（挂载 / bindhosts / 模块自带 / 去广告） | ❌ 禁止启用，提示点名到具体接管者 |
 | DNS 被污染 | ⚠️ 建议启用 |
 | 直连 5228 正常 | ℹ️ 允许但不建议 |
 | 直连 5228 失败 | ⚠️ 建议启用 |
@@ -329,7 +344,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **133 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **146 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |

@@ -24,6 +24,12 @@ public final class HostsDecision {
         return evaluate(proxyActive, dns, direct, false);
     }
 
+    /** Same decision, but naming the proxy and the hosts module that own the device. */
+    public static HostsDecision evaluate(boolean proxyActive, String proxyLabel, int dns, int direct,
+                                         boolean hostsTakenByAnother, String hostsOwnerLabel) {
+        return evaluate(proxyActive, proxyLabel, dns, direct, hostsTakenByAnother, hostsOwnerLabel, false);
+    }
+
     /**
      * @param hostsTakenByAnother another module already bind-mounts or ships /system/etc/hosts
      *                            (bindhost, ad-block lists). Mounting ours would hide theirs, and
@@ -31,16 +37,33 @@ public final class HostsDecision {
      */
     public static HostsDecision evaluate(boolean proxyActive, int dns, int direct,
                                          boolean hostsTakenByAnother) {
+        return evaluate(proxyActive, null, dns, direct, hostsTakenByAnother, null, false);
+    }
+
+    /**
+     * @param proxyLabel      "Surfing（TUN 隧道）" and the like, or null when unknown
+     * @param hostsOwnerLabel the module or path that owns /system/etc/hosts, or null
+     * @param hostsMounted    someone's hosts file is mounted right now (not merely shipped)
+     */
+    public static HostsDecision evaluate(boolean proxyActive, String proxyLabel, int dns, int direct,
+                                         boolean hostsTakenByAnother, String hostsOwnerLabel,
+                                         boolean hostsMounted) {
         if (hostsTakenByAnother) {
+            String who = hostsOwnerLabel == null ? "其它模块" : hostsOwnerLabel;
+            String hood = hostsOwnerLabel == null ? "bindhost 一类的 hosts 模块" : who;
             return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,
-                    "hosts 已被其它模块接管",
-                    "检测到 bindhost 一类的 hosts 模块（或去广告条目）。两者都 bind mount "
-                            + "/system/etc/hosts，启用会互相覆盖；请把 mtalk 条目加进那个模块的列表，或先停用它"));
+                    "hosts 已被" + who + "接管",
+                    hood + "与本模块都 bind mount /system/etc/hosts，只有后挂的那个生效，"
+                            + "而且每次开机谁后挂是随机的（" + who + "已"
+                            + (hostsMounted ? "在挂载" : "随模块启用") + "）。"
+                            + "请把 mtalk 条目加进" + who + "的列表，或先停用它再启用这里"));
         }
         if (proxyActive) {
+            String who = proxyLabel == null ? "代理/VPN" : proxyLabel;
             return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,
-                    "代理已接管，无需启用",
-                    "代理/VPN 正在运行，FCM 应走代理自己的规则；hosts 会与之冲突，已保持关闭"));
+                    who + " 正在接管，无需启用",
+                    "FCM 流量已经走 " + who + " 自己的规则，固定 mtalk 地址不会生效（fake-ip 下地址本来就是合成的）；"
+                            + "如果推送仍不通，请在 " + who + " 里给 mtalk.google.com 配代理规则"));
         }
         if (dns == SelfCheck.DNS_FAKE_IP) {
             return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,

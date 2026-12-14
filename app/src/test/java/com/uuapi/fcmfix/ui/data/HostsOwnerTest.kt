@@ -37,4 +37,16 @@ class HostsOwnerTest {
         assertFalse(owner.ours)
         assertFalse(owner.takenByAnother)
     }
+    @Test
+    fun bootScriptSkipsWhenAnotherModuleOwnsHosts() {
+        val script = HostsManager.bootScript()
+        // The '~' placeholder must be gone: a leftover would make the script write to a wrong path.
+        assertFalse(script.contains("~"))
+        assertTrue(script, script.startsWith("#!/system/bin/sh"))
+        assertTrue(script, script.contains("awk '$2==\"/system/etc/hosts\"{print $1; exit}'"))
+        assertTrue(script, script.contains("case \"\$cur\" in"))
+        assertTrue(script, script.contains("已由 \$cur 接管，跳过挂载"))
+        // Still self-cleans after the package is gone.
+        assertTrue(script, script.contains("rm -rf /data/adb/fcmfix"))
+    }
 }

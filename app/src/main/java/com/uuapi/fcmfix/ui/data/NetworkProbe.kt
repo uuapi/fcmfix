@@ -57,15 +57,39 @@ object NetworkProbe {
     }
 
     /** A VPN network or a system HTTP proxy means a proxy owns the path; hosts must stay off. */
-    fun proxyActive(context: Context): Boolean {
-        val manager = context.getSystemService(android.net.ConnectivityManager::class.java)
-        val vpn = manager?.let { cm ->
-            cm.allNetworks.any { network ->
-                cm.getNetworkCapabilities(network)
-                    ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
-            }
-        } ?: false
-        return vpn || systemProxy(context) != null || pacProxy(context)
+    fun proxyActive(context: Context): Boolean =
+        vpnActive(context) || systemProxy(context) != null || pacProxy(context)
+
+    /** A network is carrying VPN traffic right now. */
+    private fun vpnActive(context: Context): Boolean {
+        val manager = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        return manager.allNetworks.any { network ->
+            manager.getNetworkCapabilities(network)
+                ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+        }
+    }
+
+    /**
+     * Names the proxy carrying Google traffic ("Surfing（TUN 隧道）", "sing-box（TUN 隧道）",
+     * "TUN 代理（tun0）", "系统 HTTP 代理"), or null when nothing points at one. The client name comes
+     * from installed packages; only a VPN transport, a tunnel interface or a configured proxy makes
+     * it count as active.
+     */
+    fun proxyLabel(context: Context): String? {
+        val interfaces = try {
+            val all = java.net.NetworkInterface.getNetworkInterfaces()
+            java.util.Collections.list(all).map { it.name }.filter { it.isNotEmpty() }
+        } catch (e: Throwable) {
+            emptyList()
+        }
+        val packages = try {
+            context.packageManager.getInstalledPackages(0).map { it.packageName }
+        } catch (e: Throwable) {
+            emptyList()
+        }
+        return com.uuapi.fcmfix.util.ProxyConflict.describe(
+            interfaces, packages, vpnActive(context), systemProxy(context) != null || pacProxy(context),
+        ).label
     }
 
     /**

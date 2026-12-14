@@ -1,0 +1,128 @@
+package com.uuapi.fcmfix.util;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+
+public class ConflictScanTest {
+
+    private static final String OURS = "/data/adb/fcmfix";
+
+    // ---- hosts ownership ----------------------------------------------------
+
+    @Test
+    public void recognisesOurOwnMount() {
+        HostsConflict.Result result = HostsConflict.classify(
+                "/data/adb/fcmfix/hosts", Collections.emptyList(), false, 0, OURS);
+        assertEquals(HostsConflict.Owner.OURS, result.owner);
+        assertFalse(result.takenByAnother());
+        assertNull(result.label);
+    }
+
+    @Test
+    public void freeDeviceIsReportedAsFree() {
+        HostsConflict.Result result = HostsConflict.classify(null, Collections.emptyList(), false, 0, OURS);
+        assertEquals(HostsConflict.Owner.NONE, result.owner);
+    }
+
+    @Test
+    public void bindhostsMountOutsideModuleDirsIsDetected() {
+        // bindhosts v2 mounts from /data/adb/bindhosts/hosts — no module directory involved, which
+        // is exactly the case the old "scan module dirs" check missed.
+        HostsConflict.Result mounted = HostsConflict.classify(
+                "/data/adb/bindhosts/hosts", Collections.emptyList(), true, 0, OURS);
+        assertTrue(mounted.takenByAnother());
+        assertEquals("bindhosts", mounted.label);
+
+        // Even when nothing is mounted yet, its presence means it will win at boot.
+        HostsConflict.Result shipped = HostsConflict.classify(
+                null, Collections.emptyList(), true, 0, OURS);
+        assertTrue(shipped.takenByAnother());
+        assertEquals("bindhosts", shipped.label);
+    }
+
+    @Test
+    public void namesTheModuleThatShipsAHostsFile() {
+        HostsConflict.Result result = HostsConflict.classify(
+                "/data/adb/modules/adblock/system/etc/hosts", Collections.emptyList(), false, 0, OURS);
+        assertEquals(HostsConflict.Owner.ANOTHER, result.owner);
+        assertEquals("hosts 模块 adblock", result.label);
+
+        HostsConflict.Result onlyShipped = HostsConflict.classify(
+                null, Arrays.asList("/data/adb/modules/hosts/system/etc/hosts"), false, 0, OURS);
+        assertEquals("hosts 模块 hosts", onlyShipped.label);
+    }
+
+    @Test
+    public void unknownMountSourceIsStillAConflict() {
+        HostsConflict.Result result = HostsConflict.classify(
+                "/data/local/tmp/mini-hosts", Collections.emptyList(), false, 0, OURS);
+        assertTrue(result.takenByAnother());
+        assertEquals("/data/local/tmp/mini-hosts", result.label);
+    }
+
+    @Test
+    public void adBlockEntriesCountWhenNothingElseExplainsIt() {
+        HostsConflict.Result result = HostsConflict.classify(null, Collections.emptyList(), false, 420, OURS);
+        assertTrue(result.takenByAnother());
+        assertEquals("去广告条目（420 行）", result.label);
+    }
+
+    @Test
+    public void moduleIdParsing() {
+        assertEquals("bindhosts",
+                HostsConflict.moduleId("/data/adb/modules/bindhosts/system/etc/hosts"));
+        assertNull(HostsConflict.moduleId("/data/adb/bindhosts/hosts"));
+        assertNull(HostsConflict.moduleId(null));
+    }
+
+    // ---- proxy naming -------------------------------------------------------
+
+    @Test
+    public void namesASurfingTunnel() {
+        ProxyConflict.Result result = ProxyConflict.describe(
+                Arrays.asList("wlan0", "tun0"), Arrays.asList("com.surfing", "com.android.chrome"),
+                false, false);
+        assertTrue(result.active);
+        assertEquals("Surfing（TUN 隧道）", result.label);
+    }
+
+    @Test
+    public void fallsBackToTheInterfaceNameWithoutAKnownClient() {
+        ProxyConflict.Result result = ProxyConflict.describe(
+                Collections.singletonList("tun9"), Collections.emptyList(), false, false);
+        assertTrue(result.active);
+        assertEquals("TUN 代理（tun9）", result.label);
+    }
+
+    @Test
+    public void vpnTransportWithoutTunnelName() {
+        ProxyConflict.Result result = ProxyConflict.describe(
+                Collections.singletonList("wlan0"), Collections.emptyList(), true, false);
+        assertTrue(result.active);
+        assertEquals("VPN 网络", result.label);
+    }
+
+    @Test
+    public void httpProxyOnly() {
+        ProxyConflict.Result result = ProxyConflict.describe(
+                Collections.singletonList("wlan0"), Collections.emptyList(), false, true);
+        assertTrue(result.active);
+        assertEquals("系统 HTTP 代理", result.label);
+    }
+
+    @Test
+    public void installedClientAloneIsNotAnActiveProxy() {
+        // Installed but idle: naming it would make the hosts verdict wrong.
+        ProxyConflict.Result result = ProxyConflict.describe(
+                Collections.singletonList("wlan0"), Arrays.asList("com.surfing"), false, false);
+        assertFalse(result.active);
+        assertNull(result.label);
+    }
+}
