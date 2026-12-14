@@ -16,6 +16,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,23 +24,34 @@ import urllib.request
 API = "https://api.github.com"
 
 
-def request(method: str, url: str, token: str):
-    req = urllib.request.Request(url, headers={
-        **({"Authorization": "Bearer " + token} if token else {}),
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "prune-releases",
-    }, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=60) as response:
-            raw = response.read()
-            return response.status, (json.loads(raw) if raw else None)
-    except urllib.error.HTTPError as error:
-        raw = error.read()
+def request(method: str, url: str, token: str, attempts: int = 5):
+    """传输层错误（代理 502、连接重置）重试；HTTP 错误照常返回给调用方判断。"""
+    last_error = None
+    for attempt in range(attempts):
+        req = urllib.request.Request(url, headers={
+            **({"Authorization": "Bearer " + token} if token else {}),
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "prune-releases",
+        }, method=method)
         try:
-            return error.code, json.loads(raw) if raw else None
-        except json.JSONDecodeError:
-            return error.code, None
+            with urllib.request.urlopen(req, timeout=60) as response:
+                raw = response.read()
+                return response.status, (json.loads(raw) if raw else None)
+        except urllib.error.HTTPError as error:
+            if error.code in (500, 502, 503, 504) and attempt + 1 < attempts:
+                time.sleep(2 * (attempt + 1))
+                last_error = error
+                continue
+            raw = error.read()
+            try:
+                return error.code, json.loads(raw) if raw else None
+            except json.JSONDecodeError:
+                return error.code, None
+        except (urllib.error.URLError, TimeoutError) as error:
+            last_error = error
+            time.sleep(2 * (attempt + 1))
+    raise last_error if last_error else RuntimeError("request failed")
 
 
 def all_releases(repo: str, token: str):
