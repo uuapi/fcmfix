@@ -55,21 +55,12 @@ public class OplusProxyFix extends XposedModule {
         }catch(Throwable e) {
             printLog("hook error OplusProxy:" + e.getMessage());
         }
-        try {
-            this.startHookRegisterGmsRestrictObserver(); // 阻止Hans监听GMS状态更新
-        } catch (Throwable e) {
-            printLog("hook error registerGmsRestrictObserver:" + e.getMessage());
-        }
-        try {
-            this.startHookUpdateGmsRestrict(); // 拦截Hans更新GMS限制状态
-        } catch (Throwable e) {
-            printLog("hook error updateGmsRestrict:" + e.getMessage());
-        }
-        try {
-            this.startHookIsGoogleRestricInfoOn(); // 阻止判断GMS限制
-        } catch (Throwable e) {
-            printLog("hook error isGoogleRestricInfoOn:" + e.getMessage());
-        }
+        // The Hans GMS-state getters (registerGmsRestrictObserver, updateGmsRestrict,
+        // isGoogleRestricInfoOn) are owned by OplusGoogleServiceFix, which installs them as proper
+        // runHook groups. Hooking them here as well was worse than redundant: with two callbacks on
+        // one member the first one sets the result, so under Xposed's semantics the second never
+        // runs — while both groups reported themselves active, i.e. the status page claimed a
+        // bypass that never executed. One owner per member.
         runHook("HansSceneManager FCM window", this::startHookHansFcmWindow);
         runHook("HansCGroup FCM window", this::startHookHansCGroupFcmWindow);
         runHook("Hans job FCM window", this::startHookHansJobWindow);
@@ -399,18 +390,6 @@ public class OplusProxyFix extends XposedModule {
         } catch (Throwable ignored) {
             return -1;
         }
-    }
-
-    private void startHookRegisterGmsRestrictObserver() {
-        XposedHelpers.findAndHookMethod("com.android.server.hans.scene.OplusBgSceneManager", classLoader, "registerGmsRestrictObserver", XC_MethodReplacement.DO_NOTHING);
-    }
-
-    private void startHookUpdateGmsRestrict() {
-        XposedHelpers.findAndHookMethod("com.android.server.hans.scene.OplusBgSceneManager", classLoader, "updateGmsRestrict", XC_MethodReplacement.DO_NOTHING);
-    }
-
-    private void startHookIsGoogleRestricInfoOn() {
-        XposedHelpers.findAndHookMethod("com.android.server.am.OplusAppStartupManager$OplusStartupStrategy", classLoader, "isGoogleRestricInfoOn", int.class, XC_MethodReplacement.returnConstant(false));
     }
 
     private void startHookIsGmsApp() {
