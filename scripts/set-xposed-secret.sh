@@ -13,6 +13,10 @@
 set -euo pipefail
 
 PAT="${GITHUB_PAT:-}"
+# 也可以只用文件传：把 PAT 存到文件里比贴进聊天安全，脚本跑完会删掉它。
+if [ -z "$PAT" ] && [ -n "${TOKEN_FILE:-}" ] && [ -f "$TOKEN_FILE" ]; then
+  PAT=$(head -n1 "$TOKEN_FILE" | tr -d '\r\n ')
+fi
 REPO="${REPO:-uuapi/fcmfix}"
 XP_REPO="${XP_REPO:-Xposed-Modules-Repo/io.github.uuapi.fcmfix}"
 SECRET_NAME="${SECRET_NAME:-XPOSED_REPO_TOKEN}"
@@ -86,6 +90,9 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $PAT" \
   "https://api.github.com/repos/$REPO/actions/secrets/$SECRET_NAME")
 if [ "$code" = "200" ]; then
   echo "✅ $REPO 的 $SECRET_NAME 已配置。下一次 push 到 master 就会镜像发布到 $XP_REPO。"
+  if [ -n "${TOKEN_FILE:-}" ] && [ -f "$TOKEN_FILE" ]; then
+    rm -f "$TOKEN_FILE" && echo "已删除临时 token 文件：$TOKEN_FILE"
+  fi
 else
   echo "⚠️  写入后读取返回 HTTP $code，请到仓库 Settings → Secrets 里确认。" >&2
   exit 6
