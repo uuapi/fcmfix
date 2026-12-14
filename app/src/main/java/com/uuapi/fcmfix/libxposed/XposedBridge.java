@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 
 import io.github.libxposed.api.XposedInterface;
@@ -26,6 +27,8 @@ public final class XposedBridge {
 
     private static XposedInterface xposedInterface;
     private static final Map<Member, List<XC_MethodHook>> HOOKS = new ConcurrentHashMap<>();
+    /** The one interceptor chain installed per member, so the second group hooks into it too. */
+    private static final Map<Member, XposedInterface.HookHandle> CHAINS = new ConcurrentHashMap<>();
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss");
     /** This process's recent module log lines, for the in-app status query's export. */
     private static final LogRing RECENT = new LogRing(1000);
@@ -80,17 +83,39 @@ public final class XposedBridge {
             throw new IllegalArgumentException("Only Method/Constructor can be hooked");
         }
 
-        HOOKS.computeIfAbsent(member, k -> new ArrayList<>()).add(callback);
+        // Exactly one interceptor per member, dispatching to every callback registered for it.
+        // Installing one chain per hookMethod call broke that: OplusProxyFix and
+        // OplusGoogleServiceFix both hook the Hans GMS getters (registerGmsRestrictObserver,
+        // updateGmsRestrict, isGoogleRestricInfoOn), so those members got two chains. The outer
+        // chain ran the shared callback list, short-circuited, and the inner chain never ran — both
+        // groups still reported themselves active, so the status page claimed a bypass that was not
+        // installed. A member hooked twice by *conditional* callbacks has the mirror problem: both
+        // chains dispatch the same list, so every callback runs twice per invocation.
+        List<XC_MethodHook> callbacks = HOOKS.computeIfAbsent(
+                member, k -> new CopyOnWriteArrayList<XC_MethodHook>());
+        synchronized (callbacks) {
+            callbacks.add(callback);
+            if (!CHAINS.containsKey(member)) {
+                CHAINS.put(member, install(member, callbacks));
+            }
+        }
+        return callback.new Unhook(new HookHandleWrapper(member, callback));
+    }
 
-        XposedInterface.HookHandle handle = xposedInterface.hook((java.lang.reflect.Executable) member)
+    /**
+     * Installs the single interceptor for one member. The callback list is read per invocation, so
+     * hooks added later (a second group, a re-hook after an unhook) are dispatched without touching
+     * the chain.
+     */
+    private static XposedInterface.HookHandle install(Member member, List<XC_MethodHook> callbacks) {
+        return xposedInterface.hook((java.lang.reflect.Executable) member)
                 .intercept(chain -> {
                     XC_MethodHook.MethodHookParam param = new XC_MethodHook.MethodHookParam();
                     param.method = (Member) chain.getExecutable();
                     param.thisObject = chain.getThisObject();
                     param.args = chain.getArgs().toArray(new Object[0]);
 
-                    List<XC_MethodHook> callbacks = HOOKS.get(member);
-                    if (callbacks == null || callbacks.isEmpty()) {
+                    if (callbacks.isEmpty()) {
                         return chain.proceed(param.args);
                     }
 
@@ -132,8 +157,19 @@ public final class XposedBridge {
                     }
                     return param.getResult();
                 });
+    }
 
-        return callback.new Unhook(new HookHandleWrapper(member, callback, handle));
+    /** Removes one callback; the interceptor goes away with the last one. */
+    static void unhook(Member member, XC_MethodHook callback) {
+        List<XC_MethodHook> callbacks = HOOKS.get(member);
+        if (callbacks == null) return;
+        synchronized (callbacks) {
+            callbacks.remove(callback);
+            if (!callbacks.isEmpty()) return;
+            HOOKS.remove(member);
+        }
+        XposedInterface.HookHandle chain = CHAINS.remove(member);
+        if (chain != null) chain.unhook();
     }
 
     public static Object invokeOriginalMethod(Member method, Object thisObject, Object[] args) throws Throwable {
@@ -163,20 +199,14 @@ public final class XposedBridge {
     static final class HookHandleWrapper {
         private final Member member;
         private final XC_MethodHook callback;
-        private final XposedInterface.HookHandle handle;
 
-        HookHandleWrapper(Member member, XC_MethodHook callback, XposedInterface.HookHandle handle) {
+        HookHandleWrapper(Member member, XC_MethodHook callback) {
             this.member = member;
             this.callback = callback;
-            this.handle = handle;
         }
 
         void unhook() {
-            List<XC_MethodHook> list = HOOKS.get(member);
-            if (list != null) {
-                list.remove(callback);
-            }
-            handle.unhook();
+            XposedBridge.unhook(member, callback);
         }
     }
 

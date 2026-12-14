@@ -163,15 +163,6 @@ public final class SelfCheck {
     }
 
     /**
-     * A push that arrives but makes no sound is the most common "no notification" complaint and
-     * the easiest to miss: the notification is in the shade, the phone simply stays quiet.
-     *
-     * @param ringer    AudioManager ringer mode (0 silent, 1 vibrate, 2 normal), -1 unknown
-     * @param volume    notification stream volume
-     * @param maxVolume notification stream maximum
-     * @param muted     the notification stream is muted
-     */
-    /**
      * Pushes arrived but the apps never posted a notification: the module delivered them, so the
      * remaining cause is the app or its channels.
      *
@@ -183,6 +174,15 @@ public final class SelfCheck {
                 "推送已到达但应用没发过通知：" + names + "。检查应用的通知设置或通知渠道");
     }
 
+    /**
+     * A push that arrives but makes no sound is the most common "no notification" complaint and
+     * the easiest to miss: the notification is in the shade, the phone simply stays quiet.
+     *
+     * @param ringer    AudioManager ringer mode (0 silent, 1 vibrate, 2 normal), -1 unknown
+     * @param volume    notification stream volume
+     * @param maxVolume notification stream maximum
+     * @param muted     the notification stream is muted
+     */
     public static Verdict notificationSound(int ringer, int volume, int maxVolume, boolean muted) {
         if (ringer < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
         if (ringer == 0) {
