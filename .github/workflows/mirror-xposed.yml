@@ -7,10 +7,20 @@ name: Mirror to Xposed repository
 # 而若在每个模块自己的仓库里各配一个 PAT，就是"一次劳动乘以模块数"。移到这里之后，
 # 新增模块只剩两件事：加一行配置 + 提一次 [submission] 工单。
 #
-# 为什么是定时扫而不是每个模块 push 后立刻触发：跨仓库触发需要再一个 token（鸡生蛋），
-# 而 release 晚半小时镜像对使用体验没有影响；需要立刻同步时用 workflow_dispatch。
+# 触发方式：本仓库发版（release: published）立刻镜像；改清单（push 到 mirror/**）也跑一次；
+# 每 30 分钟兜底扫一遍；也可以手动 dispatch。为什么不监听其它模块仓库的 release：
+# 跨仓库触发需要再一个 token，而 30 分钟延迟对使用体验没有影响。
 
 on:
+  # 本仓库自己发版时立刻镜像，不等 cron。
+  release:
+    types: [published]
+  # 改动清单也触发一次：既让"加一行"立即生效，也给了不需要 token 的手动触发方式。
+  push:
+    branches: [ "master" ]
+    paths:
+      - 'mirror/**'
+      - '.github/workflows/mirror-xposed.yml'
   schedule:
     # 每 30 分钟一次；GitHub 的定时任务可能延迟，属于预期。
     - cron: '*/30 * * * *'
