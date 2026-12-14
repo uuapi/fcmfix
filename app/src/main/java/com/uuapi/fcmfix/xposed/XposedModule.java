@@ -391,22 +391,23 @@ public abstract class XposedModule {
      */
     private static void restoreNotifications() {
         if (!"android".equals(getSelfPackageName())) return;
-        java.util.List<String> pending = NotifyRestore.pending(notifyJournal, XposedModule::notificationsEnabledNow);
+        java.util.List<NotifyRestore.Target> pending =
+                NotifyRestore.pending(notifyJournal, XposedModule::notificationsEnabledNow);
         if (pending.isEmpty()) return;
         try {
             Object service = NotificationManager.class.getMethod("getService").invoke(null);
             Class<?> manager = Class.forName("android.app.INotificationManager");
             java.lang.reflect.Method setEnabled = manager.getMethod(
                     "setNotificationsEnabledForPackage", String.class, int.class, boolean.class);
-            for (String packageName : pending) {
-                int uid = getTargetUidFromPackageName(packageName);
+            for (NotifyRestore.Target target : pending) {
+                int uid = target.uid >= 0 ? target.uid : getTargetUidForPackage(target.packageName);
                 if (uid < 0) continue;
                 try {
-                    setEnabled.invoke(service, packageName, uid, Boolean.FALSE);
-                    notifyJournal.remove(packageName);
-                    printLog("卸载还原：关闭 " + packageName + " 的通知（此前由本模块开启）", true);
+                    setEnabled.invoke(service, target.packageName, uid, Boolean.FALSE);
+                    notifyJournal.remove(target.toString());
+                    printLog("卸载还原：关闭 " + target.packageName + " 的通知（uid=" + uid + "，此前由本模块开启）", true);
                 } catch (Throwable e) {
-                    printLog("卸载还原失败 " + packageName + ": " + e);
+                    printLog("卸载还原失败 " + target.packageName + ": " + e);
                 }
             }
             // The prefs outlive this call only until the package data is wiped; clear anyway so a
@@ -420,14 +421,14 @@ public abstract class XposedModule {
         }
     }
 
-    private static boolean notificationsEnabledNow(String packageName) {
-        int uid = getTargetUidForPackage(packageName);
+    private static boolean notificationsEnabledNow(NotifyRestore.Target target) {
+        int uid = target.uid >= 0 ? target.uid : getTargetUidForPackage(target.packageName);
         if (uid < 0) return false;
         try {
             Object service = NotificationManager.class.getMethod("getService").invoke(null);
             Object enabled = Class.forName("android.app.INotificationManager")
                     .getMethod("areNotificationsEnabledForPackage", String.class, int.class)
-                    .invoke(service, packageName, uid);
+                    .invoke(service, target.packageName, uid);
             return Boolean.TRUE.equals(enabled);
         } catch (Throwable e) {
             // Cannot read it: leave the toggle alone rather than guess.
@@ -593,25 +594,32 @@ public abstract class XposedModule {
                 printLog("Enable notifications skipped, not allowlisted: " + packageName);
                 return;
             }
-            android.content.pm.ApplicationInfo info = context.getPackageManager().getApplicationInfo(packageName, 0);
-            if (!FcmTrust.isAppUid(info.uid)) return;
             Object service = NotificationManager.class.getMethod("getService").invoke(null);
             Class<?> manager = Class.forName("android.app.INotificationManager");
-            // Only record what actually changed: an app whose notifications were already on is not
-            // ours to turn off later. If the state cannot be read, enabling still matters more than
-            // the journal being perfect — record it and let the uninstall re-check.
-            boolean alreadyEnabled = false;
-            try {
-                alreadyEnabled = (Boolean) manager
-                        .getMethod("areNotificationsEnabledForPackage", String.class, int.class)
-                        .invoke(service, packageName, info.uid);
-            } catch (Throwable unreadable) {
-                printLog("Cannot read the notification state of " + packageName + ": " + unreadable);
+            java.lang.reflect.Method setEnabled = manager.getMethod(
+                    "setNotificationsEnabledForPackage", String.class, int.class, boolean.class);
+            java.lang.reflect.Method isEnabled = manager.getMethod(
+                    "areNotificationsEnabledForPackage", String.class, int.class);
+            // Every installed user: a ColorOS MultiApp clone has the same package name and its own
+            // UID, and turning on notifications for user 0 only left the clone silent.
+            int[] uids = resolveTargetUids(packageName, com.uuapi.fcmfix.util.TargetUids.ALL_USERS);
+            int changed = 0;
+            for (int uid : uids) {
+                if (!FcmTrust.isAppUid(uid)) continue;
+                // Only record what actually changed: an app whose notifications were already on is
+                // not ours to turn off later. Unreadable state: enable anyway and record it.
+                boolean alreadyEnabled = false;
+                try {
+                    alreadyEnabled = (Boolean) isEnabled.invoke(service, packageName, uid);
+                } catch (Throwable unreadable) {
+                    printLog("Cannot read the notification state of " + packageName + ": " + unreadable);
+                }
+                setEnabled.invoke(service, packageName, uid, Boolean.TRUE);
+                if (!alreadyEnabled) recordNotifyChange(packageName, uid);
+                changed++;
             }
-            manager.getMethod("setNotificationsEnabledForPackage", String.class, int.class, boolean.class)
-                    .invoke(service, packageName, info.uid, Boolean.TRUE);
-            if (!alreadyEnabled) recordNotifyChange(packageName);
-            printLog("Enabled notifications: " + packageName, true);
+            if (changed == 0) printLog("Enable notifications skipped, package not installed: " + packageName);
+            else printLog("Enabled notifications: " + packageName + " (" + changed + " user(s))", true);
         } catch (Throwable e) {
             printLog("Enable notifications failed for " + packageName + ": " + e);
         }
@@ -621,15 +629,16 @@ public abstract class XposedModule {
     private static final java.util.Set<String> notifyJournal =
             java.util.concurrent.ConcurrentHashMap.newKeySet();
 
-    private static void recordNotifyChange(String packageName) {
-        notifyJournal.add(packageName);
+    private static void recordNotifyChange(String packageName, int uid) {
+        String entry = uid >= 0 ? packageName + "|" + uid : packageName;
+        notifyJournal.add(entry);
         try {
             SharedPreferences preferences = XposedBridge.getRemotePreferences("config");
             if (preferences == null) return;
             // Copy before writing: the set returned by getStringSet must not be mutated.
             java.util.Set<String> stored = new java.util.HashSet<>(
                     preferences.getStringSet(ConfigSnapshot.NOTIFY_JOURNAL, java.util.Collections.emptySet()));
-            if (!stored.add(packageName)) return;
+            if (!stored.add(entry)) return;
             preferences.edit().putStringSet(ConfigSnapshot.NOTIFY_JOURNAL, stored).commit();
         } catch (Throwable e) {
             // Memory still covers this process; only a reboot before the uninstall loses it.

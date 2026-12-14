@@ -294,6 +294,8 @@ class StatusReport private constructor(
             section("Google 服务")
             if (status.answered) {
                 add("FCM 连接（系统框架检测）", status.fcmVerdict(env.now))
+                SelfCheck.wifiHeartbeat(status.hbEnabled, status.hbTier, status.hbLastClamp, env.now)
+                    ?.let { add("Wi-Fi 心跳（自适应）", it) }
                 status.reach?.let { add("Google 连通性", it.verdict) }
                 add("通知声音", SelfCheck.notificationSound(
                     status.ringer, status.notifVolume, status.notifVolumeMax, status.notifMuted,

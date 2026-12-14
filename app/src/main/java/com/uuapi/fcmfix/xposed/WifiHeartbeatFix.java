@@ -45,6 +45,8 @@ public class WifiHeartbeatFix extends XposedModule {
     private volatile boolean networkCallbackRegistered;
     /** Last tier reported, so a tier change is logged once instead of on every wake lock. */
     private int reportedTier = WifiHeartbeatPolicy.TIER_NONE;
+    /** Wall time of the most recent clamp, so the status page can say when it last fired. */
+    private static volatile long lastClampWall;
 
     public WifiHeartbeatFix(ClassLoader classLoader) {
         super(classLoader);
@@ -198,6 +200,7 @@ public class WifiHeartbeatFix extends XposedModule {
                     windowLengthField.setLong(alarm, adjustment.windowLength);
                     whenElapsedField.setLong(alarm, adjustment.whenElapsed);
                     maxWhenElapsedField.setLong(alarm, adjustment.maxWhenElapsed);
+                    lastClampWall = System.currentTimeMillis();
                     recordHookHit("wifi heartbeat clamp");
                     printLog("Clamped Wi-Fi GCM_HB_ALARM to +" + ((adjustment.whenElapsed - now) / 1000L)
                             + "s (window " + (adjustment.windowLength / 1000L) + "s)", true);
@@ -208,6 +211,21 @@ public class WifiHeartbeatFix extends XposedModule {
             }
         });
         printLog("Wi-Fi heartbeat alarm hook active: " + describeMethod(setImplLocked));
+    }
+
+    /** Status-page view of the policy; null-safe because the class may not have loaded yet. */
+    static boolean enabledNow() {
+        WifiHeartbeatFix fix = instance;
+        return fix != null && fix.policy.isEnabled();
+    }
+
+    static int currentTier() {
+        WifiHeartbeatFix fix = instance;
+        return fix == null ? WifiHeartbeatPolicy.TIER_NONE : fix.policy.currentTier();
+    }
+
+    static long lastClampWall() {
+        return lastClampWall;
     }
 
     private static Field findField(Class<?> type, String name) {

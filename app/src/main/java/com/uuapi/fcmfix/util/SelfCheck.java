@@ -25,6 +25,10 @@ public final class SelfCheck {
     public static final String KEY_GMS_DOZE = "check.gmsDoze";
     /** 1 when GMS is in the "stopped" state: it can receive nothing until something un-stops it. */
     public static final String KEY_GMS_STOPPED = "check.gmsStopped";
+    /** Adaptive Wi-Fi heartbeat: 1 when the switch is on, the current tier, last clamp wall time. */
+    public static final String KEY_HB_ENABLED = "check.hbEnabled";
+    public static final String KEY_HB_TIER = "check.hbTier";
+    public static final String KEY_HB_LAST_CLAMP = "check.hbLastClamp";
     /** 1 when a known third-party freezer (NoActive) is installed, 0 when not. */
     public static final String KEY_NOACTIVE = "check.noActive";
     /** True when the optional NoActive-compatibility check is enabled in the module app. */
@@ -159,6 +163,22 @@ public final class SelfCheck {
         return new Verdict(Level.FAIL, "GMS 处于「已停止」状态",
                 "被强制停止的应用收不到任何广播，推送在这一步就断了；"
                         + "点一次「修复」即可解除（本模块也会在开机后自动解除）");
+    }
+
+    /**
+     * Only meaningful while the switch is on: reports which tier the session reached and when it
+     * last clamped, so "is the feature doing anything" does not require logcat.
+     */
+    public static Verdict wifiHeartbeat(int enabled, int tier, long lastClampWall, long now) {
+        if (enabled != 1) return null;
+        if (tier <= 0) {
+            return new Verdict(Level.INFO, "已启用，尚未收紧",
+                    "只有连续确认连接被静默老化才会收紧心跳；当前网络没这个问题时它不动作");
+        }
+        String when = lastClampWall > 0 && now >= lastClampWall
+                ? "，最近一次 " + duration(now - lastClampWall) + "前" : "";
+        return new Verdict(Level.INFO, "已收紧到 " + WifiHeartbeatPolicy.describeTier(tier) + when,
+                "这是修复生效的标志：本 Wi-Fi 会话里连接被静默老化过，模块把心跳窗口压短了；换 Wi-Fi 或关闭开关会重新学习");
     }
 
     public static Verdict gmsDoze(int state) {

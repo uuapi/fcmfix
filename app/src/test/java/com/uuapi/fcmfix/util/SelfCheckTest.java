@@ -21,6 +21,26 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void wifiHeartbeatReportsTheTierAndStaysQuietWhenOff() {
+        long now = 10_000_000L;
+        // Switch off: no row at all.
+        assertNull(SelfCheck.wifiHeartbeat(0, 2, now - 60_000L, now));
+
+        // On but nothing proven yet.
+        SelfCheck.Verdict none = SelfCheck.wifiHeartbeat(1, WifiHeartbeatPolicy.TIER_NONE, 0L, now);
+        assertNotNull(none);
+        assertEquals(SelfCheck.Level.INFO, none.level);
+        assertTrue(none.text, none.text.contains("尚未收紧"));
+
+        // Tightened: name the tier and say when it last fired.
+        SelfCheck.Verdict std = SelfCheck.wifiHeartbeat(1, WifiHeartbeatPolicy.TIER_STANDARD, now - 60_000L, now);
+        assertEquals(SelfCheck.Level.INFO, std.level);
+        assertTrue(std.text, std.text.contains("standard"));
+        assertTrue(std.text, std.text.contains("85"));
+        assertTrue(std.text, std.text.contains("1 分钟前"));
+    }
+
+    @Test
     public void gmsStoppedIsLoudAndSilentOtherwise() {
         // A stopped GMS is the one state where nothing else on the page can be true.
         SelfCheck.Verdict stopped = SelfCheck.gmsStopped(1);

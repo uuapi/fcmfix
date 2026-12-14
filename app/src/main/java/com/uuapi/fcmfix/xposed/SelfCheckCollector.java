@@ -103,6 +103,9 @@ final class SelfCheckCollector {
         out.putInt(SelfCheck.KEY_GMS_BUCKET, standbyBucket(context, GMS));
         out.putInt(SelfCheck.KEY_GMS_DOZE, dozeWhitelisted(context, GMS));
         out.putInt(SelfCheck.KEY_GMS_STOPPED, gmsStopped(pm) ? 1 : 0);
+        out.putInt(SelfCheck.KEY_HB_ENABLED, WifiHeartbeatFix.enabledNow() ? 1 : 0);
+        out.putInt(SelfCheck.KEY_HB_TIER, WifiHeartbeatFix.currentTier());
+        out.putLong(SelfCheck.KEY_HB_LAST_CLAMP, WifiHeartbeatFix.lastClampWall());
         boolean noActiveCompat = config != null && config.noActiveCompat();
         out.putBoolean(SelfCheck.KEY_NOACTIVE_COMPAT, noActiveCompat);
         if (noActiveCompat) {

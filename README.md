@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-Compose%20Material%203-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-148%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-151%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-29-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
@@ -301,7 +301,9 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 
 移植自 [zopulus/fcmfix-coloros17](https://github.com/zopulus/fcmfix-coloros17) 的 `WifiHeartbeatPolicy` / `WifiHeartbeatFix`（策略类与其单测是原样搬运，两个 hook 点改写成我们的适配层并纳入状态页的分组上报：`wifi heartbeat wakelock` / `wifi heartbeat alarm clamp`，命中计数里另有 `wifi heartbeat tier` 与 `wifi heartbeat clamp`）。
 
-> 为什么默认关闭：它改的是系统闹钟的投递时机，只对"连接被静默老化"的网络有收益；在没有这种问题的网络上开了没有坏处但也没有意义。开启后请观察状态页这两组的"命中"，若一直为 0 说明这条路径在你的网络上没被触发。
+> 为什么默认关闭：它改的是系统闹钟的投递时机，只对"连接被静默老化"的网络有收益；在没有这种问题的网络上开了没有坏处但也没有意义。
+>
+> 开启后状态页会多一行「Wi-Fi 心跳（自适应）」：显示当前档位（未收紧 / mild / standard / strict）与最近一次钳制的时间，不用翻 logcat 就能判断它是否在工作；配合「系统框架 Hook」里两组的命中数一起看。
 
 ### GMS 被"强制停止"时自动解除
 
@@ -355,7 +357,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **148 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **151 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
@@ -441,7 +443,7 @@ LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背�
 
 | 改动 | 卸载时怎么处理 |
 |---|---|
-| **被放行应用的通知开关**（「一键开启通知」改的是系统设置，不是你亲手开的） | 写入日志（`config` 组的 `notifyJournal`）。卸载瞬间由 system_server 收到 `PACKAGE_REMOVED` 后逐个关回，并记 `卸载还原：关闭 <包名> 的通知`。已经是开启状态的应用**不会**被记进日志，所以不存在"误关别人通知" |
+| **被放行应用的通知开关**（「一键开启通知」改的是系统设置，不是你亲手开的） | 写入日志（`config` 组的 `notifyJournal`，条目是 `包名\|uid`）。开启时按**每个已安装用户**各来一次，分身因此也能收到通知；卸载瞬间由 system_server 收到 `PACKAGE_REMOVED` 后逐个 UID 关回，并记 `卸载还原：关闭 <包名> 的通知（uid=…）`。已经是开启状态的不会记日志，所以不存在"误关别人通知"；旧格式（无 uid）的条目按用户 0 处理 |
 | **hosts 挂载**（`/data/adb/fcmfix/hosts` → `/system/etc/hosts`） | 先尝试当场 `umount`；只有 `/proc/self/mounts` 里源是本模块那个文件时才动手，绝不误删 bindhost/去广告模块的挂载。拿不到权限就交给开机脚本：它检测到包已不存在后删除自身与 `/data/adb/fcmfix` |
 | **桌面图标别名 / 快捷设置磁贴 / hook** | 无需还原：别名随应用一起消失；磁贴由 SystemUI 在包不存在后自行清理；hook 随模块卸载停止加载 |
 

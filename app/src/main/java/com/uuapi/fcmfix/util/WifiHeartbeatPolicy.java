@@ -69,6 +69,20 @@ public final class WifiHeartbeatPolicy {
         }
     }
 
+    /** Human wording for a tier, shared by the status page and the log. */
+    public static String describeTier(int tier) {
+        switch (tier) {
+            case TIER_MILD:
+                return "mild（周期 180 秒，窗口 30 秒）";
+            case TIER_STANDARD:
+                return "standard（周期 85 秒，窗口 20 秒）";
+            case TIER_STRICT:
+                return "strict（周期 50 秒，窗口 10 秒）";
+            default:
+                return "未收紧";
+        }
+    }
+
     private boolean enabled;
     private long activeWifiHandle = 0L;
     private int tier = TIER_NONE;
