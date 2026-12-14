@@ -95,7 +95,16 @@ data class StatusSnapshot(
     )
 
     companion object {
-        val PROCESSES = listOf("android" to "系统框架", "com.miui.powerkeeper" to "电量与性能")
+        /**
+         * Processes that report their hook groups. "电池" only answers when the optional battery
+         * scope is ticked; addHookRow hides processes that report nothing, so listing it here is how
+         * its four groups become visible instead of being parsed nowhere.
+         */
+        val PROCESSES = listOf(
+            "android" to "系统框架",
+            "com.miui.powerkeeper" to "电量与性能",
+            "com.oplus.battery" to "电池",
+        )
 
         fun from(status: Bundle): StatusSnapshot {
             val apps = status.getStringArrayList(SelfCheck.KEY_APPS)

@@ -116,6 +116,10 @@ report() {
     echo "-- 没有 ss，/proc/net/tcp*（端口 146C-146E 即 5228-5230）"
     cat /proc/net/tcp /proc/net/tcp6 | awk -v u="$gms_uid" '$8 == u && $3 ~ /:146[CDE]$/'
   fi
+  # Adaptive Wi-Fi heartbeat (opt-in) rewrites GCM_HB_ALARM's window: a ~313 s entry with a 75 s
+  # window means the clamp is not firing, +85 s/20 s means it is.
+  section "GCM 心跳闹钟（判断自适应心跳是否在钳制）"
+  dumpsys alarm 2>/dev/null | grep -B 2 -A 6 "GCM_HB_ALARM" | head -n 60 || true
   echo "-- 网络（GMS 使用的 netId 见 FCM Diagnostics 的 GcmNetwork{…}）"
   # Not truncated: the VPN owner UID, UID ranges and underlying networks are what explain a GMS
   # socket sitting on a non-default network. Capped only to keep the paste readable.

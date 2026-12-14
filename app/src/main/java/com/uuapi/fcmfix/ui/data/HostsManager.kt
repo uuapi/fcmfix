@@ -179,11 +179,15 @@ object HostsManager {
 
     fun status(): Status {
         if (!RootShell.available()) return Status(root = false)
-        val mounted = RootShell.run("mount | grep -c ' $TARGET '").output.trim()
+        // Judge by the source, not by the mount count: with another hosts module also mounted the
+        // count is 2 and "applied" used to read false while ours was in fact working.
+        val source = RootShell.run("mount | grep ' $TARGET ' || true").output
+            .lineSequence().firstOrNull { it.contains(TARGET) }
+            ?.substringBefore(" on ")?.trim()
         val count = RootShell.run("grep -c -v '^#' $FILE 2>/dev/null || echo 0").output.trim()
         return Status(
             root = true,
-            applied = mounted == "1",
+            applied = source != null && source.startsWith(DIR),
             entryCount = count.toIntOrNull() ?: 0,
         )
     }
