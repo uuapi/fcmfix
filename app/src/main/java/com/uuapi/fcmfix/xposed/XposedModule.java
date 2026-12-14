@@ -22,6 +22,7 @@ import com.uuapi.fcmfix.libxposed.XC_MethodHook;
 import com.uuapi.fcmfix.libxposed.XposedBridge;
 import com.uuapi.fcmfix.libxposed.XposedHelpers;
 import com.uuapi.fcmfix.util.ConfigSnapshot;
+import com.uuapi.fcmfix.util.NotifyRestore;
 import com.uuapi.fcmfix.util.DiagnosticLogger;
 import com.uuapi.fcmfix.util.FcmTrust;
 import com.uuapi.fcmfix.util.HookStatus;
@@ -256,6 +257,10 @@ public abstract class XposedModule {
                         }
                         ConfigSnapshot loaded = new ConfigSnapshot(remotePreferences.getAll());
                         config = loaded;
+                        // The journal lives in the same prefs, so a reboot still knows what to put
+                        // back if the module is uninstalled without this process having seen the
+                        // enable. Memory keeps working after the package data is gone.
+                        notifyJournal.addAll(loaded.notifyJournal);
                         configError = null;
                         // Every hooked process consults targetIsAllow; scan in each of them, not
                         // only system_server, so auto-allow also works in scoped app processes.
@@ -287,10 +292,101 @@ public abstract class XposedModule {
     }
 
     private static void onUninstallFcmfix() {
+        restoreNotifications();
+        restoreHostsMount();
         NotificationManager notificationManager = (NotificationManager) context.getSystemService(NOTIFICATION_SERVICE);
         NotificationChannel channel = notificationManager.getNotificationChannel("fcmfix");
         if (channel != null) {
             notificationManager.deleteNotificationChannel(channel.getId());
+        }
+    }
+
+    /**
+     * Best effort: drop this module's hosts bind mount right away instead of leaving it until the
+     * next boot. Only acts when /proc/self/mounts shows our own file as the source, so a bindhost
+     * or ad-block mount over the same path is never removed. When the capability is missing, the
+     * boot script deletes itself and /data/adb/fcmfix at the next boot anyway.
+     */
+    private static void restoreHostsMount() {
+        if (!"android".equals(getSelfPackageName())) return;
+        String target = "/system/etc/hosts";
+        String source = "/data/adb/fcmfix/hosts";
+        try {
+            String mounts = new String(
+                    java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/self/mounts")),
+                    java.nio.charset.StandardCharsets.UTF_8);
+            if (!com.uuapi.fcmfix.util.HostsMount.isOurMount(mounts, target, source)) return;
+            // Os.umount is @hide, hence reflection; system_server usually lacks CAP_SYS_ADMIN here,
+            // which just lands in the catch below.
+            Class.forName("android.system.Os").getMethod("umount", String.class).invoke(null, target);
+            printLog("卸载还原：已解除 /system/etc/hosts 的挂载", true);
+        } catch (Throwable e) {
+            // Expected on a normal system_server (no CAP_SYS_ADMIN for mounts); the boot script
+            // below is the guaranteed path.
+            printLog("卸载还原：hosts 挂载留待下次开机由脚本清除（" + e + "）");
+        }
+    }
+
+    /**
+     * Puts the notification toggles back off for every app this module switched on, so uninstalling
+     * does not leave a permanent change the user never made. Runs in system_server, which is the
+     * only process here that may change another app's notification state.
+     *
+     * <p>Not restorable from here: the hosts bind mount needs root for /data/adb and the mount
+     * namespace, so that boot script deletes itself and /data/adb/fcmfix at the next boot instead.
+     */
+    private static void restoreNotifications() {
+        if (!"android".equals(getSelfPackageName())) return;
+        java.util.List<String> pending = NotifyRestore.pending(notifyJournal, XposedModule::notificationsEnabledNow);
+        if (pending.isEmpty()) return;
+        try {
+            Object service = NotificationManager.class.getMethod("getService").invoke(null);
+            Class<?> manager = Class.forName("android.app.INotificationManager");
+            java.lang.reflect.Method setEnabled = manager.getMethod(
+                    "setNotificationsEnabledForPackage", String.class, int.class, boolean.class);
+            for (String packageName : pending) {
+                int uid = getTargetUidFromPackageName(packageName);
+                if (uid < 0) continue;
+                try {
+                    setEnabled.invoke(service, packageName, uid, Boolean.FALSE);
+                    notifyJournal.remove(packageName);
+                    printLog("卸载还原：关闭 " + packageName + " 的通知（此前由本模块开启）", true);
+                } catch (Throwable e) {
+                    printLog("卸载还原失败 " + packageName + ": " + e);
+                }
+            }
+            // The prefs outlive this call only until the package data is wiped; clear anyway so a
+            // reinstall does not start with a stale journal.
+            SharedPreferences preferences = XposedBridge.getRemotePreferences("config");
+            if (preferences != null) {
+                preferences.edit().putStringSet(ConfigSnapshot.NOTIFY_JOURNAL, java.util.Collections.emptySet()).commit();
+            }
+        } catch (Throwable e) {
+            printLog("卸载还原失败: " + e);
+        }
+    }
+
+    private static boolean notificationsEnabledNow(String packageName) {
+        int uid = getTargetUidForPackage(packageName);
+        if (uid < 0) return false;
+        try {
+            Object service = NotificationManager.class.getMethod("getService").invoke(null);
+            Object enabled = Class.forName("android.app.INotificationManager")
+                    .getMethod("areNotificationsEnabledForPackage", String.class, int.class)
+                    .invoke(service, packageName, uid);
+            return Boolean.TRUE.equals(enabled);
+        } catch (Throwable e) {
+            // Cannot read it: leave the toggle alone rather than guess.
+            return false;
+        }
+    }
+
+    private static int getTargetUidForPackage(String packageName) {
+        if (context == null || packageName == null) return -1;
+        try {
+            return context.getPackageManager().getPackageUid(packageName, 0);
+        } catch (Throwable e) {
+            return -1;
         }
     }
 
@@ -363,7 +459,8 @@ public abstract class XposedModule {
             context.registerReceiver(new BroadcastReceiver() {
                 public void onReceive(Context context, Intent intent) {
                     String action = intent.getAction();
-                    if (Intent.ACTION_PACKAGE_REMOVED.equals(action) && "com.uuapi.fcmfix".equals(intent.getData().getSchemeSpecificPart())) {
+                    if (Intent.ACTION_PACKAGE_REMOVED.equals(action)
+                            && MODULE_PACKAGE_NAME.equals(intent.getData().getSchemeSpecificPart())) {
                         Bundle extras = intent.getExtras();
                         if (extras != null && extras.containsKey(Intent.EXTRA_REPLACING) && extras.getBoolean(Intent.EXTRA_REPLACING)) {
                             return;
@@ -442,12 +539,38 @@ public abstract class XposedModule {
             android.content.pm.ApplicationInfo info = context.getPackageManager().getApplicationInfo(packageName, 0);
             if (!FcmTrust.isAppUid(info.uid)) return;
             Object service = NotificationManager.class.getMethod("getService").invoke(null);
-            Class.forName("android.app.INotificationManager")
-                    .getMethod("setNotificationsEnabledForPackage", String.class, int.class, boolean.class)
+            Class<?> manager = Class.forName("android.app.INotificationManager");
+            // Only record what actually changed: an app whose notifications were already on is not
+            // ours to turn off later.
+            boolean alreadyEnabled = (Boolean) manager
+                    .getMethod("areNotificationsEnabledForPackage", String.class, int.class)
+                    .invoke(service, packageName, info.uid);
+            manager.getMethod("setNotificationsEnabledForPackage", String.class, int.class, boolean.class)
                     .invoke(service, packageName, info.uid, Boolean.TRUE);
+            if (!alreadyEnabled) recordNotifyChange(packageName);
             printLog("Enabled notifications: " + packageName, true);
         } catch (Throwable e) {
             printLog("Enable notifications failed for " + packageName + ": " + e);
+        }
+    }
+
+    /** Journal of notification toggles this module switched on, so uninstall can put them back. */
+    private static final java.util.Set<String> notifyJournal =
+            java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    private static void recordNotifyChange(String packageName) {
+        notifyJournal.add(packageName);
+        try {
+            SharedPreferences preferences = XposedBridge.getRemotePreferences("config");
+            if (preferences == null) return;
+            // Copy before writing: the set returned by getStringSet must not be mutated.
+            java.util.Set<String> stored = new java.util.HashSet<>(
+                    preferences.getStringSet(ConfigSnapshot.NOTIFY_JOURNAL, java.util.Collections.emptySet()));
+            if (!stored.add(packageName)) return;
+            preferences.edit().putStringSet(ConfigSnapshot.NOTIFY_JOURNAL, stored).commit();
+        } catch (Throwable e) {
+            // Memory still covers this process; only a reboot before the uninstall loses it.
+            printLog("Cannot persist the notification journal: " + e);
         }
     }
 

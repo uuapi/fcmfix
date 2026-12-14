@@ -61,7 +61,7 @@ public final class HostsFile {
             String[] parts = line.split("\\s+");
             if (parts.length != 2) continue;
             String address = parts[0];
-            String domain = parts[1].toLowerCase();
+            String domain = parts[1].toLowerCase(java.util.Locale.ROOT);
             if (!ALLOWED_DOMAINS.contains(domain)) continue;
             if (!isIpv4(address) && !isIpv6(address)) continue;
             entries.add(new Entry(address, domain));

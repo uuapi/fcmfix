@@ -1,5 +1,6 @@
 package com.uuapi.fcmfix.util;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -20,6 +21,21 @@ public class ConfigSnapshotTest {
         map.put("excludeList", exclude);
         map.put("autoAllowFcm", auto);
         return map;
+    }
+
+    @Test
+    public void notifyJournalIsCarriedForTheUninstallRestore() {
+        Map<String, Object> map = values(Set.of("a"), Set.of(), false);
+        map.put(ConfigSnapshot.NOTIFY_JOURNAL, Set.of("com.example.on", "com.example.two"));
+        ConfigSnapshot snapshot = new ConfigSnapshot(map);
+        assertEquals(Set.of("com.example.on", "com.example.two"), snapshot.notifyJournal);
+    }
+
+    @Test
+    public void notifyJournalRejectsNonSets() {
+        Map<String, Object> map = values(Set.of(), Set.of(), false);
+        map.put(ConfigSnapshot.NOTIFY_JOURNAL, "com.example.on");
+        assertThrows(IllegalArgumentException.class, () -> new ConfigSnapshot(map));
     }
 
     @Test

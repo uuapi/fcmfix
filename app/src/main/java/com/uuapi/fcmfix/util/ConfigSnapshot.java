@@ -11,16 +11,25 @@ public final class ConfigSnapshot {
     public static final String AUTO_ALLOW_FCM = "autoAllowFcm";
     /** Optional NoActive-compatibility check; off unless the user turns it on. */
     public static final String NOACTIVE_COMPAT = "noActiveCompat";
+    /**
+     * Packages whose notifications this module switched on. Kept so uninstalling the module can
+     * put the device back the way it was: the toggle is a permanent system setting, and the user
+     * never flipped it themselves.
+     */
+    public static final String NOTIFY_JOURNAL = "notifyJournal";
 
     /** Apps the user ticked by hand. */
     public final Set<String> allowList;
     /** FCM apps the user unticked while auto-allow is on; they stay out of the automatic set. */
     public final Set<String> excludeList;
     public final Map<String, Boolean> options;
+    /** Packages whose notifications were enabled by this module, for the uninstall restore. */
+    public final Set<String> notifyJournal;
 
     public ConfigSnapshot(Map<String, ?> values) {
         allowList = packageSet(values, "allowList");
         excludeList = packageSet(values, "excludeList");
+        notifyJournal = packageSet(values, NOTIFY_JOURNAL);
         Map<String, Boolean> flags = new HashMap<>();
         for (String key : new String[]{"disableAutoCleanNotification", AUTO_ALLOW_FCM,
                 NOACTIVE_COMPAT}) {

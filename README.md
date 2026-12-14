@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-Compose%20Material%203-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-116%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-124%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-29-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
@@ -41,6 +41,7 @@
 - [工程与质量](#工程与质量)
 - [构建](#构建)
 - [发布到 LSPosed 仓库](#发布到-lsposed-仓库)
+- [卸载与还原](#卸载与还原)
 - [安装](#安装)
 - [排障](#排障)
 - [与上游 / ColorOS 版对比](#与上游--coloros-版对比)
@@ -315,7 +316,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **116 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **124 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
@@ -392,6 +393,20 @@ LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背�
 | 产物 | 同一份已签名 APK，tag 仍是 `versionCode-versionName`——LSPosed 仓库要求的就是这个格式，且必须带 apk 资产 |
 
 > 不要往 `Xposed-Modules-Repo/com.kooritea.fcmfix` 发：那是上游的签名密钥，本分支换过密钥、versionCode 又从 1 起，发过去等于给上游用户一个装不上的"新版本"。
+
+---
+
+## 卸载与还原
+
+卸载后不留下本模块造成的永久改动：
+
+| 改动 | 卸载时怎么处理 |
+|---|---|
+| **被放行应用的通知开关**（「一键开启通知」改的是系统设置，不是你亲手开的） | 写入日志（`config` 组的 `notifyJournal`）。卸载瞬间由 system_server 收到 `PACKAGE_REMOVED` 后逐个关回，并记 `卸载还原：关闭 <包名> 的通知`。已经是开启状态的应用**不会**被记进日志，所以不存在"误关别人通知" |
+| **hosts 挂载**（`/data/adb/fcmfix/hosts` → `/system/etc/hosts`） | 先尝试当场 `umount`；只有 `/proc/self/mounts` 里源是本模块那个文件时才动手，绝不误删 bindhost/去广告模块的挂载。拿不到权限就交给开机脚本：它检测到包已不存在后删除自身与 `/data/adb/fcmfix` |
+| **桌面图标别名 / 快捷设置磁贴 / hook** | 无需还原：别名随应用一起消失；磁贴由 SystemUI 在包不存在后自行清理；hook 随模块卸载停止加载 |
+
+> ⚠️ 唯一的死角：如果卸载时模块**已在 LSPosed 里被停用**（hook 没有加载），system_server 里没有代码可执行，通知开关就还原不了。这种情况先在 LSPosed 里重新启用模块、打开一次应用让它加载，再卸载。
 
 ---
 
