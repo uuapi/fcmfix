@@ -69,7 +69,10 @@ object HostsManager {
         val adBlock = RootShell.run(
             "grep -c -E '^(0\\.0\\.0\\.0|127\\.0\\.0\\.1)[[:space:]]' $TARGET 2>/dev/null || echo 0",
         ).output.trim().toIntOrNull() ?: 0
-        val bindhosts = RootShell.run("[ -d /data/adb/bindhosts ] && echo yes || true").output.trim() == "yes"
+        // Installed but disabled in the manager: the data dir survives, yet it will not mount.
+        val bindhosts = RootShell.run(
+            "[ -d /data/adb/bindhosts ] && [ ! -f /data/adb/modules/bindhosts/disable ] && echo yes || true",
+        ).output.trim() == "yes"
         return Owner(
             mountedFrom = mounted,
             moduleFiles = modules,
