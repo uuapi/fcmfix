@@ -1,0 +1,43 @@
+name: Prune releases
+
+# 整理发布记录：CI 每次 push 都会发一个 release，改名之前每个提交都留下一个旧包名构建。
+# 默认保留最新 2 个（旧包最后一个 + 新包第一个），其余 release 与 tag 一并删除。
+#
+# 这是不可逆操作，所以：默认 dry-run，需要显式取消勾选才会真删；先看日志里的删除清单再决定。
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep:
+        description: '保留最新的 release 个数（2 = 旧包最后一个 + 新包第一个）'
+        required: true
+        default: '2'
+      dry_run:
+        description: '只打印计划，不删除（取消勾选才会真删）'
+        type: boolean
+        required: true
+        default: true
+
+permissions: {}   # 用 XPOSED_REPO_TOKEN，不用 GITHUB_TOKEN
+
+concurrency:
+  group: prune-releases
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prune
+        env:
+          TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}
+          KEEP: ${{ inputs.keep }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -o pipefail
+          args="--keep ${KEEP}"
+          if [ "${DRY_RUN}" = "true" ]; then args="$args --dry-run"; fi
+          python3 scripts/prune-releases.py $args | tee -a "$GITHUB_STEP_SUMMARY"
