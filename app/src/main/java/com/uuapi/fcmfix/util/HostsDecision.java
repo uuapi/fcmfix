@@ -56,14 +56,17 @@ public final class HostsDecision {
                     hood + "与本模块都 bind mount /system/etc/hosts，只有后挂的那个生效，"
                             + "而且每次开机谁后挂是随机的（" + who + "已"
                             + (hostsMounted ? "在挂载" : "随模块启用") + "）。"
-                            + "请把 mtalk 条目加进" + who + "的列表，或先停用它再启用这里"));
+                            + "本模块的 hosts 不会生效；请把 mtalk 条目加进" + who + "的列表，或先停用它再启用这里"));
         }
         if (proxyActive) {
             String who = proxyLabel == null ? "代理/VPN" : proxyLabel;
+            boolean surfing = who.contains("Surfing") || who.contains("Clash");
             return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,
                     who + " 正在接管，无需启用",
                     "FCM 流量已经走 " + who + " 自己的规则，固定 mtalk 地址不会生效（fake-ip 下地址本来就是合成的）；"
-                            + "如果推送仍不通，请在 " + who + " 里给 mtalk.google.com 配代理规则"));
+                            + (surfing
+                                ? "Surfing/Clash 自带 GoogleFCM 规则组，把 mtalk.google.com 指到能用的节点即可"
+                                : "如果推送仍不通，请在 " + who + " 里给 mtalk.google.com 配代理规则")));
         }
         if (dns == SelfCheck.DNS_FAKE_IP) {
             return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,

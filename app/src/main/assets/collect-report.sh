@@ -154,8 +154,10 @@ report() {
     app_uid=$(uid_of "$PKG")
     echo "uid=$app_uid"
     if [ -n "$app_uid" ]; then
-      echo "-- ColorOS 联网策略（原始 Parcel，第二个整数为 policy）"
-      service call networking_control 2 i32 "$app_uid"
+      # Best effort: the transaction code changes between ColorOS releases, so treat the raw parcel
+      # as evidence to read, not as a parsed value. netpolicy below is the stable fallback.
+      echo "-- ColorOS 联网策略（原始 Parcel；事务号随版本变化，第二个整数通常是 policy）"
+      service call networking_control 2 i32 "$app_uid" 2>/dev/null || echo "service call 不可用"
       echo "-- Android UID 网络策略"
       dumpsys netpolicy | grep -E "UID=$app_uid " || true
     fi

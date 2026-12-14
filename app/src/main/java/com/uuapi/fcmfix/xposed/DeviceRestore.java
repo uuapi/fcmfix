@@ -45,6 +45,15 @@ final class DeviceRestore {
         try {
             android.content.pm.ApplicationInfo info =
                     XposedModule.context.getPackageManager().getApplicationInfo("com.google.android.gms", 0);
+            if (!info.enabled) {
+                // Disabled is a different flag from stopped and just as fatal: no component starts.
+                XposedModule.context.getPackageManager().setApplicationEnabledSetting(
+                        "com.google.android.gms",
+                        android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
+                        0);
+                XposedModule.printLog("GMS 处于「已停用」状态，已恢复默认（否则任何推送都到不了）", true);
+                return;
+            }
             if ((info.flags & android.content.pm.ApplicationInfo.FLAG_STOPPED) == 0) return;
             if (clearStoppedState("com.google.android.gms", 0)) {
                 XposedModule.printLog("GMS 处于「已停止」状态，已撤销（否则任何推送都到不了）", true);
@@ -86,10 +95,17 @@ final class DeviceRestore {
     static void onUninstallFcmfix() {
         restoreNotifications();
         restoreHostsMount();
-        NotificationManager notificationManager = (NotificationManager) XposedModule.context.getSystemService(Context.NOTIFICATION_SERVICE);
-        NotificationChannel channel = notificationManager.getNotificationChannel("fcmfix");
-        if (channel != null) {
-            notificationManager.deleteNotificationChannel(channel.getId());
+        try {
+            Object service = XposedModule.context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (!(service instanceof NotificationManager)) return;
+            NotificationManager notificationManager = (NotificationManager) service;
+            NotificationChannel channel = notificationManager.getNotificationChannel("fcmfix");
+            if (channel != null) {
+                notificationManager.deleteNotificationChannel(channel.getId());
+            }
+        } catch (Throwable e) {
+            // The restore above already ran; a missing NotificationManager must not undo that.
+            XposedModule.printLog("Uninstall cleanup: notification channel unavailable: " + e);
         }
     }
 
@@ -127,7 +143,16 @@ final class DeviceRestore {
      * <p>Not restorable from here: the hosts bind mount needs root for /data/adb and the mount
      * namespace, so that boot script deletes itself and /data/adb/fcmfix at the next boot instead.
      */
+    /** The app's "撤销" action: same restore as uninstall, while everything still runs. */
+    static void revokeNotifications() {
+        restoreNotifications("撤销");
+    }
+
     static void restoreNotifications() {
+        restoreNotifications("卸载还原");
+    }
+
+    private static void restoreNotifications(String reason) {
         if (!"android".equals(XposedModule.getSelfPackageName())) return;
         java.util.List<NotifyRestore.Target> pending =
                 NotifyRestore.pending(notifyJournal, DeviceRestore::notificationsEnabledNow);
@@ -142,10 +167,10 @@ final class DeviceRestore {
                 if (uid < 0) continue;
                 try {
                     setEnabled.invoke(service, target.packageName, uid, Boolean.FALSE);
-                    notifyJournal.remove(target.toString());
-                    XposedModule.printLog("卸载还原：关闭 " + target.packageName + " 的通知（uid=" + uid + "，此前由本模块开启）", true);
+                    forget(target);
+                    XposedModule.printLog(reason + "：关闭 " + target.packageName + " 的通知（uid=" + uid + "，此前由本模块开启）", true);
                 } catch (Throwable e) {
-                    XposedModule.printLog("卸载还原失败 " + target.packageName + ": " + e);
+                    XposedModule.printLog(reason + "失败 " + target.packageName + ": " + e);
                 }
             }
             // The prefs outlive this call only until the package data is wiped; clear anyway so a
@@ -155,8 +180,22 @@ final class DeviceRestore {
                 preferences.edit().putStringSet(ConfigSnapshot.NOTIFY_JOURNAL, java.util.Collections.emptySet()).commit();
             }
         } catch (Throwable e) {
-            XposedModule.printLog("卸载还原失败: " + e);
+            XposedModule.printLog(reason + "失败: " + e);
         }
+    }
+
+    /**
+     * Drops the entry however it was written: a legacy "pkg" (possibly with spaces) and a
+     * "pkg|uid" line both parse to the same target, so matching on the parsed form is the only
+     * reliable removal.
+     */
+    private static void forget(NotifyRestore.Target target) {
+        notifyJournal.removeIf(entry -> {
+            NotifyRestore.Target parsed = NotifyRestore.parse(entry);
+            return parsed != null
+                    && parsed.packageName.equals(target.packageName)
+                    && parsed.uid == target.uid;
+        });
     }
 
     static boolean notificationsEnabledNow(NotifyRestore.Target target) {

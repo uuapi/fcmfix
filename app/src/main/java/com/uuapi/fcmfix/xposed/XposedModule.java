@@ -76,6 +76,8 @@ public abstract class XposedModule {
     protected static final String MODULE_PACKAGE_NAME = "com.uuapi.fcmfix";
     private static final String ACTION_QUERY_STATUS = MODULE_PACKAGE_NAME + HookStatus.QUERY_ACTION_SUFFIX;
     private static final String ACTION_ENABLE_NOTIFY = MODULE_PACKAGE_NAME + ".enable.notify";
+    /** Same checked channel: undo the notification switches this module turned on. */
+    private static final String ACTION_REVOKE_NOTIFY = MODULE_PACKAGE_NAME + ".revoke.notify";
     private static final DiagnosticLogger diagnosticLogger = new DiagnosticLogger(
             text -> XposedBridge.log("[fcmfix] " + text),
             error -> Log.w(TAG, "Diagnostic logging failed; further warnings suppressed", error));
@@ -339,6 +341,8 @@ public abstract class XposedModule {
                             if (pkg != null) {
                                 new Thread(() -> DeviceRestore.enableNotifications(pkg), "FCMFix-enable-notify").start();
                             }
+                        } else if (ACTION_REVOKE_NOTIFY.equals(action) && isConfigSender(this)) {
+                            new Thread(DeviceRestore::revokeNotifications, "FCMFix-revoke-notify").start();
                         } else if (ACTION_QUERY_STATUS.equals(action) && isOrderedBroadcast() && isConfigSender(this)) {
                             if (intent.getBooleanExtra(SelfCheck.EXTRA_CHECK, false)
                                     && "android".equals(getSelfPackageName())) {

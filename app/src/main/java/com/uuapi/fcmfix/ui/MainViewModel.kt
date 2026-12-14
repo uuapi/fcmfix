@@ -511,6 +511,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun setAutoUnstopGms(enabled: Boolean) = updateConfig { it.copy(autoUnstopGms = enabled) }
 
+    /** Undo the notification switches this module turned on (same channel as enabling them). */
+    override fun revokeNotifications() {
+        if (Build.VERSION.SDK_INT < 34) {
+            message("撤销需要 Android 14 及以上")
+            return
+        }
+        try {
+            app.sendBroadcast(
+                Intent(app.packageName + ".revoke.notify"),
+                "android.permission.WRITE_SECURE_SETTINGS",
+                BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle(),
+            )
+            message("已请求关闭本模块开启的通知，可在日志里查看逐条结果")
+            refreshSoon()
+        } catch (e: Throwable) {
+            message("撤销失败：" + (e.message ?: e.toString()))
+        }
+    }
+
     /**
      * Pins the standby bucket of GMS and of every manually allowed app. Root only, because
      * `am set-standby-bucket` is a shell command; the result names what was demoted before.

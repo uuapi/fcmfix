@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-Compose%20Material%203-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-157%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-161%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-29-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
@@ -234,7 +234,7 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 | **状态** | 顶部结论卡 → 模块 / hook 组状态（生效 / 失配 / 不适用，**失配原因逐条列出**）→ 配置同步 → FCM 连接 → Google 连通性 → 通知声音 → 收到推送但没有通知 → GMS 联网策略 / 待机分组 / 电池白名单 → 反馈（复制结果 / 导出完整报告 / 查看模块日志） |
 | **应用** | 搜索 + 筛选 chips（全部 / 包含 FCM / 已放行 / 需要注意）；**自动放行开关**（放行 + excludeList 排除语义）；每行显示 FCM / 自动放行徽标、待处理问题或最近推送；详情弹层含通知、被静音的渠道、待机分组、推送次数、**平均弹出延迟**、进程状态 |
 | **时间线** | 亮灭屏、深度 Doze、网络切换、FCM 连接变化、推送事件按天分组，按类型筛选（chips 可勾选） |
-| **设置** | 推送（通知保留 / 自动开启通知）、应用（全部放行 / 清除全部）、兼容性（NoActive 检查 / 固定待机分组 / 自动解除 GMS 停止 / 自适应 Wi-Fi 心跳 / 隐藏图标 / 系统版本确认 / 重启系统框架）、网络（FCM Hosts）、备份（导出 / 导入配置）、报告（打码包名，覆盖脚本正文与自查附件两份内容）、关于 |
+| **设置** | 推送（通知保留 / 自动开启通知）、应用（全部放行 / 清除全部）、兼容性（NoActive 检查 / 固定待机分组 / 撤销已开通知 / 自动解除 GMS 停止与停用 / 自适应 Wi-Fi 心跳 / 隐藏图标 / 系统版本确认 / 重启系统框架）、网络（FCM Hosts）、备份（导出 / 导入配置）、报告（打码包名，覆盖脚本正文与自查附件两份内容）、关于 |
 
 ---
 
@@ -248,7 +248,7 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 - 只接受 `mtalk.google.com` / `alt{1..8}-mtalk` / `mtalk4` / `mtalk-dev` / `mtalk-staging` 这几个域名，其它一律丢弃（防止 hosts 变成流量劫持入口）；
 - 生效方式：写入 `/data/adb/fcmfix/hosts` → `mount -o bind` 覆盖 `/system/etc/hosts` → 在 `/data/adb/service.d` 放一个开机脚本保持；关闭时解绑并删除脚本与文件，完全可回滚；
 - **卸载自清理**：开机脚本每次启动先确认模块仍安装（`pm path com.uuapi.fcmfix`），测到已卸载就删掉自己和 `/data/adb/fcmfix`，不会把 bind mount 与残留脚本留在设备上（卸载时应用已经没有 su，没法自己回收）；
-- **代理优先，并且点名**：检测到 VPN / TUN 接口 / 系统 HTTP 代理 / fake-ip 时**拒绝启用**，提示会写明是哪一个——`Surfing`、`Clash`、`Clash Meta`、`sing-box`、`SagerNet`、`NekoBox`、`v2rayNG`、`Shadowsocks`（靠已安装包名 + TUN 接口名判定"正在用"，只装不运行不算）；
+- **代理优先，并且点名**：检测到 VPN / TUN 接口 / 系统 HTTP 代理 / fake-ip 时**拒绝启用**，提示会写明是哪一个——`Surfing`（GitMetaio/Surfing 是 **Magisk/KernelSU 模块**，跑 Clash/mihomo，靠模块目录 + TUN 接口识别，不是 App）、`Clash`、`sing-box`、`SagerNet`、`NekoBox`、`v2rayNG`、`Shadowsocks`（App 形态靠包名关键字匹配：id 会随版本/fork 变，写死 id 反而永远匹配不上；只装不运行不算"正在用"）；
 - **hosts 归属检测（含 bindhosts v2）**：见下。
 
 ### hosts 冲突：bindhosts / 去广告模块
@@ -315,6 +315,19 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 
 为什么不需要还原日志：**待机分组不是用户设置**，系统会按使用情况自己重算，固定只是一次建议，会随时间自然失效。读不到分组（-1）的应用一律不动 —— 不在猜测上执行。
 
+### GMS 被「强制停止」或「停用」时自动解除
+
+两种状态都会让推送**一条都收不到**，而且都发生在任何闸门之前：
+
+| 状态 | 判定 | 修复 |
+|---|---|---|
+| `force-stop`（已停止） | `ApplicationInfo.FLAG_STOPPED` | `PackageManagerInternal#setPackageStoppedState(pkg, false, user)`（取不到退回 `IPackageManager`） |
+| `pm disable`（已停用） | `ApplicationInfo.enabled == false` | `setApplicationEnabledSetting(pkg, COMPONENT_ENABLED_STATE_DEFAULT, 0)` |
+
+状态页会顶格显示 FAIL 行；开机配置加载完成与每次自查时自动解除。开关在 设置 → 兼容性，默认开启。
+
+<details><summary>旧标题段落（保持原文）</summary>
+
 ### GMS 被"强制停止"时自动解除
 
 被 `force-stop` 的应用收不到任何广播、不跑任何 job —— 这与"闸门拦截"完全不同，它在闸门之前就已经失败了，所以推送全丢、而其它诊断项全部失真（"没有连接""没命中"都只是结果）。模块会：
@@ -324,6 +337,8 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 - 状态页在这种情况下会在 GMS 检查项之前顶格显示 FAIL：「GMS 处于「已停止」状态」，并说明点一次修复即可。
 
 开关：设置 → 兼容性 → **自动解除 GMS 的「已停止」状态**，**默认开启**——它不是用户偏好，而是对别人造成的损坏的撤销（若你确实要长期冻结 GMS，把它关掉）。因为这是"默认开"的键，`ConfigSnapshot.optionOr` 用**键是否存在**来决定默认值：旧配置里没有这个键时必须按开启处理，不能按 false。
+
+</details>
 
 ### 配置备份
 
@@ -367,7 +382,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **157 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **161 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
@@ -457,6 +472,8 @@ LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背�
 | **hosts 挂载**（`/data/adb/fcmfix/hosts` → `/system/etc/hosts`） | 先尝试当场 `umount`；只有 `/proc/self/mounts` 里源是本模块那个文件时才动手，绝不误删 bindhost/去广告模块的挂载。拿不到权限就交给开机脚本：它检测到包已不存在后删除自身与 `/data/adb/fcmfix` |
 | **桌面图标别名 / 快捷设置磁贴 / hook** | 无需还原：别名随应用一起消失；磁贴由 SystemUI 在包不存在后自行清理；hook 随模块卸载停止加载 |
 
+> 「撤销」不必等到卸载：设置 → 兼容性 → **撤销本模块开启的通知** 走同一条通道、只关日志里记录过的那些，日志逐条写明 `uid=`。你自己在系统设置里开的通知不在日志里，不会被碰。
+>
 > ⚠️ 唯一的死角：如果卸载时模块**已在 LSPosed 里被停用**（hook 没有加载），system_server 里没有代码可执行，通知开关就还原不了。这种情况先在 LSPosed 里重新启用模块、打开一次应用让它加载，再卸载。
 
 ---

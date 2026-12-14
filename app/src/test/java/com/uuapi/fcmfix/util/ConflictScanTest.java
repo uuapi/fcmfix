@@ -125,4 +125,34 @@ public class ConflictScanTest {
         assertFalse(result.active);
         assertNull(result.label);
     }
+    @Test
+    public void keywordMatchingCoversRenamedClientIds() {
+        // The exact id in the table may not be what is installed; the app id is still a hint.
+        ProxyConflict.Result forked = ProxyConflict.describe(
+                Collections.singletonList("tun0"), Arrays.asList("com.github.someone.clash.meta.pro"),
+                false, false);
+        assertTrue(forked.active);
+        // A keyword hit names it; the point is that a forked id is still recognised.
+        assertEquals("Clash（TUN 隧道）", forked.label);
+
+        ProxyConflict.Result surfingApp = ProxyConflict.describe(
+                Collections.singletonList("tun0"), Arrays.asList("io.example.surfing"), false, false);
+        assertEquals("Surfing（TUN 隧道）", surfingApp.label);
+    }
+
+    @Test
+    public void rootProxyModuleIsNamedWithoutAnyPackage() {
+        // GitMetaio/Surfing is a Magisk/KernelSU module running Clash/mihomo: no package to match.
+        ProxyConflict.Result result = ProxyConflict.describe(
+                Collections.singletonList("tun0"), Collections.emptyList(), false, false, true);
+        assertTrue(result.active);
+        assertTrue(result.label, result.label.contains("Surfing"));
+    }
+
+    @Test
+    public void rootModuleWithoutATunnelIsNotAnActiveProxy() {
+        ProxyConflict.Result result = ProxyConflict.describe(
+                Collections.singletonList("wlan0"), Collections.emptyList(), false, false, true);
+        assertFalse("installed but not running is not a conflict", result.active);
+    }
 }

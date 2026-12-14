@@ -58,6 +58,8 @@ data class StatusSnapshot(
     val gmsDoze: Int = SelfCheck.UNKNOWN,
     /** 1 when GMS is force-stopped: nothing reaches it until it is un-stopped. */
     val gmsStopped: Int = SelfCheck.UNKNOWN,
+    /** 1 when GMS is disabled outright (pm disable). */
+    val gmsDisabled: Int = SelfCheck.UNKNOWN,
     /** Adaptive Wi-Fi heartbeat: switch state, current tier, last clamp wall time. */
     val hbEnabled: Int = 0,
     val hbTier: Int = 0,
@@ -139,6 +141,7 @@ data class StatusSnapshot(
                 gmsBucket = status.getInt(SelfCheck.KEY_GMS_BUCKET, SelfCheck.UNKNOWN),
                 gmsDoze = status.getInt(SelfCheck.KEY_GMS_DOZE, SelfCheck.UNKNOWN),
                 gmsStopped = status.getInt(SelfCheck.KEY_GMS_STOPPED, SelfCheck.UNKNOWN),
+                gmsDisabled = status.getInt(SelfCheck.KEY_GMS_DISABLED, SelfCheck.UNKNOWN),
                 hbEnabled = status.getInt(SelfCheck.KEY_HB_ENABLED, 0),
                 hbTier = status.getInt(SelfCheck.KEY_HB_TIER, 0),
                 hbLastClamp = status.getLong(SelfCheck.KEY_HB_LAST_CLAMP, 0L),

@@ -70,6 +70,18 @@ object NetworkProbe {
     }
 
     /**
+     * GitMetaio/Surfing and similar run Clash/mihomo from a root module, so there is no package to
+     * look for. Cheap directory probe, root only.
+     */
+    private fun rootProxyModule(): Boolean {
+        if (!RootShell.available()) return false
+        return RootShell.run(
+            "for d in /data/adb/modules/surfing* /data/adb/surfing /data/adb/modules/mihomo*; do " +
+                "[ -d \"\$d\" ] && { echo yes; exit 0; }; done; true",
+        ).output.contains("yes")
+    }
+
+    /**
      * Names the proxy carrying Google traffic ("Surfing（TUN 隧道）", "sing-box（TUN 隧道）",
      * "TUN 代理（tun0）", "系统 HTTP 代理"), or null when nothing points at one. The client name comes
      * from installed packages; only a VPN transport, a tunnel interface or a configured proxy makes
@@ -89,6 +101,7 @@ object NetworkProbe {
         }
         return com.uuapi.fcmfix.util.ProxyConflict.describe(
             interfaces, packages, vpnActive(context), systemProxy(context) != null || pacProxy(context),
+            rootProxyModule(),
         ).label
     }
 

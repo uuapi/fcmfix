@@ -141,6 +141,12 @@ fun SettingsScreen(
                     )
                     RowDivider()
                     ActionRow(
+                        R.drawable.ic_close, "撤销本模块开启的通知",
+                        "只关闭由「一键开启通知」打开的那些（日志里有逐条记录）；你自己在系统设置里开的不会被碰",
+                        editable, null, actions::revokeNotifications,
+                    )
+                    RowDivider()
+                    ActionRow(
                         R.drawable.ic_refresh, "固定待机分组",
                         "把 GMS 与已放行应用中处于「受限 / 从不」分组的拉回 active（需 Root）。"
                             + "系统会随时间按使用情况重新计算，所以这不是永久改动",

@@ -147,6 +147,9 @@ interface AppActions {
     /** Root: pulls demoted apps back to the active standby bucket. */
     fun pinStandbyBuckets()
 
+    /** Turns back off the notification toggles this module switched on. */
+    fun revokeNotifications()
+
     /** Hides the launcher alias; the quick settings tile stays as the way back in. */
     fun setHideIcon(enabled: Boolean)
 
@@ -200,6 +203,7 @@ interface AppActions {
         override fun setAdaptiveWifiHeartbeat(enabled: Boolean) = Unit
         override fun setAutoUnstopGms(enabled: Boolean) = Unit
         override fun pinStandbyBuckets() = Unit
+        override fun revokeNotifications() = Unit
         override fun setHideIcon(enabled: Boolean) = Unit
         override fun refreshHosts() = Unit
         override fun setHostsEnabled(enabled: Boolean) = Unit

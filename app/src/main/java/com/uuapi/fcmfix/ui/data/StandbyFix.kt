@@ -22,8 +22,10 @@ object StandbyFix {
         val ok: Boolean,
         /** What was demoted before the fix. */
         val demoted: List<Target> = emptyList(),
-        /** Packages the shell accepted. */
+        /** Packages that read back as <= 30 after the command. */
         val pinned: List<String> = emptyList(),
+        /** Packages still demoted afterwards. */
+        val failed: List<String> = emptyList(),
         val output: String = "",
     )
 
@@ -59,14 +61,34 @@ object StandbyFix {
         }
         val script = demoted.joinToString("\n") { "am set-standby-bucket ${it.packageName} active" }
         val result = RootShell.run(script)
-        val pinned = demoted.filter { it.packageName !in result.output }.map { it.packageName }
-        return Result(ok = result.ok, demoted = demoted, pinned = pinned, output = result.output)
+        // Verify by reading again. `am` prints nothing on success, its exit code is not a reliable
+        // signal, and a failure message need not name the package — so the old "not in the output"
+        // guess could report a fix that never happened.
+        val names = demoted.map { it.packageName }
+        val after = readBuckets(names)
+        val failed = names.filter { name ->
+            val bucket = after[name] ?: return@filter true
+            StandbyPolicy.needsPin(bucket)
+        }
+        val pinned = names - failed.toSet()
+        return Result(
+            ok = failed.isEmpty(),
+            demoted = demoted,
+            pinned = pinned,
+            failed = failed,
+            output = result.output,
+        )
     }
 
     fun summary(result: Result): String {
         if (result.demoted.isEmpty()) return result.output
         val before = result.demoted.joinToString("、") { it.packageName + " " + it.label }
-        return if (result.ok) "已固定 ${result.demoted.size} 个应用（$before）→ 活跃（10）"
-        else "固定失败：${result.output.ifBlank { "su 未返回" }}（原状态：$before）"
+        return when {
+            result.failed.isEmpty() -> "已固定 ${result.pinned.size} 个应用（$before）→ 活跃（10）"
+            result.pinned.isEmpty() ->
+                "固定失败：${result.output.ifBlank { "命令没有生效" }}（原状态：$before）"
+            else -> "部分生效：${result.pinned.size} 个已固定，${result.failed.size} 个仍是受限" +
+                "（${result.failed.joinToString("、")}）"
+        }
     }
 }

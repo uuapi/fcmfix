@@ -103,6 +103,7 @@ final class SelfCheckCollector {
         out.putInt(SelfCheck.KEY_GMS_BUCKET, standbyBucket(context, GMS));
         out.putInt(SelfCheck.KEY_GMS_DOZE, dozeWhitelisted(context, GMS));
         out.putInt(SelfCheck.KEY_GMS_STOPPED, gmsStopped(pm) ? 1 : 0);
+        out.putInt(SelfCheck.KEY_GMS_DISABLED, gmsDisabled(pm) ? 1 : 0);
         out.putInt(SelfCheck.KEY_HB_ENABLED, WifiHeartbeatFix.enabledNow() ? 1 : 0);
         out.putInt(SelfCheck.KEY_HB_TIER, WifiHeartbeatFix.currentTier());
         out.putLong(SelfCheck.KEY_HB_LAST_CLAMP, WifiHeartbeatFix.lastClampWall());
@@ -259,6 +260,15 @@ final class SelfCheckCollector {
         } finally {
             data.recycle();
             reply.recycle();
+        }
+    }
+
+    /** True when GMS is disabled outright; ApplicationInfo.enabled is false then. */
+    private static boolean gmsDisabled(PackageManager pm) {
+        try {
+            return !pm.getApplicationInfo(GMS, 0).enabled;
+        } catch (Throwable e) {
+            return false;
         }
     }
 

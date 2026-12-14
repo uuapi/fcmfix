@@ -21,6 +21,16 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void gmsDisabledIsLoudAndSilentOtherwise() {
+        SelfCheck.Verdict disabled = SelfCheck.gmsDisabled(1);
+        assertNotNull(disabled);
+        assertEquals(SelfCheck.Level.FAIL, disabled.level);
+        assertTrue(disabled.text, disabled.text.contains("停用"));
+        assertNull(SelfCheck.gmsDisabled(0));
+        assertNull(SelfCheck.gmsDisabled(SelfCheck.UNKNOWN));
+    }
+
+    @Test
     public void wifiHeartbeatReportsTheTierAndStaysQuietWhenOff() {
         long now = 10_000_000L;
         // Switch off: no row at all.

@@ -79,7 +79,7 @@ jobs:
     # Errors fail the run; warnings (PrivateApi reflection, OldTargetApi) are expected for a
     # hooking module and stay visible in the report.
     - name: Android Lint
-      run: ./gradlew lintDebug
+      run: ./gradlew lintDebug lintRelease
 
     - name: Build with Gradle
       run: ./gradlew assembleRelease -PfcmfixVersionCode=${{ env.VERSION_CODE }} -PfcmfixVersionName=${{ env.VERSION_NAME }}
@@ -160,7 +160,12 @@ jobs:
       with:
         name: release
         retention-days: 14
-        path: ${{ github.workspace }}/app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk
+        # mapping.txt travels with the APK: R8 renames the util classes, so a stack trace from a
+        # user is unreadable without it. Artifact, not release asset — users do not need it.
+        path: |
+          ${{ github.workspace }}/app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk
+          ${{ github.workspace }}/app/build/outputs/mapping/release/mapping.txt
+          ${{ github.workspace }}/SIGNING_INFO.txt
 
     # 只有签名成功、且改动确实落到源码/构建文件时才发布；只改文档的推送不再产出 release。
     - name: Release

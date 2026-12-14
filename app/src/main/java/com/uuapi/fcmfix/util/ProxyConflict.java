@@ -31,7 +31,8 @@ public final class ProxyConflict {
     private static final Map<String, String> CLIENTS = new LinkedHashMap<>();
 
     static {
-        CLIENTS.put("com.surfing", "Surfing");
+        // GitMetaio/Surfing is a Magisk/KernelSU module that runs Clash/mihomo, not an app, so it is
+        // detected by its module directory (see describe's rootProxyModule) rather than a package id.
         CLIENTS.put("com.github.metacubex.clash.meta", "Clash Meta");
         CLIENTS.put("com.github.kr328.clash", "Clash");
         CLIENTS.put("io.nekohasekai.sfa", "sing-box");
@@ -40,6 +41,23 @@ public final class ProxyConflict {
         CLIENTS.put("com.v2ray.ang", "v2rayNG");
         CLIENTS.put("com.github.shadowsocks", "Shadowsocks");
         CLIENTS.put("com.github.shadowsocks.tv", "Shadowsocks");
+    }
+
+    /** Fallback matching on the app id, for builds whose id does not match the table above. */
+    private static final Map<String, String> KEYWORDS = new LinkedHashMap<>();
+
+    static {
+        KEYWORDS.put("surfing", "Surfing");
+        KEYWORDS.put("clash", "Clash");
+        KEYWORDS.put("mihomo", "mihomo");
+        KEYWORDS.put("sing-box", "sing-box");
+        KEYWORDS.put("singbox", "sing-box");
+        KEYWORDS.put("sagernet", "SagerNet");
+        KEYWORDS.put("nekobox", "NekoBox");
+        KEYWORDS.put("nb4a", "NekoBox");
+        KEYWORDS.put("v2ray", "v2rayNG");
+        KEYWORDS.put("xray", "Xray");
+        KEYWORDS.put("shadowsocks", "Shadowsocks");
     }
 
     /** Interface names that only exist while a tunnel is up. */
@@ -58,8 +76,18 @@ public final class ProxyConflict {
      */
     public static Result describe(Collection<String> interfaces, Collection<String> packages,
                                   boolean vpnTransport, boolean httpProxy) {
+        return describe(interfaces, packages, vpnTransport, httpProxy, false);
+    }
+
+    /**
+     * @param rootProxyModule a root module that runs Clash/mihomo as a service (GitMetaio/Surfing,
+     *                        or any module shipping a mihomo/clash core) is installed
+     */
+    public static Result describe(Collection<String> interfaces, Collection<String> packages,
+                                  boolean vpnTransport, boolean httpProxy, boolean rootProxyModule) {
         String iface = tunInterface(interfaces);
         if (vpnTransport || iface != null) {
+            if (rootProxyModule) return new Result(true, "Surfing/Clash 模块（TUN 隧道）");
             String client = clientName(packages);
             if (client != null) return new Result(true, client + "（TUN 隧道）");
             if (iface != null) return new Result(true, "TUN 代理（" + iface + "）");
@@ -82,12 +110,26 @@ public final class ProxyConflict {
         return null;
     }
 
-    /** Display name of the first known proxy client that is installed, or null. */
+    /**
+     * Display name of the first known proxy client that is installed, or null.
+     *
+     * <p>Exact ids first (fast, and right for the common installs), then a keyword scan: app ids get
+     * versioned and forked ("...clash.meta", "...surfing.pro"), and an unverified exact id is how a
+     * label silently never matches. Names here are only ever shown next to a detected tunnel, so a
+     * keyword match is a hint, not a claim about which build is running.
+     */
     public static String clientName(Collection<String> packages) {
         if (packages == null) return null;
         for (String packageName : packages) {
-            String name = CLIENTS.get(packageName);
-            if (name != null) return name;
+            String exact = CLIENTS.get(packageName);
+            if (exact != null) return exact;
+        }
+        for (String packageName : packages) {
+            if (packageName == null) continue;
+            String lower = packageName.toLowerCase(Locale.ROOT);
+            for (Map.Entry<String, String> rule : KEYWORDS.entrySet()) {
+                if (lower.contains(rule.getKey())) return rule.getValue();
+            }
         }
         return null;
     }

@@ -25,6 +25,8 @@ public final class SelfCheck {
     public static final String KEY_GMS_DOZE = "check.gmsDoze";
     /** 1 when GMS is in the "stopped" state: it can receive nothing until something un-stops it. */
     public static final String KEY_GMS_STOPPED = "check.gmsStopped";
+    /** 1 when GMS is disabled outright (pm disable), which also silences every push. */
+    public static final String KEY_GMS_DISABLED = "check.gmsDisabled";
     /** Adaptive Wi-Fi heartbeat: 1 when the switch is on, the current tier, last clamp wall time. */
     public static final String KEY_HB_ENABLED = "check.hbEnabled";
     public static final String KEY_HB_TIER = "check.hbTier";
@@ -179,6 +181,13 @@ public final class SelfCheck {
                 ? "，最近一次 " + duration(now - lastClampWall) + "前" : "";
         return new Verdict(Level.INFO, "已收紧到 " + WifiHeartbeatPolicy.describeTier(tier) + when,
                 "这是修复生效的标志：本 Wi-Fi 会话里连接被静默老化过，模块把心跳窗口压短了；换 Wi-Fi 或关闭开关会重新学习");
+    }
+
+    /** Disabled is a different flag from stopped: nothing starts, not even a service bind. */
+    public static Verdict gmsDisabled(int state) {
+        if (state != 1) return null;
+        return new Verdict(Level.FAIL, "GMS 已被停用（disabled）",
+                "停用的应用不会启动任何组件，推送完全收不到；点一次「修复」即可恢复默认状态（本模块也会在开机后自动解除）");
     }
 
     public static Verdict gmsDoze(int state) {

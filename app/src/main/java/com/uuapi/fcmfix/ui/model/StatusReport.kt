@@ -314,6 +314,7 @@ class StatusReport private constructor(
                 // Only when GMS is stopped: this is the one state where nothing else on this page
                 // can be true yet, so it goes before the policy rows.
                 SelfCheck.gmsStopped(status.gmsStopped)?.let { add("GMS 运行状态", it) }
+                SelfCheck.gmsDisabled(status.gmsDisabled)?.let { add("GMS 运行状态", it) }
                 add("GMS 联网策略", SelfCheck.gmsPolicy(status.gmsPolicy))
                 add("GMS 待机分组", SelfCheck.gmsBucket(status.gmsBucket))
                 add("GMS 电池优化白名单", SelfCheck.gmsDoze(status.gmsDoze))
