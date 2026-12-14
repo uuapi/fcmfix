@@ -144,6 +144,9 @@ interface AppActions {
 
     fun setAutoUnstopGms(enabled: Boolean)
 
+    /** Root: pulls demoted apps back to the active standby bucket. */
+    fun pinStandbyBuckets()
+
     /** Hides the launcher alias; the quick settings tile stays as the way back in. */
     fun setHideIcon(enabled: Boolean)
 
@@ -196,6 +199,7 @@ interface AppActions {
         override fun setNoActiveCompat(enabled: Boolean) = Unit
         override fun setAdaptiveWifiHeartbeat(enabled: Boolean) = Unit
         override fun setAutoUnstopGms(enabled: Boolean) = Unit
+        override fun pinStandbyBuckets() = Unit
         override fun setHideIcon(enabled: Boolean) = Unit
         override fun refreshHosts() = Unit
         override fun setHostsEnabled(enabled: Boolean) = Unit

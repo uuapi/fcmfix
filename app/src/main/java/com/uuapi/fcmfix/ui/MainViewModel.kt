@@ -29,6 +29,7 @@ import com.uuapi.fcmfix.ui.data.NetworkProbe
 import com.uuapi.fcmfix.ui.data.OtaStore
 import com.uuapi.fcmfix.ui.data.ReportExporter
 import com.uuapi.fcmfix.ui.data.RootShell
+import com.uuapi.fcmfix.ui.data.StandbyFix
 import com.uuapi.fcmfix.ui.data.StatusQuery
 import com.uuapi.fcmfix.util.ConfigBackup
 import com.uuapi.fcmfix.ui.data.TileStore
@@ -509,6 +510,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         updateConfig { it.copy(adaptiveWifiHeartbeat = enabled) }
 
     override fun setAutoUnstopGms(enabled: Boolean) = updateConfig { it.copy(autoUnstopGms = enabled) }
+
+    /**
+     * Pins the standby bucket of GMS and of every manually allowed app. Root only, because
+     * `am set-standby-bucket` is a shell command; the result names what was demoted before.
+     */
+    override fun pinStandbyBuckets() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val packages = buildList {
+                add(StandbyFix.GMS)
+                addAll(mutableConfig.value?.allowList.orEmpty())
+            }
+            try {
+                val result = StandbyFix.pin(packages)
+                message(StandbyFix.summary(result))
+                if (result.ok) refreshSoon()
+            } catch (e: Throwable) {
+                message("固定待机分组失败：" + (e.message ?: e.toString()))
+            }
+        }
+    }
 
     override fun acknowledgeOta() {
         OtaStore.confirm(app, Build.DISPLAY)

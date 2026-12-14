@@ -140,6 +140,13 @@ fun SettingsScreen(
                         config?.noActiveCompat == true, editable, actions::setNoActiveCompat,
                     )
                     RowDivider()
+                    ActionRow(
+                        R.drawable.ic_refresh, "固定待机分组",
+                        "把 GMS 与已放行应用中处于「受限 / 从不」分组的拉回 active（需 Root）。"
+                            + "系统会随时间按使用情况重新计算，所以这不是永久改动",
+                        editable, null, actions::pinStandbyBuckets,
+                    )
+                    RowDivider()
                     SwitchRow(
                         R.drawable.ic_guide, "自动解除 GMS 的「已停止」状态",
                         "被强制停止的 GMS 收不到任何广播，推送在第一步就断了。开启后开机与每次自查都会检测并解除它（默认开启）",

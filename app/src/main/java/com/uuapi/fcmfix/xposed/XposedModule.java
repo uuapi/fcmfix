@@ -22,7 +22,6 @@ import com.uuapi.fcmfix.libxposed.XC_MethodHook;
 import com.uuapi.fcmfix.libxposed.XposedBridge;
 import com.uuapi.fcmfix.libxposed.XposedHelpers;
 import com.uuapi.fcmfix.util.ConfigSnapshot;
-import com.uuapi.fcmfix.util.NotifyRestore;
 import com.uuapi.fcmfix.util.DiagnosticLogger;
 import com.uuapi.fcmfix.util.FcmTrust;
 import com.uuapi.fcmfix.util.HookStatus;
@@ -45,6 +44,11 @@ public abstract class XposedModule {
     protected final ClassLoader classLoader;
     static final String TAG = "FcmFix";
     private static volatile ConfigSnapshot config;
+
+    /** The config currently in effect, for the helpers split into DeviceRestore. */
+    static ConfigSnapshot currentConfig() {
+        return config;
+    }
 
     @SuppressLint("StaticFieldLeak")
     protected static Context context = null;
@@ -260,7 +264,7 @@ public abstract class XposedModule {
                         // The journal lives in the same prefs, so a reboot still knows what to put
                         // back if the module is uninstalled without this process having seen the
                         // enable. Memory keeps working after the package data is gone.
-                        notifyJournal.addAll(loaded.notifyJournal);
+                        DeviceRestore.loadJournal(loaded.notifyJournal);
                         configError = null;
                         // Every hooked process consults targetIsAllow; scan in each of them, not
                         // only system_server, so auto-allow also works in scoped app processes.
@@ -268,7 +272,7 @@ public abstract class XposedModule {
                             FcmPackages.ensureScanned(context);
                         }
                         if ("android".equals(getSelfPackageName()) && isBootComplete) {
-                            ensureGmsNotStopped();
+                            DeviceRestore.ensureGmsNotStopped();
                         }
                         if ("android".equals(getSelfPackageName())) {
                             printLog("配置已加载：手动放行 " + loaded.allowList.size()
@@ -294,156 +298,6 @@ public abstract class XposedModule {
         }
     }
 
-    /**
-     * Undoes a force-stop of GMS. Nothing can reach a stopped package — no broadcast, no job — so the
-     * whole delivery chain is dead before any gate is consulted, and every other diagnosis on the
-     * status page becomes a red herring.
-     */
-    private static void ensureGmsNotStopped() {
-        if (!"android".equals(getSelfPackageName()) || context == null) return;
-        // Static context: read the snapshot directly instead of the instance helper.
-        ConfigSnapshot snapshot = config;
-        if (snapshot != null && !snapshot.optionOr(ConfigSnapshot.AUTO_UNSTOP_GMS, true)) return;
-        try {
-            android.content.pm.ApplicationInfo info =
-                    context.getPackageManager().getApplicationInfo("com.google.android.gms", 0);
-            if ((info.flags & android.content.pm.ApplicationInfo.FLAG_STOPPED) == 0) return;
-            if (clearStoppedState("com.google.android.gms", 0)) {
-                printLog("GMS 处于「已停止」状态，已撤销（否则任何推送都到不了）", true);
-            }
-        } catch (Throwable e) {
-            logOnce("GMS stopped-state check failed: " + e);
-        }
-    }
-
-    /**
-     * PackageManagerInternal#setPackageStoppedState is the same call "am force-stop" reverses;
-     * IPackageManager#setPackageStoppedState is the public-hidden fallback. Both are reached
-     * reflectively because neither is in the SDK.
-     */
-    private static boolean clearStoppedState(String packageName, int userId) {
-        try {
-            Class<?> internal = Class.forName("android.content.pm.PackageManagerInternal");
-            Object service = Class.forName("com.android.server.LocalServices")
-                    .getMethod("getService", Class.class).invoke(null, internal);
-            if (service != null) {
-                internal.getMethod("setPackageStoppedState", String.class, boolean.class, int.class)
-                        .invoke(service, packageName, false, userId);
-                return true;
-            }
-        } catch (Throwable ignored) {
-            // Fall through to the binder interface.
-        }
-        try {
-            Object pm = Class.forName("android.app.AppGlobals").getMethod("getPackageManager").invoke(null);
-            pm.getClass().getMethod("setPackageStoppedState", String.class, boolean.class, int.class)
-                    .invoke(pm, packageName, false, userId);
-            return true;
-        } catch (Throwable e) {
-            printLog("Cannot clear the stopped state of " + packageName + ": " + e);
-            return false;
-        }
-    }
-
-    private static void onUninstallFcmfix() {
-        restoreNotifications();
-        restoreHostsMount();
-        NotificationManager notificationManager = (NotificationManager) context.getSystemService(NOTIFICATION_SERVICE);
-        NotificationChannel channel = notificationManager.getNotificationChannel("fcmfix");
-        if (channel != null) {
-            notificationManager.deleteNotificationChannel(channel.getId());
-        }
-    }
-
-    /**
-     * Best effort: drop this module's hosts bind mount right away instead of leaving it until the
-     * next boot. Only acts when /proc/self/mounts shows our own file as the source, so a bindhost
-     * or ad-block mount over the same path is never removed. When the capability is missing, the
-     * boot script deletes itself and /data/adb/fcmfix at the next boot anyway.
-     */
-    private static void restoreHostsMount() {
-        if (!"android".equals(getSelfPackageName())) return;
-        String target = "/system/etc/hosts";
-        String source = "/data/adb/fcmfix/hosts";
-        try {
-            String mounts = new String(
-                    java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/self/mounts")),
-                    java.nio.charset.StandardCharsets.UTF_8);
-            if (!com.uuapi.fcmfix.util.HostsMount.isOurMount(mounts, target, source)) return;
-            // Os.umount is @hide, hence reflection; system_server usually lacks CAP_SYS_ADMIN here,
-            // which just lands in the catch below.
-            Class.forName("android.system.Os").getMethod("umount", String.class).invoke(null, target);
-            printLog("卸载还原：已解除 /system/etc/hosts 的挂载", true);
-        } catch (Throwable e) {
-            // Expected on a normal system_server (no CAP_SYS_ADMIN for mounts); the boot script
-            // below is the guaranteed path.
-            printLog("卸载还原：hosts 挂载留待下次开机由脚本清除（" + e + "）");
-        }
-    }
-
-    /**
-     * Puts the notification toggles back off for every app this module switched on, so uninstalling
-     * does not leave a permanent change the user never made. Runs in system_server, which is the
-     * only process here that may change another app's notification state.
-     *
-     * <p>Not restorable from here: the hosts bind mount needs root for /data/adb and the mount
-     * namespace, so that boot script deletes itself and /data/adb/fcmfix at the next boot instead.
-     */
-    private static void restoreNotifications() {
-        if (!"android".equals(getSelfPackageName())) return;
-        java.util.List<NotifyRestore.Target> pending =
-                NotifyRestore.pending(notifyJournal, XposedModule::notificationsEnabledNow);
-        if (pending.isEmpty()) return;
-        try {
-            Object service = NotificationManager.class.getMethod("getService").invoke(null);
-            Class<?> manager = Class.forName("android.app.INotificationManager");
-            java.lang.reflect.Method setEnabled = manager.getMethod(
-                    "setNotificationsEnabledForPackage", String.class, int.class, boolean.class);
-            for (NotifyRestore.Target target : pending) {
-                int uid = target.uid >= 0 ? target.uid : getTargetUidForPackage(target.packageName);
-                if (uid < 0) continue;
-                try {
-                    setEnabled.invoke(service, target.packageName, uid, Boolean.FALSE);
-                    notifyJournal.remove(target.toString());
-                    printLog("卸载还原：关闭 " + target.packageName + " 的通知（uid=" + uid + "，此前由本模块开启）", true);
-                } catch (Throwable e) {
-                    printLog("卸载还原失败 " + target.packageName + ": " + e);
-                }
-            }
-            // The prefs outlive this call only until the package data is wiped; clear anyway so a
-            // reinstall does not start with a stale journal.
-            SharedPreferences preferences = XposedBridge.getRemotePreferences("config");
-            if (preferences != null) {
-                preferences.edit().putStringSet(ConfigSnapshot.NOTIFY_JOURNAL, java.util.Collections.emptySet()).commit();
-            }
-        } catch (Throwable e) {
-            printLog("卸载还原失败: " + e);
-        }
-    }
-
-    private static boolean notificationsEnabledNow(NotifyRestore.Target target) {
-        int uid = target.uid >= 0 ? target.uid : getTargetUidForPackage(target.packageName);
-        if (uid < 0) return false;
-        try {
-            Object service = NotificationManager.class.getMethod("getService").invoke(null);
-            Object enabled = Class.forName("android.app.INotificationManager")
-                    .getMethod("areNotificationsEnabledForPackage", String.class, int.class)
-                    .invoke(service, target.packageName, uid);
-            return Boolean.TRUE.equals(enabled);
-        } catch (Throwable e) {
-            // Cannot read it: leave the toggle alone rather than guess.
-            return false;
-        }
-    }
-
-    private static int getTargetUidForPackage(String packageName) {
-        if (context == null || packageName == null) return -1;
-        try {
-            return context.getPackageManager().getPackageUid(packageName, 0);
-        } catch (Throwable e) {
-            return -1;
-        }
-    }
 
     @SuppressLint("UnspecifiedRegisterReceiverFlag")
     private static synchronized void initReceiver() {
@@ -483,7 +337,7 @@ public abstract class XposedModule {
                             String pkg = intent.getStringExtra("pkg");
                             if (pkg != null && !"android".equals(getSelfPackageName())) return;
                             if (pkg != null) {
-                                new Thread(() -> enableNotifications(context, pkg), "FCMFix-enable-notify").start();
+                                new Thread(() -> DeviceRestore.enableNotifications(pkg), "FCMFix-enable-notify").start();
                             }
                         } else if (ACTION_QUERY_STATUS.equals(action) && isOrderedBroadcast() && isConfigSender(this)) {
                             if (intent.getBooleanExtra(SelfCheck.EXTRA_CHECK, false)
@@ -520,7 +374,7 @@ public abstract class XposedModule {
                         if (extras != null && extras.containsKey(Intent.EXTRA_REPLACING) && extras.getBoolean(Intent.EXTRA_REPLACING)) {
                             return;
                         }
-                        onUninstallFcmfix();
+                        DeviceRestore.onUninstallFcmfix();
                         if ("android".equals(getSelfPackageName())) {
                             printLog("Fcmfix已卸载，重启后停止生效。");
                         }
@@ -557,7 +411,7 @@ public abstract class XposedModule {
     private static void answerSelfCheck(BroadcastReceiver.PendingResult pending, String onlyPackage) {
         // The user is looking at the status page: if GMS is force-stopped, every row below is about
         // to be meaningless, so clear that first (the app re-queries right after).
-        ensureGmsNotStopped();
+        DeviceRestore.ensureGmsNotStopped();
         new Thread(() -> {
             try {
                 Bundle extras = addHookStatus(pending.getResultExtras(true), false);
@@ -583,68 +437,6 @@ public abstract class XposedModule {
         }
     }
 
-    /**
-     * The module app may turn an allowed app's notifications on, never off, and only through a
-     * sender-checked broadcast: notification state is the app's own choice otherwise.
-     */
-    private static void enableNotifications(Context context, String packageName) {
-        try {
-            ConfigSnapshot snapshot = config;
-            if (snapshot == null || !snapshot.allows(packageName, FcmPackages.current())) {
-                printLog("Enable notifications skipped, not allowlisted: " + packageName);
-                return;
-            }
-            Object service = NotificationManager.class.getMethod("getService").invoke(null);
-            Class<?> manager = Class.forName("android.app.INotificationManager");
-            java.lang.reflect.Method setEnabled = manager.getMethod(
-                    "setNotificationsEnabledForPackage", String.class, int.class, boolean.class);
-            java.lang.reflect.Method isEnabled = manager.getMethod(
-                    "areNotificationsEnabledForPackage", String.class, int.class);
-            // Every installed user: a ColorOS MultiApp clone has the same package name and its own
-            // UID, and turning on notifications for user 0 only left the clone silent.
-            int[] uids = resolveTargetUids(packageName, com.uuapi.fcmfix.util.TargetUids.ALL_USERS);
-            int changed = 0;
-            for (int uid : uids) {
-                if (!FcmTrust.isAppUid(uid)) continue;
-                // Only record what actually changed: an app whose notifications were already on is
-                // not ours to turn off later. Unreadable state: enable anyway and record it.
-                boolean alreadyEnabled = false;
-                try {
-                    alreadyEnabled = (Boolean) isEnabled.invoke(service, packageName, uid);
-                } catch (Throwable unreadable) {
-                    printLog("Cannot read the notification state of " + packageName + ": " + unreadable);
-                }
-                setEnabled.invoke(service, packageName, uid, Boolean.TRUE);
-                if (!alreadyEnabled) recordNotifyChange(packageName, uid);
-                changed++;
-            }
-            if (changed == 0) printLog("Enable notifications skipped, package not installed: " + packageName);
-            else printLog("Enabled notifications: " + packageName + " (" + changed + " user(s))", true);
-        } catch (Throwable e) {
-            printLog("Enable notifications failed for " + packageName + ": " + e);
-        }
-    }
-
-    /** Journal of notification toggles this module switched on, so uninstall can put them back. */
-    private static final java.util.Set<String> notifyJournal =
-            java.util.concurrent.ConcurrentHashMap.newKeySet();
-
-    private static void recordNotifyChange(String packageName, int uid) {
-        String entry = uid >= 0 ? packageName + "|" + uid : packageName;
-        notifyJournal.add(entry);
-        try {
-            SharedPreferences preferences = XposedBridge.getRemotePreferences("config");
-            if (preferences == null) return;
-            // Copy before writing: the set returned by getStringSet must not be mutated.
-            java.util.Set<String> stored = new java.util.HashSet<>(
-                    preferences.getStringSet(ConfigSnapshot.NOTIFY_JOURNAL, java.util.Collections.emptySet()));
-            if (!stored.add(entry)) return;
-            preferences.edit().putStringSet(ConfigSnapshot.NOTIFY_JOURNAL, stored).commit();
-        } catch (Throwable e) {
-            // Memory still covers this process; only a reboot before the uninstall loses it.
-            printLog("Cannot persist the notification journal: " + e);
-        }
-    }
 
     protected void sendNotification(String title) {
         sendNotification(title, null, null);
