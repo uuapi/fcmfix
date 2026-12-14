@@ -104,8 +104,11 @@ final class SelfCheckCollector {
         out.putInt(SelfCheck.KEY_GMS_DOZE, dozeWhitelisted(context, GMS));
         out.putInt(SelfCheck.KEY_GMS_STOPPED, gmsStopped(pm) ? 1 : 0);
         out.putInt(SelfCheck.KEY_GMS_DISABLED, gmsDisabled(pm) ? 1 : 0);
-        out.putInt(SelfCheck.KEY_LEGACY_MODULE,
-                packageInstalled(context, XposedModule.LEGACY_PACKAGE_NAME) ? 1 : 0);
+        // A build whose own id IS the legacy one (the final com.uuapi transition build) must not warn
+        // about itself.
+        boolean legacyPresent = !XposedModule.LEGACY_PACKAGE_NAME.equals(XposedModule.MODULE_PACKAGE_NAME)
+                && packageInstalled(context, XposedModule.LEGACY_PACKAGE_NAME);
+        out.putInt(SelfCheck.KEY_LEGACY_MODULE, legacyPresent ? 1 : 0);
         out.putInt(SelfCheck.KEY_HB_ENABLED, WifiHeartbeatFix.enabledNow() ? 1 : 0);
         out.putInt(SelfCheck.KEY_HB_TIER, WifiHeartbeatFix.currentTier());
         out.putLong(SelfCheck.KEY_HB_LAST_CLAMP, WifiHeartbeatFix.lastClampWall());

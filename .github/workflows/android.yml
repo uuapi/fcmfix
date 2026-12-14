@@ -12,6 +12,12 @@ on:
       - 'NOTICE'
   pull_request:
     branches: [ "master" ]
+  # One-off: publish the final transition build under the previous application id.
+  workflow_dispatch:
+    inputs:
+      app_id:
+        description: 'applicationId override (e.g. com.uuapi.fcmfix); empty = io.github.uuapi.fcmfix'
+        required: false
 
 permissions:
   contents: write   # own-repo releases via the built-in GITHUB_TOKEN
@@ -74,7 +80,7 @@ jobs:
     # longer carries a literal versionCode that a local build could ship by accident (64 was left
     # behind once and outranked every CI release).
     - name: Unit tests
-      run: ./gradlew testDebugUnitTest -PfcmfixVersionCode=${{ env.VERSION_CODE }} -PfcmfixVersionName=${{ env.VERSION_NAME }}
+      run: ./gradlew testDebugUnitTest -PfcmfixVersionCode=${{ env.VERSION_CODE }} -PfcmfixVersionName=${{ env.VERSION_NAME }} ${{ inputs.app_id != '' && format('-PfcmfixAppId={0}', inputs.app_id) || '' }}
 
     # Errors fail the run; warnings (PrivateApi reflection, OldTargetApi) are expected for a
     # hooking module and stay visible in the report.
@@ -82,7 +88,7 @@ jobs:
       run: ./gradlew lintDebug lintRelease
 
     - name: Build with Gradle
-      run: ./gradlew assembleRelease -PfcmfixVersionCode=${{ env.VERSION_CODE }} -PfcmfixVersionName=${{ env.VERSION_NAME }}
+      run: ./gradlew assembleRelease -PfcmfixVersionCode=${{ env.VERSION_CODE }} -PfcmfixVersionName=${{ env.VERSION_NAME }} ${{ inputs.app_id != '' && format('-PfcmfixAppId={0}', inputs.app_id) || '' }}
 
     # R8 必须保留入口类与模块元数据：keep 规则一旦失效，包能装但一个 hook 都不会装，
     # 这种问题只有到真机上才会暴露，所以在发布前直接断言。

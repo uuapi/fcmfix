@@ -46,6 +46,17 @@ LSPosed 模块仓库的硬性条件是 **仓库名必须等于 applicationId**�
   `Xposed-Modules-Repo/io.github.uuapi.fcmfix` —— 那个仓库（2026-12-13 建立）从此才是正确目标。
 - 上架流程见 [lsposed-repo.md](lsposed-repo.md)。
 
+## 如何给旧包发最后一条过渡版
+
+`applicationId` 默认是 `io.github.uuapi.fcmfix`，但可以一次性覆盖：
+
+```
+Actions → Android CI → Run workflow → app_id = com.uuapi.fcmfix
+```
+
+这条流水线会用旧包名打包并发布，版本里已包含全部修复与迁移提示（构建时不会自己警告"旧版仍安装"，
+因为那条检查已经排除"自己就是旧包"的情况）。发完之后旧包不再更新，用户按六步迁移。
+
 ## 给旧包最后一条 release 的说明（可直接用）
 
 ```
