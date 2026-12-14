@@ -511,9 +511,10 @@ public abstract class XposedModule {
 
     protected static boolean isGmsUid(int uid) {
         if (context == null || uid < 10000) return false;
-        // Existing unfreeze/UID resolution uses this process's user. Do not apply its
-        // window to the personal-profile copy of a work-profile broadcast target.
-        if (!android.os.UserHandle.getUserHandleForUid(uid).equals(android.os.Process.myUserHandle())) return false;
+        // Any user's GMS counts: ColorOS MultiApp runs a clone's GMS in user 999, and the exemption
+        // it opens is keyed by that UID, so it can no longer leak onto the primary profile (the
+        // reason the old code rejected other users). isGmsSender still requires the UID to own
+        // com.google.android.gms, so no ordinary app can claim it.
         return FcmTrust.isGmsSender(uid, packagesForUid(uid));
     }
 
@@ -558,6 +559,69 @@ public abstract class XposedModule {
             return -1;
         } catch (RuntimeException e) {
             return -1;
+        }
+    }
+
+    /** Cached hidden API: PackageManager#getPackageUidAsUser(String, int). */
+    private static volatile boolean uidAsUserChecked;
+    private static volatile Method uidAsUserMethod;
+
+    /**
+     * UID of a package inside one user, or -1. ColorOS MultiApp installs a clone under a secondary
+     * user (typically 999) with the same package name and a different UID; asking user 0 always
+     * returned the primary profile's UID, so the clone never received the exemption.
+     */
+    protected static int getPackageUidForUser(String packageName, int userId) {
+        if (packageName == null || context == null) return -1;
+        if (userId == 0) return getTargetUidFromPackageName(packageName);
+        Method method;
+        if (!uidAsUserChecked) {
+            try {
+                method = context.getPackageManager().getClass()
+                        .getMethod("getPackageUidAsUser", String.class, int.class);
+            } catch (Throwable e) {
+                logOnce("getPackageUidAsUser unavailable: " + e);
+                method = null;
+            }
+            uidAsUserMethod = method;
+            uidAsUserChecked = true;
+        } else {
+            method = uidAsUserMethod;
+        }
+        if (method == null) {
+            // Hidden API gone: rebuild the uid from the shared appId in that user.
+            int primary = getTargetUidFromPackageName(packageName);
+            return primary >= 0 ? userId * 100_000 + (primary % 100_000) : -1;
+        }
+        try {
+            Object uid = method.invoke(context.getPackageManager(), packageName, userId);
+            return uid instanceof Integer ? (Integer) uid : -1;
+        } catch (Throwable e) {
+            return -1;
+        }
+    }
+
+    /** UIDs an FCM exemption applies to: that user only, or every installed user for userId < 0. */
+    protected static int[] resolveTargetUids(String packageName, int userId) {
+        if (packageName == null || context == null) return new int[0];
+        return com.uuapi.fcmfix.util.TargetUids.resolve(
+                userId,
+                u -> getPackageUidForUser(packageName, u),
+                XposedModule::allUserIds);
+    }
+
+    /** Installed user ids, primary first handled by the caller; null when unreadable. */
+    private static int[] allUserIds() {
+        if (context == null) return null;
+        try {
+            UserManager users = context.getSystemService(UserManager.class);
+            List<android.os.UserHandle> handles = users == null ? null : users.getUserProfiles();
+            if (handles == null) return null;
+            int[] ids = new int[handles.size()];
+            for (int i = 0; i < ids.length; i++) ids[i] = handles.get(i).hashCode(); // UserHandle#hashCode is the id
+            return ids;
+        } catch (Throwable e) {
+            return null;
         }
     }
 
@@ -625,6 +689,7 @@ public abstract class XposedModule {
                 if (index >= 0 && index < param.args.length) {
                     int callerUid = (Integer) param.args[index];
                     String methodName = method.getName();
+                    int targetUid = -1;
                     // Validate the actual callee too, not only the Intent destination.
                     if ("isAppClassifyRestricted".equals(methodName)) {
                         // The classify gate receives the target as one of several String
@@ -643,6 +708,9 @@ public abstract class XposedModule {
                         Object info = XposedHelpers.getObjectField(param.args[serviceIndex], "appInfo");
                         if (!(info instanceof android.content.pm.ApplicationInfo)
                                 || !target.equals(((android.content.pm.ApplicationInfo) info).packageName)) return false;
+                        // The ServiceRecord knows the exact user being started (MultiApp clones
+                        // included); use it instead of resolving user 0.
+                        targetUid = ((android.content.pm.ApplicationInfo) info).uid;
                     }
                     boolean gms = isGmsUid(callerUid);
                     String[] packages = packagesForUid(callerUid);
@@ -660,7 +728,12 @@ public abstract class XposedModule {
                         // the notification was delivered.
                         SelfCheckCollector.recordPush(target);
                     }
-                    if (trusted && gms) OplusProxyFix.beginFcmDeliveryWindow(target);
+                    if (trusted && gms) {
+                        // Exact user when the callee told us (service path), else every installed
+                        // copy — a MultiApp clone must not be left frozen behind the primary.
+                        if (targetUid >= 0) OplusProxyFix.beginFcmDeliveryWindowForUid(target, targetUid);
+                        else OplusProxyFix.beginFcmDeliveryWindow(target);
+                    }
                     if (!trusted) logOnce("FCM rejected: untrusted service sender uid=" + callerUid
                             + ", target=" + target + ", method=" + methodName);
                     return trusted;

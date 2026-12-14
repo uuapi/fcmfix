@@ -143,13 +143,20 @@ public class OplusProxyFix extends XposedModule {
         }
     }
 
+    /**
+     * Unfreezes the target's UID in every installed user, so a ColorOS MultiApp clone (same package,
+     * secondary user, different UID) is woken as well. The exemption is per UID and lasts one
+     * push-length window, so covering a user that received nothing costs nothing.
+     */
     public static void unfreeze(String target) {
-        if (s_oplusProxyWakeLock == null) {
-            return;
+        for (int uid : resolveTargetUids(target, com.uuapi.fcmfix.util.TargetUids.ALL_USERS)) {
+            unfreezeUid(target, uid);
         }
+    }
 
-        int uid = getTargetUidFromPackageName(target);
-        if (uid < 0) {
+    /** Unfreezes one UID of the target package. */
+    private static void unfreezeUid(String target, int uid) {
+        if (s_oplusProxyWakeLock == null || uid < 0) {
             return;
         }
 
@@ -202,8 +209,18 @@ public class OplusProxyFix extends XposedModule {
     }
 
     public static void beginFcmDeliveryWindow(String target) {
-        int uid = getTargetUidFromPackageName(target);
-        if (uid < 0) return;
+        for (int uid : resolveTargetUids(target, com.uuapi.fcmfix.util.TargetUids.ALL_USERS)) {
+            beginFcmDeliveryWindowForUid(target, uid);
+        }
+    }
+
+    /**
+     * Opens the window for one concrete UID. The service gates pass the callee's own {@code uid}
+     * from its ServiceRecord, so the window is applied to the exact user that is being started
+     * instead of every installed copy.
+     */
+    public static void beginFcmDeliveryWindowForUid(String target, int uid) {
+        if (target == null || uid < 0) return;
 
         sFcmDeliveryWindows.begin(uid, SystemClock.elapsedRealtime());
         sFcmDeliveryPackages.put(uid, target);

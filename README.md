@@ -9,11 +9,11 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-Compose%20Material%203-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-107%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-112%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-29-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
-*基于 [kooritea/fcmfix](https://github.com/kooritea/fcmfix) · 闸门与诊断移植自 [FCMFix ColorOS](https://github.com/Artifical0/fcmfix-oneplus15-coloros16) · 独立签名维护*
+*基于 [kooritea/fcmfix](https://github.com/kooritea/fcmfix) · 闸门与诊断移植自 [FCMFix ColorOS](https://github.com/ByteJuno/fcmfix-coloros) · 独立签名维护*
 
 </div>
 
@@ -75,7 +75,7 @@
 
 上游的推送修复逻辑与配置契约（远程配置键 + 热更新广播）**保持原样**。本分支使用独立签名 `CN=uuapi Personal Android Signing`，与官方发布版相互区分、无法互相覆盖安装。
 
-> 国行 ColorOS 16/17 的闸门签名来自 [ColorOS 版](https://github.com/Artifical0/fcmfix-oneplus15-coloros16)在 PLK110 国行固件上的核对；OPD2415 上七组签名与之一致。国际版类名差异会以 `hook error` 日志显式暴露，并**保持系统原行为**。
+> 国行 ColorOS 16/17 的闸门签名来自 [ColorOS 版](https://github.com/ByteJuno/fcmfix-coloros)在 PLK110 国行固件上的核对；OPD2415 上七组签名与之一致。国际版类名差异会以 `hook error` 日志显式暴露，并**保持系统原行为**。
 
 ---
 
@@ -315,7 +315,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **107 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **112 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
@@ -434,7 +434,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 
 已知限制：
 
-- **只处理当前用户（用户 0）**：`isGmsUid` 只认当前用户的 GMS，分身 / 工作资料（用户 10、999 等）里的应用不会得到 stopped 广播修复与闸门旁路。需要多用户支持的话这不是配置问题，得改信任模型。
+- **多用户 / 应用分身**：推送链路的豁免按 UID 解析，SoC 分身（ColorOS MultiApp，用户 999）里的同名应用会拿到自己的 UID，不再只惠及主用户（移植自 ColorOS 版 `b1e894b`）。**诊断仍只覆盖当前用户**：状态页/报告里的通知、待机分组等查询走用户 0，分身的这些行看不到。
 - **系统框架启动完成前不介入**：hook 依据 `sys.boot_completed` 放行（旧版本是固定 `sleep 60`，解锁后的第一分钟全部不生效）；属性 180 秒内没有变为 `1` 时按已完成处理，并在模块日志里写明。
 - **电池侧 hook 需要勾选「电池」作用域**，否则那 4 组不会加载，状态页也不会显示它们（不是故障，但也不会报错）。
 - **Android 10（minSdk 29）上「通知保留」不会生效**：`cancelAllNotificationsInt` 只有 API 30+ 的参数位，该组会以 `hook error` 出现并保持系统原行为。
@@ -445,7 +445,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 
 ## 与上游 / ColorOS 版对比
 
-| | [上游 kooritea/fcmfix](https://github.com/kooritea/fcmfix) | [FCMFix ColorOS](https://github.com/Artifical0/fcmfix-oneplus15-coloros16) | **本分支** |
+| | [上游 kooritea/fcmfix](https://github.com/kooritea/fcmfix) | [FCMFix ColorOS](https://github.com/ByteJuno/fcmfix-coloros) | **本分支** |
 | --- | --- | --- | --- |
 | 目标系统 | Android 10–15 通用 | 国行 ColorOS 16/17 | **OxygenOS 16 / ColorOS 16 系**（Android 16 实测） |
 | 启动闸门 | 1 处（旧路径） | 7 组 | **7 组（移植）+ 旧路径保留** |
@@ -464,7 +464,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 ## 参考引用
 
 1. **kooritea/fcmfix**（上游，MIT）— `Failed to broadcast to stopped app` 的原始分析与修复；本仓库的 hook 框架、BroadcastFix、KeepNotification 均源于此。<https://github.com/kooritea/fcmfix>
-2. **Artifical0/fcmfix-oneplus15-coloros16**（FCMFix ColorOS，MIT）— ColorOS 16/17 七组启动闸门的发现、`trustedDelivery` 信任模型、`OplusAttribution` 签名表、sock_diag 连接监测与 Compose UI 设计均来自该项目；本仓库在其 v13.2 基础上裁剪移植。<https://github.com/Artifical0/fcmfix-oneplus15-coloros16> · 固件核对：<https://github.com/Artifical0/fcmfix-oneplus15-coloros16/blob/master/docs/firmware-notes.md> · 模块仓库：<https://github.com/Xposed-Modules-Repo/io.github.artifical0.fcmfix.coloros>
+2. **Artifical0/fcmfix-oneplus15-coloros16**（FCMFix ColorOS，MIT）— ColorOS 16/17 七组启动闸门的发现、`trustedDelivery` 信任模型、`OplusAttribution` 签名表、sock_diag 连接监测与 Compose UI 设计均来自该项目；本仓库在其 v13.2 基础上裁剪移植，2026-12 起同步到 v13.4 的变化（原仓库 `Artifical0/fcmfix-oneplus15-coloros16` 已改名为 `ByteJuno/fcmfix-coloros`）。**已移植** `b1e894b`：MultiApp 分身按广播目标用户解析 UID，免除窗口与 Hans 解冻不再只落在主用户。<https://github.com/ByteJuno/fcmfix-coloros> · 固件核对：<https://github.com/ByteJuno/fcmfix-coloros/blob/master/docs/firmware-notes.md> · 模块仓库：<https://github.com/Xposed-Modules-Repo/io.github.artifical0.fcmfix.coloros>
 3. **NoActive**（`cn.myflv.noactive`）— 墓碑冻结模块；本仓库在开发中对其 Pro v400 反编译确认了 cgroup freezer + `freezeBinder` 机制与 `"Skip broadcast to frozen process"` 广播丢弃行为，以及 `receiveFCM` 的 15 秒解冻窗口。<https://github.com/Xposed-Modules-Repo/cn.myflv.noactive>
 4. **libxposed 现代 API** — 模块基于 `io.github.libxposed:api`（本分支升至 102）。<https://github.com/libxposed/api> · <https://github.com/libxposed/service>
 5. **LSPosed** — 运行容器与远程配置 / 作用域服务。<https://github.com/LSPosed/LSPosed>
