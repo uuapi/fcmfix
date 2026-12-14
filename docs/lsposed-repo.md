@@ -55,6 +55,29 @@ Signature: 自有密钥签名，指纹见 README「构建」一节
 但应用 ID、签名与版本历史均为本分支自有（不与上游共用包名，避免签名冲突）。
 ```
 
+## 配置 `XPOSED_REPO_TOKEN`
+
+这个 secret 只能是**你自己签发**的（PAT 的定义如此），CI 用的就是它。
+
+前提：该账号必须是 `Xposed-Modules-Repo/<applicationId>` 的**协作者**——机器人建仓后会邀请你，
+接受邀请前配了也推不上去。
+
+### 方式一：网页（四步，最省事）
+
+1. <https://github.com/settings/tokens/new> → 勾 `repo`，有效期建议 90 天 → 生成，复制；
+2. 本仓库 → Settings → Secrets and variables → Actions → **New repository secret**；
+3. 名称 `XPOSED_REPO_TOKEN`，值粘贴；
+4. 随便 push 一次到 master，看 Job Summary 的「Xposed 仓库镜像」那一行。
+
+### 方式二：一条命令（token 不回显、不进日志）
+
+```bash
+GITHUB_PAT=ghp_xxx scripts/set-xposed-secret.sh
+```
+
+脚本会先验证"你是那个组织仓库的协作者"，不满足就停下来说明原因，然后写 secret 并复核；
+需要 `gh`，或 `pip install pynacl` 让它自己加密。
+
 ## 通过之后（最容易漏的四件事）
 
 1. **仓库描述**必须填模块名，空描述不会展示；
