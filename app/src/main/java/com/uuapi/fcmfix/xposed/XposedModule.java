@@ -541,10 +541,16 @@ public abstract class XposedModule {
             Object service = NotificationManager.class.getMethod("getService").invoke(null);
             Class<?> manager = Class.forName("android.app.INotificationManager");
             // Only record what actually changed: an app whose notifications were already on is not
-            // ours to turn off later.
-            boolean alreadyEnabled = (Boolean) manager
-                    .getMethod("areNotificationsEnabledForPackage", String.class, int.class)
-                    .invoke(service, packageName, info.uid);
+            // ours to turn off later. If the state cannot be read, enabling still matters more than
+            // the journal being perfect — record it and let the uninstall re-check.
+            boolean alreadyEnabled = false;
+            try {
+                alreadyEnabled = (Boolean) manager
+                        .getMethod("areNotificationsEnabledForPackage", String.class, int.class)
+                        .invoke(service, packageName, info.uid);
+            } catch (Throwable unreadable) {
+                printLog("Cannot read the notification state of " + packageName + ": " + unreadable);
+            }
             manager.getMethod("setNotificationsEnabledForPackage", String.class, int.class, boolean.class)
                     .invoke(service, packageName, info.uid, Boolean.TRUE);
             if (!alreadyEnabled) recordNotifyChange(packageName);
