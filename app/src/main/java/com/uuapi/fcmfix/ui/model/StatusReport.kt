@@ -200,7 +200,13 @@ class StatusReport private constructor(
         }
         if (!status.answered) return Summary(Level.UNKNOWN, "系统框架没有响应", null, null)
         val fcm = status.fcmVerdict(env.now).text.split("\n")
-        val detail = if (fcm.size >= 3) "FCM " + fcm[0] + " · " + fcm[1] + "\n" + fcm[2] else null
+        val detail = when {
+            fcm.size >= 3 -> "FCM " + fcm[0] + " · " + fcm[1] + "\n" + fcm[2]
+            // The unobservable verdict is two lines and ends in "一切正常": show both, so the
+            // endpoint (or "近期仍有推送到达") is visible without opening the page.
+            status.fcmState == SelfCheck.FCM_UNOBSERVABLE -> fcm.joinToString("\n")
+            else -> null
+        }
         return Summary(Level.OK, "一切正常", detail, okFooter())
     }
 

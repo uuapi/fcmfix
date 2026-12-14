@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-Compose%20Material%203-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-112%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-116%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-29-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
@@ -315,7 +315,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **112 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **116 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
@@ -429,6 +429,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 | 「系统框架运行 vX，当前安装 vY」 | 更新模块后没重启 | 设置 → 兼容性 → **重启系统框架** |
 | 收到推送但通知不弹 | 通知权限 / 渠道静音 / 应用自身逻辑 | 应用详情里的「通知」「被静音的渠道」两行 |
 | 完全没有推送痕迹 | 443 不通拿不到 token，或 GMS 被冻结 | 状态页「Google 连通性」；NoActive 检查 |
+| 开着 TUN 代理时状态页显示「FCM 连接无法识别」 | cgroup eBPF 等透明代理改写了目标地址，系统框架看不到原始连接 | 这是 INFO 不是故障；以实际推送和 FCM Diagnostics 为准，报告里会附 GMS 的回环连接 |
 | 「配置同步」不一致 | 框架侧配置缓存 | 重启系统框架；模块已把加载期间到达的更新排队重跑 |
 | 导出报告失败 | 无 Root / 脚本异常 | 失败信息现在会区分这两种情况 |
 
@@ -464,7 +465,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 ## 参考引用
 
 1. **kooritea/fcmfix**（上游，MIT）— `Failed to broadcast to stopped app` 的原始分析与修复；本仓库的 hook 框架、BroadcastFix、KeepNotification 均源于此。<https://github.com/kooritea/fcmfix>
-2. **Artifical0/fcmfix-oneplus15-coloros16**（FCMFix ColorOS，MIT）— ColorOS 16/17 七组启动闸门的发现、`trustedDelivery` 信任模型、`OplusAttribution` 签名表、sock_diag 连接监测与 Compose UI 设计均来自该项目；本仓库在其 v13.2 基础上裁剪移植，2026-12 起同步到 v13.4 的变化（原仓库 `Artifical0/fcmfix-oneplus15-coloros16` 已改名为 `ByteJuno/fcmfix-coloros`）。**已移植** `b1e894b`：MultiApp 分身按广播目标用户解析 UID，免除窗口与 Hans 解冻不再只落在主用户。<https://github.com/ByteJuno/fcmfix-coloros> · 固件核对：<https://github.com/ByteJuno/fcmfix-coloros/blob/master/docs/firmware-notes.md> · 模块仓库：<https://github.com/Xposed-Modules-Repo/io.github.artifical0.fcmfix.coloros>
+2. **Artifical0/fcmfix-oneplus15-coloros16**（FCMFix ColorOS，MIT）— ColorOS 16/17 七组启动闸门的发现、`trustedDelivery` 信任模型、`OplusAttribution` 签名表、sock_diag 连接监测与 Compose UI 设计均来自该项目；本仓库在其 v13.2 基础上裁剪移植，2026-12 起同步到 v13.4 的变化（原仓库 `Artifical0/fcmfix-oneplus15-coloros16` 已改名为 `ByteJuno/fcmfix-coloros`）。**已移植** `b1e894b`（MultiApp 分身按广播目标用户解析 UID，免除窗口与 Hans 解冻不再只落在主用户）与 `bdb33d6`（cgroup eBPF 透明代理把连接改写到 127.128.0.0/9 时，不再误报"GMS 没有连接 FCM"，新增 `FCM 连接无法识别` 状态，报告脚本同时列出 GMS 的本机回环连接）。<https://github.com/ByteJuno/fcmfix-coloros> · 固件核对：<https://github.com/ByteJuno/fcmfix-coloros/blob/master/docs/firmware-notes.md> · 模块仓库：<https://github.com/Xposed-Modules-Repo/io.github.artifical0.fcmfix.coloros>
 3. **NoActive**（`cn.myflv.noactive`）— 墓碑冻结模块；本仓库在开发中对其 Pro v400 反编译确认了 cgroup freezer + `freezeBinder` 机制与 `"Skip broadcast to frozen process"` 广播丢弃行为，以及 `receiveFCM` 的 15 秒解冻窗口。<https://github.com/Xposed-Modules-Repo/cn.myflv.noactive>
 4. **libxposed 现代 API** — 模块基于 `io.github.libxposed:api`（本分支升至 102）。<https://github.com/libxposed/api> · <https://github.com/libxposed/service>
 5. **LSPosed** — 运行容器与远程配置 / 作用域服务。<https://github.com/LSPosed/LSPosed>

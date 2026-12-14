@@ -63,6 +63,8 @@ public final class SelfCheck {
     public static final String EVENT_FCM_RESTORED = "FCM 恢复连接";
     public static final String EVENT_FCM_DOWN = "FCM 断线";
     public static final String EVENT_FCM_STALL = "FCM 无响应";
+    /** GMS is connected through a path sock_diag cannot classify (eBPF proxy, port 443). */
+    public static final String EVENT_FCM_UNOBSERVABLE = "FCM 连接无法识别";
     public static final String EVENT_NETWORK = "网络";
     public static final String EVENT_SCREEN_ON = "亮屏";
     public static final String EVENT_SCREEN_OFF = "熄屏";
@@ -74,6 +76,8 @@ public final class SelfCheck {
     public static final int FCM_NONE = 0;
     public static final int FCM_CONNECTING = 1;
     public static final int FCM_CONNECTED = 2;
+    /** Connected, but the socket is invisible to sock_diag; not a failure. */
+    public static final int FCM_UNOBSERVABLE = 3;
     public static final String APP_PREFIX = "check.app.";
 
     public static final String APP_AUTO = "auto";
@@ -336,6 +340,13 @@ public final class SelfCheck {
             return new Verdict(Level.OK, "已连接 " + remote + "\n" + age + "\n" + history, null);
         }
         String down = lastSeen > 0 ? "，已断线约 " + duration(now - lastSeen) : "";
+        if (state == FCM_UNOBSERVABLE) {
+            String reason = remote != null ? "检测到本机回环连接 " + remote : "近期仍有推送到达";
+            return new Verdict(Level.INFO,
+                    "无法通过系统框架识别 FCM 连接（" + reason + "）\n" + history,
+                    "改写目标地址的透明代理（如 cgroup eBPF）或经代理走 443 端口时，系统框架看不到原始连接；"
+                            + "这不代表断线，请以 FCM Diagnostics 和实际推送为准");
+        }
         if (state == FCM_CONNECTING) {
             return new Verdict(Level.WARN, "正在连接 " + remote + "，尚未成功" + down + "\n" + history,
                     "一直停在这里，通常是 5228 端口被封或代理不通");

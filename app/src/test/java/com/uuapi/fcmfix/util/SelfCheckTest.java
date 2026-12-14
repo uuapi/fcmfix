@@ -172,6 +172,22 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void unobservableSocketIsInformationalNotAFailure() {
+        // cgroup eBPF proxy: the endpoint is a loopback the monitor can still name.
+        SelfCheck.Verdict loopback = SelfCheck.fcmConnection(
+                SelfCheck.FCM_UNOBSERVABLE, "127.128.0.1:43210", null, 0, 0, 0, 0, 3_000, 1_000, 2_000);
+        assertEquals(SelfCheck.Level.INFO, loopback.level);
+        assertTrue(loopback.text, loopback.text.contains("127.128.0.1:43210"));
+        assertTrue(loopback.hint, loopback.hint.contains("cgroup eBPF"));
+
+        // No socket seen, but a push arrived recently: connected through an invisible path.
+        SelfCheck.Verdict recentPush = SelfCheck.fcmConnection(
+                SelfCheck.FCM_UNOBSERVABLE, null, null, 0, 0, 0, 0, 0, 1_000, 2_000);
+        assertEquals(SelfCheck.Level.INFO, recentPush.level);
+        assertTrue(recentPush.text, recentPush.text.contains("近期仍有推送到达"));
+    }
+
+    @Test
     public void reconnectHistoryDistinguishesCleanReconnects() {
         String clean = SelfCheck.fcmHistory(3, 0, 0);
         assertTrue(clean, clean.contains("重连 3 次"));
