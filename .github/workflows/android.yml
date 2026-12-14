@@ -186,5 +186,28 @@ jobs:
         files: |
           ${{ github.workspace }}/app/build/outputs/apk/release/fcmfix-ci-${{ env.VERSION_NAME }}.apk
 
-    # 镜像发布已移到中心流水线（.github/workflows/mirror-xposed.yml + mirror/modules.txt）：
+    # 镜像发布在中心流水线（.github/workflows/mirror-xposed.yml + mirror/modules.txt）：
     # 一套 token、一次配置，新增模块只需加一行，不必在模块仓库里再配 secret。
+    #
+    # 这里显式 dispatch 它，而不是依赖 `on: release`：本仓库的 release 是用 GITHUB_TOKEN 创建的，
+    # 而 GitHub 不会为 GITHUB_TOKEN 产生的事件再触发工作流（防循环），`release: published` 永远收不到。
+    # 用维护者 PAT 调 dispatch 才会真正创建运行。
+    - name: Trigger the Xposed mirror
+      if: steps.sign.outcome == 'success' && steps.changes.outputs.src == 'true'
+      continue-on-error: true
+      env:
+        TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}
+      run: |
+        if [ -z "${TOKEN:-}" ]; then
+          echo "::notice::未配置 XPOSED_REPO_TOKEN，跳过镜像触发（定时任务或手动 dispatch 仍会补）"
+          exit 0
+        fi
+        code=$(curl -s -o /tmp/dispatch.json -w '%{http_code}' -X POST \
+          -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+          "https://api.github.com/repos/${{ github.repository }}/actions/workflows/mirror-xposed.yml/dispatches" \
+          -d '{"ref":"master"}')
+        if [ "$code" = "204" ]; then
+          echo "已触发 Xposed 镜像工作流"
+        else
+          echo "::warning::触发镜像失败（HTTP $code）：$(cat /tmp/dispatch.json)"
+        fi

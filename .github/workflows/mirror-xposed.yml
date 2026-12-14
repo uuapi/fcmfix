@@ -12,7 +12,8 @@ name: Mirror to Xposed repository
 # 跨仓库触发需要再一个 token，而 30 分钟延迟对使用体验没有影响。
 
 on:
-  # 本仓库自己发版时立刻镜像，不等 cron。
+  # 手工在网页上创建的 release 会触发这里；CI 用 GITHUB_TOKEN 创建的不会（GitHub 防循环），
+  # 那种情况由 android.yml 末尾的 dispatch 步骤负责触发。
   release:
     types: [published]
   # 改动清单也触发一次：既让"加一行"立即生效，也给了不需要 token 的手动触发方式。
