@@ -462,6 +462,16 @@ LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背�
 
 ---
 
+## 应用身份与迁移
+
+当前 applicationId 是 **`io.github.uuapi.fcmfix`**（旧版为 `com.uuapi.fcmfix`）。改名的原因只有一条：
+LSPosed 模块仓库要求**仓库名等于包名**，而 `com.*` 形式的包名必须是自有域名——没有域名时官方允许
+`io.github.<用户名>` 前缀。代码包名（`com.uuapi.fcmfix.*`）没有变，只有应用身份变了。
+
+**从旧版过来的人请按 [docs/migration.md](docs/migration.md) 的六步走**（导出配置 → 取消旧作用域 →
+卸载旧版 → 安装新版 → 导入配置 → 重启）。新版会在状态页顶部自动警告"旧版仍安装"，因为两个模块同时加载
+会把同一批 hook 各装一遍、且两套配置互不相通。
+
 ## 上架到 LSPosed 仓库
 
 仓库对包名有硬性要求：`Xposed-Modules-Repo/<applicationId>`，且反域名必须是**自己拥有的域名**

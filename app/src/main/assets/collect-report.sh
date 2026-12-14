@@ -9,7 +9,8 @@ else
 fi
 [ $# -gt 0 ] && shift
 GMS=com.google.android.gms
-MODULE=com.uuapi.fcmfix
+# Default only: the app rewrites this line to the installed id when it copies the script.
+MODULE=io.github.uuapi.fcmfix
 
 section() { echo; echo "== $1"; }
 

@@ -17,7 +17,7 @@ object HostsManager {
     private const val SCRIPT = "/data/adb/service.d/fcmfix-hosts.sh"
     private const val TARGET = "/system/etc/hosts"
     private const val MAX_BYTES = 512 * 1024
-    private const val MODULE_PACKAGE = "com.uuapi.fcmfix"
+    private val MODULE_PACKAGE = com.uuapi.fcmfix.BuildConfig.APPLICATION_ID
 
     data class Status(
         val root: Boolean = false,

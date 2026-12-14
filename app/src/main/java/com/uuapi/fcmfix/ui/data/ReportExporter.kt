@@ -29,7 +29,11 @@ object ReportExporter {
     suspend fun export(context: Context, packageName: String?, appendix: String): File = withContext(Dispatchers.IO) {
         try {
             val script = File(context.cacheDir, "collect-report.sh")
-            context.assets.open("collect-report.sh").use { input -> FileOutputStream(script).use { input.copyTo(it) } }
+            // The script checks `pm path $MODULE`; rewrite the default from the installed id so a
+            // future package rename cannot leave it pointing at a package that no longer exists.
+            val text = context.assets.open("collect-report.sh").bufferedReader().use { it.readText() }
+                .replace(Regex("(?m)^MODULE=.*$"), "MODULE=" + context.packageName)
+            FileOutputStream(script).use { it.write(text.toByteArray()) }
             val dir = File(context.cacheDir, "reports")
             dir.listFiles()?.forEach { if (!it.delete()) Log.w(TAG, "cannot delete $it") }
             if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")

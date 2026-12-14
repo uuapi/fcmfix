@@ -21,6 +21,17 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void legacyModuleWarnsOnlyWhenInstalled() {
+        SelfCheck.Verdict legacy = SelfCheck.legacyModule(1);
+        assertNotNull(legacy);
+        assertEquals(SelfCheck.Level.WARN, legacy.level);
+        assertTrue(legacy.text, legacy.text.contains("com.uuapi.fcmfix"));
+        assertTrue(legacy.hint, legacy.hint.contains("作用域"));
+        assertNull(SelfCheck.legacyModule(0));
+        assertNull(SelfCheck.legacyModule(SelfCheck.UNKNOWN));
+    }
+
+    @Test
     public void gmsDisabledIsLoudAndSilentOtherwise() {
         SelfCheck.Verdict disabled = SelfCheck.gmsDisabled(1);
         assertNotNull(disabled);

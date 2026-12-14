@@ -24,7 +24,10 @@ android {
     compileSdkVersion 36
 
     defaultConfig {
-        applicationId "com.uuapi.fcmfix"
+        // LSPosed 的仓库要求仓库名 = applicationId，且反域名必须是自己拥有的域名；
+        // 没有域名时官方允许 io.github.<用户名> 前缀。namespace 保持 com.uuapi.fcmfix，
+        // 于是 Java/Kotlin 包名不用动，只有应用身份变了（老用户需要迁移，见 docs/migration.md）。
+        applicationId "io.github.uuapi.fcmfix"
         minSdkVersion 29
         targetSdkVersion 34
         versionCode resolvedVersionCode

@@ -25,6 +25,8 @@ public final class SelfCheck {
     public static final String KEY_GMS_DOZE = "check.gmsDoze";
     /** 1 when GMS is in the "stopped" state: it can receive nothing until something un-stops it. */
     public static final String KEY_GMS_STOPPED = "check.gmsStopped";
+    /** 1 when the pre-rename package is still installed: two modules would hook the same things. */
+    public static final String KEY_LEGACY_MODULE = "check.legacyModule";
     /** 1 when GMS is disabled outright (pm disable), which also silences every push. */
     public static final String KEY_GMS_DISABLED = "check.gmsDisabled";
     /** Adaptive Wi-Fi heartbeat: 1 when the switch is on, the current tier, last clamp wall time. */
@@ -181,6 +183,19 @@ public final class SelfCheck {
                 ? "，最近一次 " + duration(now - lastClampWall) + "前" : "";
         return new Verdict(Level.INFO, "已收紧到 " + WifiHeartbeatPolicy.describeTier(tier) + when,
                 "这是修复生效的标志：本 Wi-Fi 会话里连接被静默老化过，模块把心跳窗口压短了；换 Wi-Fi 或关闭开关会重新学习");
+    }
+
+    /**
+     * The package was renamed (com.uuapi.fcmfix -> io.github.uuapi.fcmfix) so the module can be
+     * listed in the Xposed repository. Both packages hook the same framework methods, so leaving
+     * the old one installed and scoped means every gate is installed twice — and the two copies
+     * have separate configs, so the status page would describe only half of what is running.
+     */
+    public static Verdict legacyModule(int state) {
+        if (state != 1) return null;
+        return new Verdict(Level.WARN, "检测到旧版模块 com.uuapi.fcmfix",
+                "同一批 hook 会被两个模块各装一遍，且配置互不相通。请先在旧版里导出配置、取消它的 LSPosed "
+                        + "作用域，然后卸载旧版；再回到这里导入配置并重启手机");
     }
 
     /** Disabled is a different flag from stopped: nothing starts, not even a service bind. */

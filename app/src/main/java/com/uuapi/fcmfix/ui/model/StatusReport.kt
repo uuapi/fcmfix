@@ -289,6 +289,9 @@ class StatusReport private constructor(
                     "在 FCMFix 里重新勾选一次应用；仍失败请重启手机",
                 )
             }
+            // Before every other row: with two modules loaded, all of them can be describing a
+            // configuration that is only half in effect.
+            SelfCheck.legacyModule(status.legacyModule)?.let { add("旧版模块", it) }
             if (status.answered) addConfigRows()
 
             section("Google 服务")

@@ -73,7 +73,14 @@ public abstract class XposedModule {
                     return size() > 64;
                 }
             });
-    protected static final String MODULE_PACKAGE_NAME = "com.uuapi.fcmfix";
+    /**
+     * Taken from the build, not written by hand: every action string, the uninstall check and the
+     * hosts boot script are derived from it, and a single stale literal would make the module
+     * unable to receive its own broadcasts.
+     */
+    protected static final String MODULE_PACKAGE_NAME = com.uuapi.fcmfix.BuildConfig.APPLICATION_ID;
+    /** The package this module used before the rename; its presence means two modules are loaded. */
+    protected static final String LEGACY_PACKAGE_NAME = "com.uuapi.fcmfix";
     private static final String ACTION_QUERY_STATUS = MODULE_PACKAGE_NAME + HookStatus.QUERY_ACTION_SUFFIX;
     private static final String ACTION_ENABLE_NOTIFY = MODULE_PACKAGE_NAME + ".enable.notify";
     /** Same checked channel: undo the notification switches this module turned on. */
