@@ -1,6 +1,7 @@
 package com.uuapi.fcmfix.util;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -191,7 +192,9 @@ public class SelfCheckTest {
     public void reconnectHistoryDistinguishesCleanReconnects() {
         String clean = SelfCheck.fcmHistory(3, 0, 0);
         assertTrue(clean, clean.contains("重连 3 次"));
-        assertTrue(clean, clean.contains("不影响推送"));
+        // "Replaced between two samples" is all the monitor knows: it may not claim the gap was fine.
+        assertFalse(clean, clean.contains("不影响推送"));
+        assertTrue(clean, clean.contains("不能排除"));
 
         String withOutage = SelfCheck.fcmHistory(0, 2, 90_000);
         assertTrue(withOutage, withOutage.contains("断线 2 次"));

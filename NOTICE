@@ -1,0 +1,36 @@
+FCMFix (this fork)
+Copyright (c) 2026 uuapi
+
+This project is a modified fork. It is distributed under the MIT License; see LICENSE.
+
+Upstream work it is derived from
+===============================
+
+1. kooritea/fcmfix — https://github.com/kooritea/fcmfix
+   Copyright (c) 2026 kooritea
+   MIT License (LICENSE in this repository is that licence, unmodified).
+   The Xposed entry point, the BroadcastFix approach for "Failed to broadcast to stopped app",
+   KeepNotification, the MIUI/HyperOS compatibility hooks, the settings layout and the module
+   packaging all originate here. This fork rewrote the delivery trust model, the Oplus gate hooks
+   and the diagnostics, and removed the GMS-side reconnect helper.
+
+2. ByteJuno/fcmfix-coloros (formerly Artifical0/fcmfix-oneplus15-coloros16)
+   https://github.com/ByteJuno/fcmfix-coloros
+   Copyright (c) 2026 ByteJuno
+   MIT License.
+   The ColorOS 16/17 cold-start gate discovery, `trustedDelivery`, the Oplus attribution signature
+   tables, the sock_diag connection monitor, the Compose UI design and — as ported here — the
+   MultiApp per-user UID resolution and the cgroup-eBPF "FCM connection unobservable" state come
+   from this project.
+
+Modifications in this fork
+==========================
+
+- Delivery gates bypass only a sender-verified GMS delivery addressed to an allowlisted package.
+- Per-hook install reporting, a status page and a report exporter built on it.
+- Uninstall restores the notification toggles this module switched on, and drops its own hosts
+  bind mount when it can.
+- Application id, package name, signing key and version history are this fork's own.
+
+Both upstream projects are MIT-licensed; their copyright notices above are retained as the licence
+requires. Files rewritten from scratch here carry no upstream copyright claim.

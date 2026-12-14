@@ -60,6 +60,10 @@ report() {
   # Lines are "<list>,<package>,<uid>"; FCMFix keeps GMS/GSF on the Doze whitelist.
   section "Google 核心包 Doze 白名单"
   dumpsys deviceidle whitelist | grep -E ",(com\.google\.android\.gms|com\.google\.android\.gsf)," || echo "GMS/GSF 不在 Doze 白名单"
+  # Full state and both allowlists: a post-unlock report cannot reconstruct the idle state, and
+  # "why did it sleep" needs deep/light plus permanent/temporary entries, not only the Google ones.
+  section "Doze 完整状态与白名单（采集时快照，不代表故障时状态）"
+  dumpsys deviceidle
 
   # Battery reads Settings.Secure deepsleep_switch_state (1 = deep sleep may cut the network) and
   # logs every cut/restore to deepsleepRcd.txt, alternating with deepsleepRcdAnother.txt.
@@ -113,7 +117,10 @@ report() {
     cat /proc/net/tcp /proc/net/tcp6 | awk -v u="$gms_uid" '$8 == u && $3 ~ /:146[CDE]$/'
   fi
   echo "-- 网络（GMS 使用的 netId 见 FCM Diagnostics 的 GcmNetwork{…}）"
-  dumpsys connectivity | grep -E "Active default network|^ *NetworkAgentInfo\{" | cut -c1-240 | head -n 12
+  # Not truncated: the VPN owner UID, UID ranges and underlying networks are what explain a GMS
+  # socket sitting on a non-default network. Capped only to keep the paste readable.
+  dumpsys connectivity | head -n 200
+  dumpsys vpn_management
   dumpsys netpolicy | grep -E "UID=$gms_uid " | head -n 5
   # A local proxy's TUN (Clash/Surfing use 198.18.0.0/15) can hold GMS's socket open after the
   # proxy stops or its upstream dies; the socket's local address above then shows 198.18.x.
@@ -140,6 +147,14 @@ report() {
   for PKG in "$@"; do
     section "目标应用 $PKG"
     dumpsys package "$PKG" | grep -E "versionName|User 0:|POST_NOTIFICATIONS" || echo "未安装 $PKG"
+    app_uid=$(uid_of "$PKG")
+    echo "uid=$app_uid"
+    if [ -n "$app_uid" ]; then
+      echo "-- ColorOS 联网策略（原始 Parcel，第二个整数为 policy）"
+      service call networking_control 2 i32 "$app_uid"
+      echo "-- Android UID 网络策略"
+      dumpsys netpolicy | grep -E "UID=$app_uid " || true
+    fi
     echo "standby-bucket=$(am get-standby-bucket "$PKG")"
     echo "pid=$(pidof "$PKG")"
     echo "-- 通知设置（importance=0 或 NONE 表示已关闭）"
