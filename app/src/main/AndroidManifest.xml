@@ -20,7 +20,19 @@
         android:theme="@style/AppTheme">
         <activity
             android:name=".MainActivity"
-            android:exported="true" />
+            android:exported="true">
+            <!-- LSPosed Manager opens a module with PackageManager.getLaunchIntentForPackage, and
+                 that API looks for a MAIN activity with CATEGORY_INFO *first*, falling back to
+                 CATEGORY_LAUNCHER (see its javadoc). The only LAUNCHER entry is the .Launcher
+                 alias below, which is disabled while the desktop icon is hidden — so without this
+                 filter the app had no launch intent at all in that state and LSPosed could not
+                 open it. Launchers query CATEGORY_LAUNCHER only, so this entry adds no home-screen
+                 icon. Keep it always enabled. -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.INFO" />
+            </intent-filter>
+        </activity>
         <!-- The launcher entry is an alias so the icon can be hidden without disabling the
              activity itself; the QS tile below is the way back. -->
         <activity-alias

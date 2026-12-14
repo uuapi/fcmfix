@@ -92,6 +92,25 @@ jobs:
         grep -a -q 'com/uuapi/fcmfix/XposedMain' /tmp/apk-dex.bin \
           || { echo "::error::R8 去掉了 com.uuapi.fcmfix.XposedMain，装上不会有任何 hook"; exit 1; }
         echo "Xposed 入口存在（$(wc -c < /tmp/apk-dex.bin) 字节 dex）"
+
+    # 隐藏桌面图标时会禁用 .Launcher 别名，此时唯一还能让 LSPosed 管理器打开本应用的东西是
+    # PackageManager.getLaunchIntentForPackage —— 它先找 MAIN/CATEGORY_INFO，再退回
+    # CATEGORY_LAUNCHER。丢了 INFO 入口，应用在 LSPosed 里就既没有启动意图也点不开，而这种
+    # 退化没有任何单测能发现（要真机装 LSPosed 才能复现），所以在这里断言。
+    - name: Verify the app stays openable with the icon hidden
+      shell: bash
+      run: |
+        set -u
+        APK=app/build/outputs/apk/release/app-release-unsigned.apk
+        SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+        AAPT=$(ls -d "$SDK"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n1)
+        test -x "$AAPT" || { echo "::error::找不到 aapt2"; exit 1; }
+        "$AAPT" dump xmltree --file AndroidManifest.xml "$APK" > /tmp/manifest.txt
+        grep -q 'android.intent.category.INFO' /tmp/manifest.txt \
+          || { echo "::error::没有 MAIN/CATEGORY_INFO 入口，隐藏图标后 LSPosed 无法打开应用"; exit 1; }
+        grep -q 'android.intent.category.LAUNCHER' /tmp/manifest.txt \
+          || { echo "::error::没有 MAIN/LAUNCHER 入口，桌面图标无从显示"; exit 1; }
+        echo "图标入口与 LSPosed 启动意图入口都在"
     # 构建后用个人密钥签名：密钥来自本仓库 Secrets，只在 runner 临时目录存在，
     # job 结束即销毁，不依赖任何外部服务（原先的 signing-center + OIDC 已下线）。
     # vars.SIGNING_CERT_SHA256 配置后，指纹不符会直接失败——防止 Secrets 配错

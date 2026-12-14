@@ -259,7 +259,17 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 
 ### 隐藏桌面图标与磁贴
 
-设置 → 兼容性 → 隐藏桌面图标。桌面入口是一个 `activity-alias`，隐藏时只禁用这个别名，`MainActivity` 仍然可用；**快捷设置磁贴是恢复入口**（也可 `adb shell am start -n com.uuapi.fcmfix/.MainActivity`）。
+设置 → 兼容性 → 隐藏桌面图标。桌面入口是一个 `activity-alias`，隐藏时只禁用这个别名，`MainActivity` 本身仍然是 enabled + exported。
+
+隐藏之后仍然有**三条**入口，都不需要恢复图标：
+
+| 入口 | 说明 |
+|---|---|
+| LSPosed 管理器里的「打开」 | `MainActivity` 常驻一个 `MAIN` + `CATEGORY_INFO` intent-filter。LSPosed 用 `PackageManager.getLaunchIntentForPackage` 取启动意图，而这个 API **先查 `CATEGORY_INFO`、再退回 `CATEGORY_LAUNCHER`**，所以别名被禁用也拿得到意图。桌面不显示图标是因为启动器只查 `CATEGORY_LAUNCHER`——这也是这个入口能"存在但不可见"的原因 |
+| 快捷设置磁贴 | 面板里的 FCMFix 磁贴，点击直接打开应用 |
+| adb | `adb shell am start -n com.uuapi.fcmfix/.MainActivity` |
+
+> 早期版本只禁用别名、没有 `CATEGORY_INFO` 入口，结果是隐藏图标后 LSPosed 里点不开、甚至不显示这个模块。CI 现在会断言两个入口同时存在（`Verify the app stays openable with the icon hidden`），改清单时掉了任何一个都会构建失败。
 
 磁贴图标是专门的 24dp 单色矢量（面板会自动着色），文案随状态变化：**未接通 / 正常 / 需处理 / 异常**，点击直接打开应用。
 

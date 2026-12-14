@@ -142,7 +142,7 @@ fun SettingsScreen(
                     RowDivider()
                     SwitchRow(
                         R.drawable.ic_settings, "隐藏桌面图标",
-                        "隐藏后从快捷设置磁贴「FCMFix」打开（也可用 adb shell am start -n com.uuapi.fcmfix/.MainActivity）",
+                        "隐藏后仍可从 LSPosed 管理器的「打开」、快捷设置磁贴「FCMFix」进入（也可用 adb shell am start -n com.uuapi.fcmfix/.MainActivity）",
                         state.hideIcon, true, actions::setHideIcon,
                     )
                     RowDivider()
