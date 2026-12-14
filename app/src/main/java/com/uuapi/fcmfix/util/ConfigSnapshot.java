@@ -17,6 +17,11 @@ public final class ConfigSnapshot {
      * never flipped it themselves.
      */
     public static final String NOTIFY_JOURNAL = "notifyJournal";
+    /**
+     * Opt-in: clamp GMS's batched heartbeat alarm on Wi-Fi sessions with silent NAT aging. Off by
+     * default because it changes alarm timing, and only helps networks that age connections.
+     */
+    public static final String ADAPTIVE_WIFI_HEARTBEAT = "adaptiveWifiHeartbeat";
 
     /** Apps the user ticked by hand. */
     public final Set<String> allowList;
@@ -32,7 +37,7 @@ public final class ConfigSnapshot {
         notifyJournal = packageSet(values, NOTIFY_JOURNAL);
         Map<String, Boolean> flags = new HashMap<>();
         for (String key : new String[]{"disableAutoCleanNotification", AUTO_ALLOW_FCM,
-                NOACTIVE_COMPAT}) {
+                NOACTIVE_COMPAT, ADAPTIVE_WIFI_HEARTBEAT}) {
             Object value = values.get(key);
             if (value != null && !(value instanceof Boolean)) throw new IllegalArgumentException("Invalid " + key);
             flags.put(key, Boolean.TRUE.equals(value));

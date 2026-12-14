@@ -505,6 +505,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun setNoActiveCompat(enabled: Boolean) = updateConfig { it.copy(noActiveCompat = enabled) }
 
+    override fun setAdaptiveWifiHeartbeat(enabled: Boolean) =
+        updateConfig { it.copy(adaptiveWifiHeartbeat = enabled) }
+
     override fun acknowledgeOta() {
         OtaStore.confirm(app, Build.DISPLAY)
         mutableOtaChanged.value = false

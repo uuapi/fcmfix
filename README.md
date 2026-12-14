@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-Compose%20Material%203-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-124%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-133%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-29-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
@@ -233,7 +233,7 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 | **状态** | 顶部结论卡 → 模块 / hook 组状态（生效 / 失配 / 不适用，**失配原因逐条列出**）→ 配置同步 → FCM 连接 → Google 连通性 → 通知声音 → 收到推送但没有通知 → GMS 联网策略 / 待机分组 / 电池白名单 → 反馈（复制结果 / 导出完整报告 / 查看模块日志） |
 | **应用** | 搜索 + 筛选 chips（全部 / 包含 FCM / 已放行 / 需要注意）；**自动放行开关**（放行 + excludeList 排除语义）；每行显示 FCM / 自动放行徽标、待处理问题或最近推送；详情弹层含通知、被静音的渠道、待机分组、推送次数、**平均弹出延迟**、进程状态 |
 | **时间线** | 亮灭屏、深度 Doze、网络切换、FCM 连接变化、推送事件按天分组，按类型筛选（chips 可勾选） |
-| **设置** | 推送（通知保留 / 自动开启通知）、应用（全部放行 / 清除全部）、兼容性（NoActive 检查 / 隐藏图标 / 系统版本确认 / 重启系统框架）、网络（FCM Hosts）、备份（导出 / 导入配置）、报告（打码包名，覆盖脚本正文与自查附件两份内容）、关于 |
+| **设置** | 推送（通知保留 / 自动开启通知）、应用（全部放行 / 清除全部）、兼容性（NoActive 检查 / 自适应 Wi-Fi 心跳 / 隐藏图标 / 系统版本确认 / 重启系统框架）、网络（FCM Hosts）、备份（导出 / 导入配置）、报告（打码包名，覆盖脚本正文与自查附件两份内容）、关于 |
 
 ---
 
@@ -273,6 +273,19 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 > 早期版本只禁用别名、没有 `CATEGORY_INFO` 入口，结果是隐藏图标后 LSPosed 里点不开、甚至不显示这个模块。CI 现在会断言两个入口同时存在（`Verify the app stays openable with the icon hidden`），改清单时掉了任何一个都会构建失败。
 
 磁贴图标是专门的 24dp 单色矢量（面板会自动着色），文案随状态变化：**未接通 / 正常 / 需处理 / 异常**，点击直接打开应用。
+
+### 自适应 Wi-Fi 心跳（默认关闭）
+
+有的 Wi-Fi（NAT 老化、透明代理）会把 GMS 的长连接**静默**掐掉——不返回 RST，只是没响应。system_server 把 `GCM_HB_ALARM` 批处理到最长约 313 秒才重发心跳，这段时间里状态页会显示"连接还在但发出的数据没有得到回应"，推送就晚了或丢了。开了这个开关后，模块会：
+
+1. 只在**当前是 Wi-Fi** 时会话级观察 GMS 的三个传输信号（`GCM_HB_ALARM` / `GCM_READ` / `GCM_CONN_ALARM`，来自 `PowerManagerService#acquireWakeLockInternal`）；
+2. 连续两次确认"探针发出后连接死掉、且此前空闲 ≥55 秒"才认定是静默老化，按实测死链时长选档（≥5 分钟先从 mild 起，否则直接 standard）；
+3. 确认后把**周期**心跳闹钟的投递窗口收紧到 180/85/50 秒（`AlarmManagerService#setImplLocked`），`GCM_HB_ALARM` 的 60 秒 ACK 超时闹钟不动触发时刻、只把被拉长的窗口压回 10 秒；
+4. 换 Wi-Fi、关开关都会清零重学；不读 SSID/BSSID，不落盘。
+
+移植自 [zopulus/fcmfix-coloros17](https://github.com/zopulus/fcmfix-coloros17) 的 `WifiHeartbeatPolicy` / `WifiHeartbeatFix`（策略类与其单测是原样搬运，两个 hook 点改写成我们的适配层并纳入状态页的分组上报：`wifi heartbeat wakelock` / `wifi heartbeat alarm clamp`，命中计数里另有 `wifi heartbeat tier` 与 `wifi heartbeat clamp`）。
+
+> 为什么默认关闭：它改的是系统闹钟的投递时机，只对"连接被静默老化"的网络有收益；在没有这种问题的网络上开了没有坏处但也没有意义。开启后请观察状态页这两组的"命中"，若一直为 0 说明这条路径在你的网络上没被触发。
 
 ### 配置备份
 
@@ -316,7 +329,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **124 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **133 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |

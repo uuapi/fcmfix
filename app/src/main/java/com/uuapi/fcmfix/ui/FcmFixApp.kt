@@ -140,6 +140,8 @@ interface AppActions {
     /** Optional: report whether a NoActive-style freezer is installed and how to let pushes through. */
     fun setNoActiveCompat(enabled: Boolean)
 
+    fun setAdaptiveWifiHeartbeat(enabled: Boolean)
+
     /** Hides the launcher alias; the quick settings tile stays as the way back in. */
     fun setHideIcon(enabled: Boolean)
 
@@ -190,6 +192,7 @@ interface AppActions {
         override fun setAutoEnableNotify(enabled: Boolean) = Unit
         override fun setKeepNotifications(enabled: Boolean) = Unit
         override fun setNoActiveCompat(enabled: Boolean) = Unit
+        override fun setAdaptiveWifiHeartbeat(enabled: Boolean) = Unit
         override fun setHideIcon(enabled: Boolean) = Unit
         override fun refreshHosts() = Unit
         override fun setHostsEnabled(enabled: Boolean) = Unit

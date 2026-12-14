@@ -23,6 +23,8 @@ data class ModuleConfig(
      * because most devices do not run one.
      */
     val noActiveCompat: Boolean = false,
+    /** Opt-in: clamp GMS's heartbeat alarm on Wi-Fi sessions that age silently (NAT/proxy). */
+    val adaptiveWifiHeartbeat: Boolean = false,
 ) {
     /** Same rule as ConfigSnapshot.allows in system_server. */
     fun allows(packageName: String, includeFcm: Boolean): Boolean =
@@ -65,6 +67,7 @@ object ConfigStore {
             autoEnableNotify = pref.getBoolean("autoEnableNotify", false),
             keepNotifications = pref.getBoolean("disableAutoCleanNotification", false),
             noActiveCompat = pref.getBoolean(ConfigSnapshot.NOACTIVE_COMPAT, false),
+            adaptiveWifiHeartbeat = pref.getBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, false),
         )
     }
 
@@ -80,6 +83,7 @@ object ConfigStore {
             .putBoolean("autoEnableNotify", config.autoEnableNotify)
             .putBoolean("disableAutoCleanNotification", config.keepNotifications)
             .putBoolean(ConfigSnapshot.NOACTIVE_COMPAT, config.noActiveCompat)
+            .putBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, config.adaptiveWifiHeartbeat)
             .commit()
         check(saved) { "配置写入失败" }
         if (Build.VERSION.SDK_INT < 34) return false

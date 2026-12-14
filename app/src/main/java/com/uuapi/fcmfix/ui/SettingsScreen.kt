@@ -141,6 +141,13 @@ fun SettingsScreen(
                     )
                     RowDivider()
                     SwitchRow(
+                        R.drawable.ic_refresh, "自适应 Wi-Fi 心跳",
+                        "在因 NAT/代理老化而反复静默断线的 Wi-Fi 上，按会话收紧 GMS 心跳闹钟的投递窗口（4 档自适应）。"
+                            + "默认关闭；开启后状态页会多出「wifi heartbeat」两组 hook",
+                        config?.adaptiveWifiHeartbeat == true, editable, actions::setAdaptiveWifiHeartbeat,
+                    )
+                    RowDivider()
+                    SwitchRow(
                         R.drawable.ic_settings, "隐藏桌面图标",
                         "隐藏后仍可从 LSPosed 管理器的「打开」、快捷设置磁贴「FCMFix」进入（也可用 adb shell am start -n com.uuapi.fcmfix/.MainActivity）",
                         state.hideIcon, true, actions::setHideIcon,
