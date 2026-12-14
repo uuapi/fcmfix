@@ -55,28 +55,55 @@ Signature: 自有密钥签名，指纹见 README「构建」一节
 但应用 ID、签名与版本历史均为本分支自有（不与上游共用包名，避免签名冲突）。
 ```
 
-## 配置 `XPOSED_REPO_TOKEN`
+## 镜像架构：一个 token 管所有模块
 
-这个 secret 只能是**你自己签发**的（PAT 的定义如此），CI 用的就是它。
+`XPOSED_REPO_TOKEN` 只在**本仓库**配一次，供中心镜像流水线使用
+（`.github/workflows/mirror-xposed.yml` + `mirror/modules.txt`）。模块自己的构建流水线不再碰 Xposed 仓库，
+所以**新增模块不需要再配 secret**。
 
-前提：该账号必须是 `Xposed-Modules-Repo/<applicationId>` 的**协作者**——机器人建仓后会邀请你，
-接受邀请前配了也推不上去。
+```
+模块仓库 push → 打 tag 的 GitHub release（带 APK）
+                     ↓  每 30 分钟（或手动触发）
+mirror/mirror.py  ← 读 modules.txt，逐个比对 Xposed-Modules-Repo/<appId>
+                     ↓  缺哪个补哪个
+Xposed-Modules-Repo/<appId>/releases/tag/<versionCode>-<versionName>
+```
 
-### 方式一：网页（四步，最省事）
+为什么不是"每个模块 push 后立刻镜像"：跨仓库触发需要再一个 token（鸡生蛋）。30 分钟的延迟对使用体验没有影响，
+要立刻同步时可以手动触发：
 
-1. <https://github.com/settings/tokens/new> → 勾 `repo`，有效期建议 90 天 → 生成，复制；
+```
+Actions → Mirror to Xposed repository → Run workflow
+```
+
+镜像脚本 `mirror/mirror.py` 只做幂等补差：已存在同 tag 就跳过；tag 不合规的会提示并跳过
+（Xposed 的机器人收到推送后会自己纠正 tag）。某个模块出错不影响其它模块。
+
+### 配一次 token
+
+1. <https://github.com/settings/tokens/new> → classic，勾 `repo` → 生成；
 2. 本仓库 → Settings → Secrets and variables → Actions → **New repository secret**；
-3. 名称 `XPOSED_REPO_TOKEN`，值粘贴；
-4. 随便 push 一次到 master，看 Job Summary 的「Xposed 仓库镜像」那一行。
+3. 名称 `XPOSED_REPO_TOKEN`，值粘贴。
 
-### 方式二：一条命令（token 不回显、不进日志）
+或者一条命令（token 不回显、不进日志，会先验证你在目标组织仓库里有写权限）：
 
 ```bash
 GITHUB_PAT=ghp_xxx scripts/set-xposed-secret.sh
 ```
 
-脚本会先验证"你是那个组织仓库的协作者"，不满足就停下来说明原因，然后写 secret 并复核；
-需要 `gh`，或 `pip install pynacl` 让它自己加密。
+> 权限范围：classic `repo` 覆盖"写本仓库 secret"和"往 Xposed-Modules-Repo 推 release"两件事，最省事；
+> 想最小化权限可以换 fine-grained PAT（本仓库 Secrets: write + 每个 Xposed 组织仓库 Contents: write），
+> 代价是每加一个模块都要把它加进 token 的仓库白名单。
+>
+> **到期提醒**：PAT 建议 90 天。到期后镜像会静默停摆（Job Summary 会显示 401），日历上留个提醒。
+
+### 新增一个模块（三步）
+
+1. 到 <https://modules.lsposed.org/submission> 提 `[submission] <applicationId>`，接受维护者邀请；
+2. 在 `mirror/modules.txt` 加一行：`<owner>/<repo>  <applicationId>`；
+3. 该模块的 release tag 用 `<versionCode>-<versionName>`（本仓库的 CI 已经是这样），APK 作为资产。
+
+之后中心流水线会自动补镜像，无需再配任何 secret。
 
 ## 通过之后（最容易漏的四件事）
 

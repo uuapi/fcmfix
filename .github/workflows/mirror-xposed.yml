@@ -1,0 +1,51 @@
+name: Mirror to Xposed repository
+
+# 一次配置、所有模块共用：本流水线持有 XPOSED_REPO_TOKEN，扫描 mirror/modules.txt 里每个模块
+# 的 release，把缺失的镜像成 Xposed-Modules-Repo/<applicationId>。
+#
+# 这样做的原因：Xposed 仓库要求「仓库名 = applicationId」且 tag 必须是 <versionCode>-<versionName>，
+# 而若在每个模块自己的仓库里各配一个 PAT，就是"一次劳动乘以模块数"。移到这里之后，
+# 新增模块只剩两件事：加一行配置 + 提一次 [submission] 工单。
+#
+# 为什么是定时扫而不是每个模块 push 后立刻触发：跨仓库触发需要再一个 token（鸡生蛋），
+# 而 release 晚半小时镜像对使用体验没有影响；需要立刻同步时用 workflow_dispatch。
+
+on:
+  schedule:
+    # 每 30 分钟一次；GitHub 的定时任务可能延迟，属于预期。
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions: {}   # 只需要仓库里的代码，不需要 GITHUB_TOKEN 的任何权限
+
+concurrency:
+  group: xposed-mirror
+  cancel-in-progress: false   # 两次镜像并发会重复建 release
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # 没有 token 时跳过而不是失败：只为自己构建的 fork 不应该因为这个红灯。
+      - name: Check token
+        id: token
+        env:
+          TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}
+        run: |
+          if [ -n "${TOKEN:-}" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::未配置 XPOSED_REPO_TOKEN，跳过镜像（用户仍可从 Releases 安装）"
+          fi
+
+      - name: Mirror releases
+        if: steps.token.outputs.enabled == 'true'
+        env:
+          TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}
+        run: |
+          set -o pipefail
+          python3 mirror/mirror.py | tee -a "$GITHUB_STEP_SUMMARY"

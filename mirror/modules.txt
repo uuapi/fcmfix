@@ -1,0 +1,4 @@
+# 需要镜像到 Xposed-Modules-Repo 的模块，每行一个：
+#   <owner>/<repo>  <applicationId>
+# 新增模块 = 加一行 + 到 https://modules.lsposed.org/submission 提 [submission] <applicationId>
+uuapi/fcmfix io.github.uuapi.fcmfix

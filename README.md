@@ -476,8 +476,9 @@ LSPosed 模块仓库要求**仓库名等于包名**，而 `com.*` 形式的包�
 
 仓库对包名有硬性要求：`Xposed-Modules-Repo/<applicationId>`，且反域名必须是**自己拥有的域名**
 （或改用 `io.github.<用户名>` 前缀）。本模块当前是 `com.uuapi.fcmfix`，两条路、成本与提交工单正文都写在
-[docs/lsposed-repo.md](docs/lsposed-repo.md)。CI 的镜像目标已改为**按 applicationId 推导**，
-并在 Job Summary 里直接说明"仓库不存在 / token 无权限 / 未配置 token"该怎么处理。
+[docs/lsposed-repo.md](docs/lsposed-repo.md)。镜像改成**中心流水线**（`.github/workflows/mirror-xposed.yml` + `mirror/modules.txt`）：
+一个 `XPOSED_REPO_TOKEN` 配在本仓库一次，定时扫描各模块的 release 补差镜像，
+**新增模块只需在 `modules.txt` 加一行**，不必再配 secret。
 
 ## 卸载与还原
 
