@@ -195,18 +195,61 @@ jobs:
     # builds for itself should not need a token. Deliberately never points at
     # Xposed-Modules-Repo/com.kooritea.fcmfix — that repository belongs to the upstream signing
     # key, and this build carries a different key plus a versionCode that restarts at 1.
-    - name: Check Xposed repository token
+    # The mirror target is derived from the applicationId, never hardcoded: Xposed-Modules-Repo
+    # requires the repository name to BE the package name, so a rename must not leave the mirror
+    # pointing at a repository that can never be listed.
+    - name: Check the Xposed module repository
       id: xposed
       if: github.event_name == 'push' && steps.sign.outcome == 'success' && steps.changes.outputs.src == 'true'
       env:
         TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}
+        GH_TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}
       run: |
-        if [ -n "$TOKEN" ]; then
-          echo "enabled=true" >> "$GITHUB_OUTPUT"
-        else
+        set -u
+        app_id=$(grep -oP 'applicationId\s+"\K[^"]+' app/build.gradle | head -n1)
+        repo="Xposed-Modules-Repo/$app_id"
+        echo "app_id=$app_id" >> "$GITHUB_OUTPUT"
+        echo "repo=$repo" >> "$GITHUB_OUTPUT"
+
+        summary() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+
+        if [ -z "${TOKEN:-}" ]; then
           echo "enabled=false" >> "$GITHUB_OUTPUT"
           echo "::notice::未配置 XPOSED_REPO_TOKEN，跳过 Xposed 仓库镜像发布"
+          summary "### Xposed 仓库镜像：跳过"
+          summary ""
+          summary "缺 `XPOSED_REPO_TOKEN`。它是**该仓库维护者账号**的 classic PAT（需 `contents:write`）。"
+          summary "配好之前，模块不会出现在 modules.lsposed.org（用户仍可从 Releases 安装）。"
+          exit 0
         fi
+
+        # Diagnosis instead of a silent skip: each failure mode has exactly one fix.
+        code=$(curl -s -o /tmp/repo.json -w '%{http_code}' \
+          -H "Authorization: Bearer $TOKEN" "https://api.github.com/repos/$repo")
+        if [ "$code" = "404" ]; then
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+          summary "### Xposed 仓库镜像：目标仓库不存在"
+          summary ""
+          summary "`$repo` 还不存在。到 https://modules.lsposed.org/submission 提交工单，"
+          summary "标题：`[submission] $app_id`（详见 docs/lsposed-repo.md）。机器人会创建仓库并邀请你成为维护者。"
+          exit 0
+        elif [ "$code" != "200" ]; then
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+          summary "### Xposed 仓库镜像：读取仓库失败（HTTP $code）"
+          exit 0
+        fi
+
+        push=$(python3 -c "import json;print(json.load(open('/tmp/repo.json')).get('permissions',{}).get('push',False))")
+        if [ "$push" != "True" ]; then
+          echo "enabled=false" >> "$GITHUB_OUTPUT"
+          summary "### Xposed 仓库镜像：token 没有写权限"
+          summary ""
+          summary "`$repo` 存在，但该 token 不能写。用被邀请为维护者的那个账号生成 classic PAT（contents:write）。"
+          exit 0
+        fi
+
+        echo "enabled=true" >> "$GITHUB_OUTPUT"
+        summary "### Xposed 仓库镜像：$repo（tag ${{ env.VERSION_CODE }}-${{ env.VERSION_NAME }}）"
 
     - name: Release to Xposed module repository
       if: steps.xposed.outputs.enabled == 'true'
@@ -215,7 +258,7 @@ jobs:
       continue-on-error: true
       uses: softprops/action-gh-release@v2
       with:
-        repository: Xposed-Modules-Repo/com.uuapi.fcmfix
+        repository: ${{ steps.xposed.outputs.repo }}
         token: "${{ secrets.XPOSED_REPO_TOKEN }}"
         name: "Auto Release ${{ env.VERSION_NAME }}"
         tag_name: ${{ env.VERSION_CODE }}-${{ env.VERSION_NAME }}

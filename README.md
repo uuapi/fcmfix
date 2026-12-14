@@ -462,6 +462,13 @@ LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背�
 
 ---
 
+## 上架到 LSPosed 仓库
+
+仓库对包名有硬性要求：`Xposed-Modules-Repo/<applicationId>`，且反域名必须是**自己拥有的域名**
+（或改用 `io.github.<用户名>` 前缀）。本模块当前是 `com.uuapi.fcmfix`，两条路、成本与提交工单正文都写在
+[docs/lsposed-repo.md](docs/lsposed-repo.md)。CI 的镜像目标已改为**按 applicationId 推导**，
+并在 Job Summary 里直接说明"仓库不存在 / token 无权限 / 未配置 token"该怎么处理。
+
 ## 卸载与还原
 
 卸载后不留下本模块造成的永久改动：
