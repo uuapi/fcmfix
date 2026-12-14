@@ -142,6 +142,8 @@ interface AppActions {
 
     fun setAdaptiveWifiHeartbeat(enabled: Boolean)
 
+    fun setAutoUnstopGms(enabled: Boolean)
+
     /** Hides the launcher alias; the quick settings tile stays as the way back in. */
     fun setHideIcon(enabled: Boolean)
 
@@ -193,6 +195,7 @@ interface AppActions {
         override fun setKeepNotifications(enabled: Boolean) = Unit
         override fun setNoActiveCompat(enabled: Boolean) = Unit
         override fun setAdaptiveWifiHeartbeat(enabled: Boolean) = Unit
+        override fun setAutoUnstopGms(enabled: Boolean) = Unit
         override fun setHideIcon(enabled: Boolean) = Unit
         override fun refreshHosts() = Unit
         override fun setHostsEnabled(enabled: Boolean) = Unit

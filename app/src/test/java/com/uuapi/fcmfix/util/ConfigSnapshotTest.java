@@ -24,6 +24,19 @@ public class ConfigSnapshotTest {
     }
 
     @Test
+    public void absentKeysKeepTheirNonFalseDefault() {
+        ConfigSnapshot snapshot = new ConfigSnapshot(values(Set.of(), Set.of(), false));
+        // options holds every known key, defaulting to false; the raw map is what knows better.
+        assertFalse(snapshot.options.get(ConfigSnapshot.AUTO_UNSTOP_GMS));
+        assertTrue(snapshot.optionOr(ConfigSnapshot.AUTO_UNSTOP_GMS, true));
+        assertFalse(snapshot.optionOr(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, false));
+
+        Map<String, Object> explicitOff = values(Set.of(), Set.of(), false);
+        explicitOff.put(ConfigSnapshot.AUTO_UNSTOP_GMS, false);
+        assertFalse(new ConfigSnapshot(explicitOff).optionOr(ConfigSnapshot.AUTO_UNSTOP_GMS, true));
+    }
+
+    @Test
     public void notifyJournalIsCarriedForTheUninstallRestore() {
         Map<String, Object> map = values(Set.of("a"), Set.of(), false);
         map.put(ConfigSnapshot.NOTIFY_JOURNAL, Set.of("com.example.on", "com.example.two"));

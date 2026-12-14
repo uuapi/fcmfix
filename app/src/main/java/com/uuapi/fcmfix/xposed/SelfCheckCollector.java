@@ -102,6 +102,7 @@ final class SelfCheckCollector {
         out.putInt(SelfCheck.KEY_GMS_POLICY, gmsUid < 0 ? SelfCheck.UNKNOWN : networkPolicy(gmsUid));
         out.putInt(SelfCheck.KEY_GMS_BUCKET, standbyBucket(context, GMS));
         out.putInt(SelfCheck.KEY_GMS_DOZE, dozeWhitelisted(context, GMS));
+        out.putInt(SelfCheck.KEY_GMS_STOPPED, gmsStopped(pm) ? 1 : 0);
         boolean noActiveCompat = config != null && config.noActiveCompat();
         out.putBoolean(SelfCheck.KEY_NOACTIVE_COMPAT, noActiveCompat);
         if (noActiveCompat) {
@@ -255,6 +256,16 @@ final class SelfCheckCollector {
         } finally {
             data.recycle();
             reply.recycle();
+        }
+    }
+
+    /** True when GMS carries ApplicationInfo.FLAG_STOPPED, i.e. nothing can reach it. */
+    private static boolean gmsStopped(PackageManager pm) {
+        try {
+            android.content.pm.ApplicationInfo info = pm.getApplicationInfo(GMS, 0);
+            return (info.flags & android.content.pm.ApplicationInfo.FLAG_STOPPED) != 0;
+        } catch (Throwable e) {
+            return false;
         }
     }
 

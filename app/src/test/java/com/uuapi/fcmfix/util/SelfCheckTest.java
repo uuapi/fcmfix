@@ -1,6 +1,7 @@
 package com.uuapi.fcmfix.util;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -17,6 +18,19 @@ public class SelfCheckTest {
         assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.gmsPolicy(SelfCheck.UNKNOWN).level);
         assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.gmsBucket(SelfCheck.UNKNOWN).level);
         assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.gmsDoze(SelfCheck.UNKNOWN).level);
+    }
+
+    @Test
+    public void gmsStoppedIsLoudAndSilentOtherwise() {
+        // A stopped GMS is the one state where nothing else on the page can be true.
+        SelfCheck.Verdict stopped = SelfCheck.gmsStopped(1);
+        assertNotNull(stopped);
+        assertEquals(SelfCheck.Level.FAIL, stopped.level);
+        assertTrue(stopped.text, stopped.text.contains("已停止"));
+
+        // Running normally or unknown: no row at all, this page is noisy enough.
+        assertNull(SelfCheck.gmsStopped(0));
+        assertNull(SelfCheck.gmsStopped(SelfCheck.UNKNOWN));
     }
 
     @Test

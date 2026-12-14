@@ -25,6 +25,8 @@ data class ModuleConfig(
     val noActiveCompat: Boolean = false,
     /** Opt-in: clamp GMS's heartbeat alarm on Wi-Fi sessions that age silently (NAT/proxy). */
     val adaptiveWifiHeartbeat: Boolean = false,
+    /** On by default: a force-stopped GMS receives nothing, so clearing that state is a repair. */
+    val autoUnstopGms: Boolean = true,
 ) {
     /** Same rule as ConfigSnapshot.allows in system_server. */
     fun allows(packageName: String, includeFcm: Boolean): Boolean =
@@ -68,6 +70,7 @@ object ConfigStore {
             keepNotifications = pref.getBoolean("disableAutoCleanNotification", false),
             noActiveCompat = pref.getBoolean(ConfigSnapshot.NOACTIVE_COMPAT, false),
             adaptiveWifiHeartbeat = pref.getBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, false),
+            autoUnstopGms = pref.getBoolean(ConfigSnapshot.AUTO_UNSTOP_GMS, true),
         )
     }
 
@@ -84,6 +87,7 @@ object ConfigStore {
             .putBoolean("disableAutoCleanNotification", config.keepNotifications)
             .putBoolean(ConfigSnapshot.NOACTIVE_COMPAT, config.noActiveCompat)
             .putBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, config.adaptiveWifiHeartbeat)
+            .putBoolean(ConfigSnapshot.AUTO_UNSTOP_GMS, config.autoUnstopGms)
             .commit()
         check(saved) { "配置写入失败" }
         if (Build.VERSION.SDK_INT < 34) return false

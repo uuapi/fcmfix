@@ -508,6 +508,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     override fun setAdaptiveWifiHeartbeat(enabled: Boolean) =
         updateConfig { it.copy(adaptiveWifiHeartbeat = enabled) }
 
+    override fun setAutoUnstopGms(enabled: Boolean) = updateConfig { it.copy(autoUnstopGms = enabled) }
+
     override fun acknowledgeOta() {
         OtaStore.confirm(app, Build.DISPLAY)
         mutableOtaChanged.value = false

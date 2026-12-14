@@ -56,6 +56,8 @@ data class StatusSnapshot(
     val gmsPolicy: Int = SelfCheck.UNKNOWN,
     val gmsBucket: Int = SelfCheck.UNKNOWN,
     val gmsDoze: Int = SelfCheck.UNKNOWN,
+    /** 1 when GMS is force-stopped: nothing reaches it until it is un-stopped. */
+    val gmsStopped: Int = SelfCheck.UNKNOWN,
     /** 1 when a known third-party freezer (NoActive) is installed, 0 when not. */
     val noActive: Int = SelfCheck.UNKNOWN,
     /** True when the optional NoActive-compatibility check is enabled. */
@@ -132,6 +134,7 @@ data class StatusSnapshot(
                 gmsPolicy = status.getInt(SelfCheck.KEY_GMS_POLICY, SelfCheck.UNKNOWN),
                 gmsBucket = status.getInt(SelfCheck.KEY_GMS_BUCKET, SelfCheck.UNKNOWN),
                 gmsDoze = status.getInt(SelfCheck.KEY_GMS_DOZE, SelfCheck.UNKNOWN),
+                gmsStopped = status.getInt(SelfCheck.KEY_GMS_STOPPED, SelfCheck.UNKNOWN),
                 noActive = status.getInt(SelfCheck.KEY_NOACTIVE, SelfCheck.UNKNOWN),
                 noActiveCompat = status.getBoolean(SelfCheck.KEY_NOACTIVE_COMPAT, false),
                 ringer = status.getInt(SelfCheck.KEY_RINGER, SelfCheck.UNKNOWN),

@@ -22,6 +22,11 @@ public final class ConfigSnapshot {
      * default because it changes alarm timing, and only helps networks that age connections.
      */
     public static final String ADAPTIVE_WIFI_HEARTBEAT = "adaptiveWifiHeartbeat";
+    /**
+     * On by default: a force-stopped GMS receives nothing, so no push can arrive until something
+     * un-stops it. Clearing that state is not a preference anyone holds — it is undoing damage.
+     */
+    public static final String AUTO_UNSTOP_GMS = "autoUnstopGms";
 
     /** Apps the user ticked by hand. */
     public final Set<String> allowList;
@@ -30,14 +35,17 @@ public final class ConfigSnapshot {
     public final Map<String, Boolean> options;
     /** Packages whose notifications were enabled by this module, for the uninstall restore. */
     public final Set<String> notifyJournal;
+    /** Raw values, so a key that was never written can still have a non-false default. */
+    private final Map<String, ?> raw;
 
     public ConfigSnapshot(Map<String, ?> values) {
+        raw = values;
         allowList = packageSet(values, "allowList");
         excludeList = packageSet(values, "excludeList");
         notifyJournal = packageSet(values, NOTIFY_JOURNAL);
         Map<String, Boolean> flags = new HashMap<>();
         for (String key : new String[]{"disableAutoCleanNotification", AUTO_ALLOW_FCM,
-                NOACTIVE_COMPAT, ADAPTIVE_WIFI_HEARTBEAT}) {
+                NOACTIVE_COMPAT, ADAPTIVE_WIFI_HEARTBEAT, AUTO_UNSTOP_GMS}) {
             Object value = values.get(key);
             if (value != null && !(value instanceof Boolean)) throw new IllegalArgumentException("Invalid " + key);
             flags.put(key, Boolean.TRUE.equals(value));
@@ -47,6 +55,16 @@ public final class ConfigSnapshot {
 
     public boolean autoAllowFcm() {
         return options.get(AUTO_ALLOW_FCM);
+    }
+
+    /**
+     * A switch whose "on" state is the safe default and therefore needs no stored key. Reading it
+     * through {@link #options} would return false for every key the app has not written yet, so the
+     * default has to come from the absence of the key itself.
+     */
+    public boolean optionOr(String key, boolean fallback) {
+        Object value = raw == null ? null : raw.get(key);
+        return value == null ? fallback : Boolean.TRUE.equals(value);
     }
 
     public boolean noActiveCompat() {

@@ -267,6 +267,9 @@ public abstract class XposedModule {
                         if (loaded.autoAllowFcm()) {
                             FcmPackages.ensureScanned(context);
                         }
+                        if ("android".equals(getSelfPackageName()) && isBootComplete) {
+                            ensureGmsNotStopped();
+                        }
                         if ("android".equals(getSelfPackageName())) {
                             printLog("配置已加载：手动放行 " + loaded.allowList.size()
                                     + " 个，自动放行 " + loaded.autoAllowFcm());
@@ -288,6 +291,57 @@ public abstract class XposedModule {
             loadConfigThread.start();
         } else {
             loadConfigPending = true;
+        }
+    }
+
+    /**
+     * Undoes a force-stop of GMS. Nothing can reach a stopped package — no broadcast, no job — so the
+     * whole delivery chain is dead before any gate is consulted, and every other diagnosis on the
+     * status page becomes a red herring.
+     */
+    private static void ensureGmsNotStopped() {
+        if (!"android".equals(getSelfPackageName()) || context == null) return;
+        // Static context: read the snapshot directly instead of the instance helper.
+        ConfigSnapshot snapshot = config;
+        if (snapshot != null && !snapshot.optionOr(ConfigSnapshot.AUTO_UNSTOP_GMS, true)) return;
+        try {
+            android.content.pm.ApplicationInfo info =
+                    context.getPackageManager().getApplicationInfo("com.google.android.gms", 0);
+            if ((info.flags & android.content.pm.ApplicationInfo.FLAG_STOPPED) == 0) return;
+            if (clearStoppedState("com.google.android.gms", 0)) {
+                printLog("GMS 处于「已停止」状态，已撤销（否则任何推送都到不了）", true);
+            }
+        } catch (Throwable e) {
+            logOnce("GMS stopped-state check failed: " + e);
+        }
+    }
+
+    /**
+     * PackageManagerInternal#setPackageStoppedState is the same call "am force-stop" reverses;
+     * IPackageManager#setPackageStoppedState is the public-hidden fallback. Both are reached
+     * reflectively because neither is in the SDK.
+     */
+    private static boolean clearStoppedState(String packageName, int userId) {
+        try {
+            Class<?> internal = Class.forName("android.content.pm.PackageManagerInternal");
+            Object service = Class.forName("com.android.server.LocalServices")
+                    .getMethod("getService", Class.class).invoke(null, internal);
+            if (service != null) {
+                internal.getMethod("setPackageStoppedState", String.class, boolean.class, int.class)
+                        .invoke(service, packageName, false, userId);
+                return true;
+            }
+        } catch (Throwable ignored) {
+            // Fall through to the binder interface.
+        }
+        try {
+            Object pm = Class.forName("android.app.AppGlobals").getMethod("getPackageManager").invoke(null);
+            pm.getClass().getMethod("setPackageStoppedState", String.class, boolean.class, int.class)
+                    .invoke(pm, packageName, false, userId);
+            return true;
+        } catch (Throwable e) {
+            printLog("Cannot clear the stopped state of " + packageName + ": " + e);
+            return false;
         }
     }
 
@@ -500,6 +554,9 @@ public abstract class XposedModule {
 
     /** Self-check reads other services over Binder; keep it off system_server's main thread. */
     private static void answerSelfCheck(BroadcastReceiver.PendingResult pending, String onlyPackage) {
+        // The user is looking at the status page: if GMS is force-stopped, every row below is about
+        // to be meaningless, so clear that first (the app re-queries right after).
+        ensureGmsNotStopped();
         new Thread(() -> {
             try {
                 Bundle extras = addHookStatus(pending.getResultExtras(true), false);

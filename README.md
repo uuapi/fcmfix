@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-Compose%20Material%203-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-146%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-148%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-29-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
@@ -112,6 +112,7 @@ ColorOS/OxygenOS 16 把冷启动拦截从旧的 `shouldPreventSendReceiverReal` 
 | stopped（划掉 / 刚重启） | **本模块** `BroadcastFix` 补 flag 唤醒 |
 | 冻结（后台被压制） | 压制模块自身的 FCM 救援（如 NoActive `receiveFCM`），或将其加入白名单 |
 | GMS 网络不通（DNS 污染 / 5228 封禁） | 网络层解决（代理，或本模块的 FCM Hosts 优选） |
+| 一条推送都收不到，且 GMS 被"强制停止"过 | **没有任何广播能到达 stopped 的应用**，链路在第一步就断。模块会在开机与每次自查时自动解除该状态（设置 → 兼容性可关闭）；状态页会顶格显示「GMS 处于「已停止」状态」 |
 | 443 不通（拿不到 token） | 网络层解决；状态页「Google 连通性」会直接指出 |
 
 ---
@@ -233,7 +234,7 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 | **状态** | 顶部结论卡 → 模块 / hook 组状态（生效 / 失配 / 不适用，**失配原因逐条列出**）→ 配置同步 → FCM 连接 → Google 连通性 → 通知声音 → 收到推送但没有通知 → GMS 联网策略 / 待机分组 / 电池白名单 → 反馈（复制结果 / 导出完整报告 / 查看模块日志） |
 | **应用** | 搜索 + 筛选 chips（全部 / 包含 FCM / 已放行 / 需要注意）；**自动放行开关**（放行 + excludeList 排除语义）；每行显示 FCM / 自动放行徽标、待处理问题或最近推送；详情弹层含通知、被静音的渠道、待机分组、推送次数、**平均弹出延迟**、进程状态 |
 | **时间线** | 亮灭屏、深度 Doze、网络切换、FCM 连接变化、推送事件按天分组，按类型筛选（chips 可勾选） |
-| **设置** | 推送（通知保留 / 自动开启通知）、应用（全部放行 / 清除全部）、兼容性（NoActive 检查 / 自适应 Wi-Fi 心跳 / 隐藏图标 / 系统版本确认 / 重启系统框架）、网络（FCM Hosts）、备份（导出 / 导入配置）、报告（打码包名，覆盖脚本正文与自查附件两份内容）、关于 |
+| **设置** | 推送（通知保留 / 自动开启通知）、应用（全部放行 / 清除全部）、兼容性（NoActive 检查 / 自动解除 GMS 停止 / 自适应 Wi-Fi 心跳 / 隐藏图标 / 系统版本确认 / 重启系统框架）、网络（FCM Hosts）、备份（导出 / 导入配置）、报告（打码包名，覆盖脚本正文与自查附件两份内容）、关于 |
 
 ---
 
@@ -302,6 +303,16 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 
 > 为什么默认关闭：它改的是系统闹钟的投递时机，只对"连接被静默老化"的网络有收益；在没有这种问题的网络上开了没有坏处但也没有意义。开启后请观察状态页这两组的"命中"，若一直为 0 说明这条路径在你的网络上没被触发。
 
+### GMS 被"强制停止"时自动解除
+
+被 `force-stop` 的应用收不到任何广播、不跑任何 job —— 这与"闸门拦截"完全不同，它在闸门之前就已经失败了，所以推送全丢、而其它诊断项全部失真（"没有连接""没命中"都只是结果）。模块会：
+
+- 在**每次自查**（打开状态页/刷新）和**开机配置加载完成**时检查 `ApplicationInfo.FLAG_STOPPED`；
+- 命中就调用 `PackageManagerInternal#setPackageStoppedState(pkg, false, user)`（`am force-stop` 的逆操作，取不到时退回 `IPackageManager` 同名接口）并记一条日志；
+- 状态页在这种情况下会在 GMS 检查项之前顶格显示 FAIL：「GMS 处于「已停止」状态」，并说明点一次修复即可。
+
+开关：设置 → 兼容性 → **自动解除 GMS 的「已停止」状态**，**默认开启**——它不是用户偏好，而是对别人造成的损坏的撤销（若你确实要长期冻结 GMS，把它关掉）。因为这是"默认开"的键，`ConfigSnapshot.optionOr` 用**键是否存在**来决定默认值：旧配置里没有这个键时必须按开启处理，不能按 false。
+
 ### 配置备份
 
 设置 → 备份 → 导出配置 / 导入配置。纯文本格式，含放行列表、排除列表、全部开关与 hosts 数据源：
@@ -344,7 +355,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **146 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **148 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |

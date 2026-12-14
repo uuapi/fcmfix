@@ -141,6 +141,12 @@ fun SettingsScreen(
                     )
                     RowDivider()
                     SwitchRow(
+                        R.drawable.ic_guide, "自动解除 GMS 的「已停止」状态",
+                        "被强制停止的 GMS 收不到任何广播，推送在第一步就断了。开启后开机与每次自查都会检测并解除它（默认开启）",
+                        config?.autoUnstopGms != false, editable, actions::setAutoUnstopGms,
+                    )
+                    RowDivider()
+                    SwitchRow(
                         R.drawable.ic_refresh, "自适应 Wi-Fi 心跳",
                         "在因 NAT/代理老化而反复静默断线的 Wi-Fi 上，按会话收紧 GMS 心跳闹钟的投递窗口（4 档自适应）。"
                             + "默认关闭；开启后状态页会多出「wifi heartbeat」两组 hook",

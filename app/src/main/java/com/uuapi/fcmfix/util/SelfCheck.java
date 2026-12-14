@@ -23,6 +23,8 @@ public final class SelfCheck {
     public static final String KEY_GMS_POLICY = "check.gmsPolicy";
     public static final String KEY_GMS_BUCKET = "check.gmsBucket";
     public static final String KEY_GMS_DOZE = "check.gmsDoze";
+    /** 1 when GMS is in the "stopped" state: it can receive nothing until something un-stops it. */
+    public static final String KEY_GMS_STOPPED = "check.gmsStopped";
     /** 1 when a known third-party freezer (NoActive) is installed, 0 when not. */
     public static final String KEY_NOACTIVE = "check.noActive";
     /** True when the optional NoActive-compatibility check is enabled in the module app. */
@@ -145,6 +147,18 @@ public final class SelfCheck {
         String text = bucketName(bucket) + "（" + bucket + "）";
         if (bucket <= 30) return new Verdict(Level.OK, text, null);
         return new Verdict(Level.FAIL, text, "GMS 被系统降级，后台联网和任务会被推迟。重启后再看，仍是这样请导出报告反馈");
+    }
+
+    /**
+     * A force-stopped GMS receives no broadcasts and runs no jobs, so every push is lost before any
+     * gate is even involved. Returns null when GMS is running normally: a row that always says "OK"
+     * is noise, while this state must be loud.
+     */
+    public static Verdict gmsStopped(int state) {
+        if (state != 1) return null;
+        return new Verdict(Level.FAIL, "GMS 处于「已停止」状态",
+                "被强制停止的应用收不到任何广播，推送在这一步就断了；"
+                        + "点一次「修复」即可解除（本模块也会在开机后自动解除）");
     }
 
     public static Verdict gmsDoze(int state) {
