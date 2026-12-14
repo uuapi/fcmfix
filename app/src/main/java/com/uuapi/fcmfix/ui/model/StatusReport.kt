@@ -279,14 +279,15 @@ class StatusReport private constructor(
                 add(Level.UNKNOWN, "系统检查", "需要 Android 14 及以上", null)
             } else {
                 for ((process, label) in StatusSnapshot.PROCESSES) addHookRow(process, label)
-            // A rejected config key keeps the previous snapshot in effect; say why, instead of
-            // leaving the cause only in logcat.
+            }
+            // Outside the branch above: a rejected config key keeps the previous snapshot in
+            // effect, and saying why must not depend on the SDK check (it used to sit inside the
+            // else block, so the reason was silently dropped on Android 13 and older).
             status.configError?.let {
                 add(
                     Level.FAIL, "配置读取", "系统框架读取配置失败：$it",
                     "在 FCMFix 里重新勾选一次应用；仍失败请重启手机",
                 )
-            }
             }
             if (status.answered) addConfigRows()
 
