@@ -48,6 +48,22 @@ public class ConflictScanTest {
     }
 
     @Test
+    public void bindhostsWinsEvenWhenTheMountTableLooksEmpty() {
+        // overlayfs / kernel umount + injection / nomount injection: no mount at
+        // /system/etc/hosts, yet bindhosts still supplies the file. Presence decides, not mounts.
+        HostsConflict.Result overlayMode = HostsConflict.classify(
+                null, Collections.emptyList(), true, 0, OURS);
+        assertEquals(HostsConflict.Owner.ANOTHER, overlayMode.owner);
+        assertEquals("bindhosts", overlayMode.label);
+
+        // Even if our own file is mounted right now: it only won this boot, and next boot is a toss.
+        HostsConflict.Result oursMounted = HostsConflict.classify(
+                "/data/adb/fcmfix/hosts", Collections.emptyList(), true, 0, OURS);
+        assertEquals(HostsConflict.Owner.ANOTHER, oursMounted.owner);
+        assertEquals("bindhosts", oursMounted.label);
+    }
+
+    @Test
     public void namesTheModuleThatShipsAHostsFile() {
         HostsConflict.Result result = HostsConflict.classify(
                 "/data/adb/modules/adblock/system/etc/hosts", Collections.emptyList(), false, 0, OURS);

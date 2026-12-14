@@ -69,9 +69,16 @@ object HostsManager {
         val adBlock = RootShell.run(
             "grep -c -E '^(0\\.0\\.0\\.0|127\\.0\\.0\\.1)[[:space:]]' $TARGET 2>/dev/null || echo 0",
         ).output.trim().toIntOrNull() ?: 0
-        // Installed but disabled in the manager: the data dir survives, yet it will not mount.
+        // bindhosts is armed when either its module dir or its persistent data dir exists and the
+        // module is neither disabled nor queued for removal. Its hosts file lives in the module dir
+        // (/data/adb/modules/bindhosts/system/etc/hosts) and it can deliver it by bind mount,
+        // overlayfs, kernel umount + injection or nomount injection — so existence, not the mount
+        // table, is what decides ownership.
         val bindhosts = RootShell.run(
-            "[ -d /data/adb/bindhosts ] && [ ! -f /data/adb/modules/bindhosts/disable ] && echo yes || true",
+            "if [ -d /data/adb/modules/bindhosts ] || [ -d /data/adb/bindhosts ]; then " +
+                "  [ -f /data/adb/modules/bindhosts/disable ] || [ -f /data/adb/modules/bindhosts/remove ] " +
+                "    || echo yes; " +
+                "fi; true",
         ).output.trim() == "yes"
         return Owner(
             mountedFrom = mounted,

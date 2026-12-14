@@ -47,6 +47,12 @@ public final class HostsConflict {
      */
     public static Result classify(String mountedFrom, Collection<String> moduleHostsFiles,
                                   boolean bindhostsDir, int adBlockLines, String ourDir) {
+        // bindhosts first, and independent of any mount evidence: besides a plain bind mount it can
+        // work through overlayfs, kernel umount + injection, or "nomount" metamodule injection
+        // (bindhosts/bindhosts, module/post-fs-data.sh). In those modes /proc/self/mounts shows
+        // nothing at /system/etc/hosts, so a mount-source check alone calls the device free and we
+        // would mount over a file another module is still supplying.
+        if (bindhostsDir) return new Result(Owner.ANOTHER, "bindhosts");
         if (mountedFrom != null && isOurs(mountedFrom, ourDir)) {
             return new Result(Owner.OURS, null);
         }
@@ -54,9 +60,8 @@ public final class HostsConflict {
         if (mountedFrom != null && !mountedFrom.trim().isEmpty()) {
             return new Result(Owner.ANOTHER, labelFor(mountedFrom, bindhostsDir, adBlockLines));
         }
-        // Nothing mounted, but a module ships a hosts file or bindhosts is installed: it will win at
-        // the next boot, so enabling ours now only creates the same coin toss later.
-        if (bindhostsDir) return new Result(Owner.ANOTHER, "bindhosts");
+        // Nothing mounted, but a module ships a hosts file: it will win at the next boot, so
+        // enabling ours now only creates the same coin toss later.
         if (moduleHostsFiles != null && !moduleHostsFiles.isEmpty()) {
             return new Result(Owner.ANOTHER, labelFor(moduleHostsFiles.iterator().next(), false, 0));
         }

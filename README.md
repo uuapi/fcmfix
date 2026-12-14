@@ -258,11 +258,11 @@ Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛�
 | 判定 | 依据 | 为什么需要 |
 |---|---|---|
 | 挂载来源不是我们 | `/proc/self/mounts` 里 `/system/etc/hosts` 的源 | 最权威：谁在挂载就是谁说了算 |
-| bindhosts 已安装 | `/data/adb/bindhosts/` 目录 | **v2 的列表在 `/data/adb/bindhosts/hosts`，不在 `/data/adb/modules/*` 里**，只看模块目录会漏掉它 |
+| bindhosts 已启用 | `/data/adb/modules/bindhosts` 或 `/data/adb/bindhosts` 存在，且未被 `disable`/`remove` | 它的 hosts 在 `/data/adb/modules/bindhosts/system/etc/hosts`；除普通 bind mount 外还能走 **overlayfs / kernel umount+injection / nomount 注入**，后几种在 `/proc/self/mounts` 里**看不到** `/system/etc/hosts`，所以只查挂载表会把设备误判为空闲 |
 | 启用的模块自带 hosts | `/data/adb/modules/*/system/etc/hosts`（跳过带 `disable` 的） | 它下次开机会挂上来 |
 | 文件里有去广告条目 | `0.0.0.0` / `127.0.0.1` 行数 | 没有模块目录也能看出已被接管 |
 
-拒绝时的提示会给出**具体的接管者**（`bindhosts` / `hosts 模块 <id>` / 路径 / `去广告条目（N 行）`），并说明该把 mtalk 条目加进谁的列表。
+这条判定**优先于挂载检查**：即使当前是我们的文件挂在上面（这个开机我们赢了），只要 bindhosts 处于启用状态就算冲突——否则每次开机谁赢是随机的。拒绝时的提示会给出**具体的接管者**（`bindhosts` / `hosts 模块 <id>` / 路径 / `去广告条目（N 行）`），并说明该把 mtalk 条目加进谁的列表。
 
 **修复而不是硬抢**：开机脚本现在自己也会检查——`/proc/self/mounts` 里目标已被别人挂着时**跳过挂载**，并把原因写进 `/data/adb/fcmfix/conflict.log`；立即生效的那次启用同样只在"目标空闲或本来就是我们的"才 `umount` 后重挂。这样即使你先开了本模块、后来又装了 bindhosts，也不会出现"每次开机谁赢随机"的拉锯。
 
