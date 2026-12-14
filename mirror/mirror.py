@@ -26,7 +26,9 @@ API = "https://api.github.com"
 TARGET_ORG = "Xposed-Modules-Repo"
 TOKEN = os.environ.get("TOKEN", "").strip()
 DRY_RUN = os.environ.get("DRY_RUN", "").lower() in {"1", "true", "yes"}
-CONFIG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "modules.txt")
+HERE = os.path.dirname(os.path.abspath(__file__))
+CONFIG = os.path.join(HERE, "modules.txt")
+DESCRIPTIONS = os.path.join(HERE, "descriptions")
 
 
 def request(method: str, url: str, *, body: bytes | None = None, content_type: str = "application/json"):
@@ -155,6 +157,62 @@ def mirror(module_repo: str, app_id: str) -> bool:
     return True
 
 
+def put_file(repo: str, path: str, text: str, message: str) -> bool:
+    """Create or update a file in the module repository; no-op when the content already matches."""
+    import base64
+
+    status, current = request("GET", f"{API}/repos/{repo}/contents/{path}")
+    sha = None
+    if status == 200 and isinstance(current, dict):
+        try:
+            existing = base64.b64decode(current.get("content", "")).decode("utf-8")
+        except Exception:
+            existing = None
+        if existing == text:
+            return False
+        sha = current.get("sha")
+    elif status != 404:
+        print(f"  读取 {repo}/{path} 失败：HTTP {status}")
+        return False
+
+    payload = {
+        "message": message,
+        "content": base64.b64encode(text.encode()).decode(),
+    }
+    if sha:
+        payload["sha"] = sha
+    status, _ = request("PUT", f"{API}/repos/{repo}/contents/{path}", body=json.dumps(payload).encode())
+    if status not in (200, 201):
+        print(f"  写入 {repo}/{path} 失败：HTTP {status}")
+        return False
+    print(f"  {path} 已{'更新' if sha else '创建'}")
+    return True
+
+
+def sync_docs(app_id: str) -> None:
+    """
+    A module repository is only shown when it has a SUMMARY and a README, and the repository
+    description is used as the module name. SUMMARY/README are files and can be written through the
+    API; the description is repository metadata, which the maintainer has to set in the browser
+    (Xposed's submission README says the API cannot update it).
+    """
+    source = os.path.join(DESCRIPTIONS, app_id + ".txt")
+    if not os.path.exists(source):
+        print(f"  没有 {app_id}.txt，跳过 SUMMARY/README 同步")
+        return
+    with open(source, encoding="utf-8") as handle:
+        text = handle.read()
+    summary, _, readme = text.partition("\n")
+
+    target = f"{TARGET_ORG}/{app_id}"
+    if DRY_RUN:
+        print(f"  [dry-run] 会同步 SUMMARY（{len(summary.strip())} 字）与 README.md（{len(readme)} 字）")
+    else:
+        put_file(target, "SUMMARY", summary.strip() + "\n", f"docs: summary for {app_id}")
+        put_file(target, "README.md", readme.strip() + "\n", f"docs: readme for {app_id}")
+    print(f"  仓库描述需在网页设置：{summary.strip()}")
+
+
 def main() -> int:
     if not TOKEN and not DRY_RUN:
         print("缺 TOKEN：请设置环境变量 TOKEN（需要能写 Xposed-Modules-Repo 的 PAT）", file=sys.stderr)
@@ -169,6 +227,7 @@ def main() -> int:
         try:
             if mirror(module_repo, app_id):
                 mirrored += 1
+            sync_docs(app_id)
         except Exception as error:  # 一个模块出错不能拖垮其它模块
             print(f"  {module_repo} 处理失败：{error}")
     print(f"\n本次镜像 {mirrored} 个模块" + ("（dry-run）" if DRY_RUN else ""))
