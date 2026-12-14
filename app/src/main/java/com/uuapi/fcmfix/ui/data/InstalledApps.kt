@@ -25,8 +25,10 @@ object InstalledApps {
     @Suppress("DEPRECATION") // The flag overloads need API 33; minSdk is 29.
     fun scan(pm: PackageManager): List<InstalledApp> {
         val apps = ArrayList<InstalledApp>()
-        val flags = PackageManager.GET_RECEIVERS or PackageManager.MATCH_DISABLED_COMPONENTS or
-            PackageManager.MATCH_UNINSTALLED_PACKAGES
+        // No MATCH_UNINSTALLED_PACKAGES: it also returns apps that were uninstalled but kept their
+        // data (or exist only for another user), and those showed up in the list as if they could
+        // be allowlisted — nothing would ever deliver to them.
+        val flags = PackageManager.GET_RECEIVERS or PackageManager.MATCH_DISABLED_COMPONENTS
         for (info in pm.getInstalledPackages(flags)) {
             val appInfo = info.applicationInfo
             val label = appInfo?.loadLabel(pm)?.toString() ?: info.packageName

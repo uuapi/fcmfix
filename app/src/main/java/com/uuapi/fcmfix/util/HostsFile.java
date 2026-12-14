@@ -97,17 +97,20 @@ public final class HostsFile {
         if (value.contains("%") || value.contains("/")) return false;
         if (value.indexOf("::") != value.lastIndexOf("::")) return false;
         String[] groups = value.split(":", -1);
-        int empty = 0;
+        // An address has at most eight 16-bit groups; "::" may stand for one or more of them, so a
+        // fully written address must have exactly eight and a compressed one at most eight plus the
+        // empty slot the "::" expands to. 1:2:3:4:5:6:7:8:9 used to pass this check.
+        if (groups.length > (value.contains("::") ? 9 : 8)) return false;
+        int filled = 0;
         for (String group : groups) {
-            if (group.isEmpty()) {
-                empty++;
-                continue;
-            }
+            if (group.isEmpty()) continue;
             if (group.length() > 4) return false;
             for (int i = 0; i < group.length(); i++) {
                 if (Character.digit(group.charAt(i), 16) < 0) return false;
             }
+            filled++;
         }
-        return empty <= 2;
+        if (value.contains("::")) return filled <= 7;
+        return filled == 8;
     }
 }

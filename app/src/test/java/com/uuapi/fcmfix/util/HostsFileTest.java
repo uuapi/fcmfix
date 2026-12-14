@@ -43,6 +43,12 @@ public class HostsFileTest {
         assertTrue(HostsFile.isIpv6("2607:f8b0:4004:c1d::bc"));
         assertFalse(HostsFile.isIpv6("2607:f8b0::1::2"));
         assertFalse(HostsFile.isIpv6("2607:f8b0:4004:c1d::bc%wlan0"));
+        // Nine groups and over-compressed forms are not addresses.
+        assertFalse(HostsFile.isIpv6("1:2:3:4:5:6:7:8:9"));
+        assertFalse(HostsFile.isIpv6("1:2:3:4:5:6:7:8::"));
+        assertTrue(HostsFile.isIpv6("1:2:3:4:5:6:7:8"));
+        assertTrue(HostsFile.isIpv6("::1"));
+        assertTrue(HostsFile.isIpv6("::"));
     }
 
     @Test
