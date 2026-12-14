@@ -480,7 +480,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 
 - **多用户 / 应用分身**：推送链路的豁免按 UID 解析，SoC 分身（ColorOS MultiApp，用户 999）里的同名应用会拿到自己的 UID，不再只惠及主用户（移植自 ColorOS 版 `b1e894b`）。**诊断仍只覆盖当前用户**：状态页/报告里的通知、待机分组等查询走用户 0，分身的这些行看不到。
 - **系统框架启动完成前不介入**：hook 依据 `sys.boot_completed` 放行（旧版本是固定 `sleep 60`，解锁后的第一分钟全部不生效）；属性 180 秒内没有变为 `1` 时按已完成处理，并在模块日志里写明。
-- **电池侧 hook 需要勾选「电池」作用域**，否则那 4 组不会加载，状态页也不会显示它们（不是故障，但也不会报错）。
+- **电池侧 hook 需要勾选「电池」作用域**，否则那 4 组不会加载，状态页也不会出现「电池 Hook」这一行（勾了才上报，属于可选增强，不是故障）。
 - **Android 10（minSdk 29）上「通知保留」不会生效**：`cancelAllNotificationsInt` 只有 API 30+ 的参数位，该组会以 `hook error` 出现并保持系统原行为。
 - **有 2 组 hook 不进状态页**：`OplusProxyFix` 的 `shouldProxy` 与 `unfreezeIfNeed` 走的是 `try/catch` 装法而不是 `runHook`，失配只在 logcat 里可见，状态页的"N 项生效"不包含它们。Hans 的 `registerGmsRestrictObserver` / `updateGmsRestrict` / `isGoogleRestricInfoOn` 归 `OplusGoogleServiceFix` 独占（以前两边都挂过一份，后挂的那份在 Xposed 语义下永远不会执行，却照样报"生效"）。
 - 部分框架（模拟器上实测 LSPosed v2.0.0）的 hook 侧远程配置有内存缓存，修改放行后系统框架可能读到旧值——状态页「配置同步」会显示不一致，重启手机后恢复。
