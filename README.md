@@ -402,11 +402,11 @@ allow=com.example.app
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **188 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码 |
+| 单元测试 | **191 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
-| 版本号 | 由 tag 驱动（`git tag --list '[0-9]*-*'` 取最大 + 1），`versionName` 为时间戳 + commit；两者都通过 `-PfcmfixVersionCode` / `-PfcmfixVersionName` 传给 Gradle，`build.gradle` 不再留硬编码版本号（本地构建回退 `1` / `dev-local`） |
+| 版本号 | 自 **1.0.0** 起 `versionName` 读根目录 `VERSION`（语义化版本，发版手动递增）；`versionCode` 仍由 tag 驱动（`git tag --list '[0-9]*-*'` 取最大 + 1）。两者通过 `-PfcmfixVersionCode` / `-PfcmfixVersionName` 传给 Gradle，`build.gradle` 不留硬编码版本号（本地构建回退 `1` / `dev-local`）；release tag 为 `<versionCode>-<versionName>` |
 | 签名 | CI 用 [`uuapi/apkautosign@v1`](https://github.com/uuapi/apkautosign)，密钥只存在于 runner 临时目录；`SIGNING_CERT_SHA256` 指纹不符直接失败 |
 | 发布说明 | `generate_release_notes: true`，按 commit 自动生成 |
 
@@ -462,26 +462,26 @@ SHA-256：`BC:92:25:AC:F2:31:79:C2:E5:A5:CA:96:79:83:CD:6D:59:57:A9:85:26:CC:C3:
 
 ## 发布到 LSPosed 仓库
 
-LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背后是**一个模块一个 GitHub 仓库**：`Xposed-Modules-Repo/<applicationId>`。所以"能在仓库里搜到"需要两件事，只发自己仓库的 release 是不够的。
+LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背后是**一个模块一个 GitHub 仓库**：`Xposed-Modules-Repo/<applicationId>`。本模块的 applicationId 是 `io.github.uuapi.fcmfix`，对应仓库为 <https://github.com/Xposed-Modules-Repo/io.github.uuapi.fcmfix>。
 
-> **当前状态（2026-12-13）：暂不在 LSPosed 仓库里，请从 [Releases](https://github.com/uuapi/fcmfix/releases) 下载安装。**
-> `com.uuapi.*` 需要 `uuapi.com` 根域的 TXT 校验，该域名不归本仓库维护者所有，Bot 已拒绝（issue #3135）。当天曾按 Bot 建议把 applicationId 改成 `io.github.uuapi.fcmfix` 并成功拿到仓库（issue #3137），但换 id 等于换应用、会让现有用户全部卸载重装，权衡后**已回退到 `com.uuapi.fcmfix`**。等域名校验问题解决（自有域名，或维护方人工放行）再启用下面的流程。
+**版本规则（自 1.0.0 起）**：
 
-**一次性开通**（前提是能通过反向域名校验）：
+- 面向用户的版本号写在仓库根目录 [`VERSION`](VERSION)，采用语义化版本（如 `1.0.0`），发版时手动递增；CI 构建时会把它注入 APK 的 `versionName`。
+- `versionCode` 继续由既有 release tag 递增（取最大 `<code>-*` 的 code + 1）；release tag 保持 LSPosed 要求的 `<versionCode>-<versionName>`（1.0.0 对应 `39-1.0.0`），资产为同一份已签名 APK。
+- 1.0.0 之前的版本使用「日期_短 commit」作为 `versionName`，无需追溯改名。
 
-1. 打开 <https://modules.lsposed.org/submission>，选 **I'd like to Submit a new package**，Package name 填 `com.uuapi.fcmfix`，说明里写模块用途 + 源码地址（可附 <https://github.com/uuapi/fcmfix/releases> 证明已有公开版本），提交会跳转到 `Xposed-Modules-Repo/submission` 的预填 Issue；
-2. 等 `XposedBot` 建好 `Xposed-Modules-Repo/com.uuapi.fcmfix` 并邀请你（邮件标题 `XposedBot invited you to Xposed-Modules-Repo/com.uuapi.fcmfix`），把角色确认为 **Admin**（只有 maintain 改不了仓库 description，而 description 非空是上架条件）；
-3. 反向域名校验：在 `uuapi.com` 根域加一条 TXT 记录，值就是 `lsposed-modules-repo-verification=uuapi`（Bot 会核对）。没有这个域名就只能走人工申诉 <https://modules.lsposed.org/submission?type=appeal>。
-
-**之后每次发版**（本仓库 CI 已接好，不需要手工传包）：
+**发布流程**（CI 已接好，不需要手工传包）：
 
 | 步骤 | 内容 |
 |---|---|
-| Secret | `XPOSED_REPO_TOKEN`：维护 `Xposed-Modules-Repo/com.uuapi.fcmfix` 的账号的 classic PAT，对该仓库有 `contents: write`。没配时 CI 只跳过这一步，不失败 |
-| 触发 | 正常 `push` 到 `master`（改动落在 `app/src/**`、`app/build.gradle`、`gradle.properties`），签名成功即自动同步 |
-| 产物 | 同一份已签名 APK，tag 仍是 `versionCode-versionName`——LSPosed 仓库要求的就是这个格式，且必须带 apk 资产 |
+| Secret | `XPOSED_REPO_TOKEN`：维护 `Xposed-Modules-Repo/io.github.uuapi.fcmfix` 且有 `contents: write` 的 PAT；未配置时只跳过镜像，不影响本仓库 release |
+| 触发 | 正常 `push` 到 `master`（改动落在 `app/src/**`、`app/build.gradle`、`gradle.properties` 或 `VERSION`），签名成功即自动发布 release |
+| 镜像 | release 发布后触发 `.github/workflows/mirror-xposed.yml`，由 `mirror/mirror.py` 把同一份 APK 同步到 `Xposed-Modules-Repo/io.github.uuapi.fcmfix`；另有每 30 分钟兜底扫描和手动 dispatch |
+| 上架条件 | 目标仓库的 **description 非空**（模块显示名）、有 `SUMMARY` 与 `README.md`、至少有一个带 APK 的合规 tag release |
 
-> 不要往 `Xposed-Modules-Repo/com.kooritea.fcmfix` 发：那是上游的签名密钥，本分支换过密钥、versionCode 又从 1 起，发过去等于给上游用户一个装不上的"新版本"。
+> 首次提交工单见 `Xposed-Modules-Repo/submission` 的 `[submission] io.github.uuapi.fcmfix`。仓库 description 需在网页上设置（机器人建仓后维护者为 maintain 角色，API 无足够权限修改仓库元数据）；`SUMMARY` / `README.md` 由镜像脚本从 `mirror/descriptions/io.github.uuapi.fcmfix.txt` 同步。
+>
+> 不要往 `Xposed-Modules-Repo/com.kooritea.fcmfix` 发：那是上游的签名密钥，本分支换过密钥、versionCode 体系独立，发过去等于给上游用户一个装不上的「新版本」。
 
 ---
 
@@ -495,13 +495,9 @@ LSPosed 模块仓库要求**仓库名等于包名**，而 `com.*` 形式的包�
 卸载旧版 → 安装新版 → 导入配置 → 重启）。新版会在状态页顶部自动警告"旧版仍安装"，因为两个模块同时加载
 会把同一批 hook 各装一遍、且两套配置互不相通。
 
-## 上架到 LSPosed 仓库
+## 模块仓库镜像
 
-仓库对包名有硬性要求：`Xposed-Modules-Repo/<applicationId>`，且反域名必须是**自己拥有的域名**
-（或改用 `io.github.<用户名>` 前缀）。本模块当前是 `com.uuapi.fcmfix`，两条路、成本与提交工单正文都写在
-[docs/lsposed-repo.md](docs/lsposed-repo.md)。镜像改成**中心流水线**（`.github/workflows/mirror-xposed.yml` + `mirror/modules.txt`）：
-一个 `XPOSED_REPO_TOKEN` 配在本仓库一次，定时扫描各模块的 release 补差镜像，
-**新增模块只需在 `modules.txt` 加一行**，不必再配 secret。
+镜像走中心流水线（`.github/workflows/mirror-xposed.yml` + `mirror/modules.txt`）：一个 `XPOSED_REPO_TOKEN` 配在本仓库一次，发布后触发并把缺失的 release 补到 `Xposed-Modules-Repo/<applicationId>`；`mirror/modules.txt` 当前为 `uuapi/fcmfix io.github.uuapi.fcmfix`。历史方案与包名规则见 [docs/lsposed-repo.md](docs/lsposed-repo.md)。
 
 ## 卸载与还原
 
