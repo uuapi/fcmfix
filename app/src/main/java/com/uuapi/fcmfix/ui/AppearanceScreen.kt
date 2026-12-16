@@ -283,70 +283,18 @@ private fun DropdownRow(
     leading: (@Composable () -> Unit)? = null,
     leadingSize: Dp = 24.dp,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        ListRow(
-            leading = leading ?: icon?.let { { StyleRowIcon(it) } },
-            leadingSize = leadingSize,
-            headline = { RowTitle(title) },
-            supporting = summary?.let { { RowSummary(it) } },
-            trailing = {
-                // The menu is anchored to the trailing value, so it opens on the right where the
-                // user is looking/tapping instead of jumping to the row's left edge.
-                Box {
-                    Text(
-                        text = value,
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 150.dp),
-                    )
-                    DropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false },
-                        shape = RoundedCornerShape(16.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        options.forEachIndexed { index, label ->
-                            val selected = index == selectedIndex
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = label,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                },
-                                onClick = {
-                                    expanded = false
-                                    if (!selected) onSelect(index)
-                                },
-                                leadingIcon = if (selected) {
-                                    {
-                                        Icon(
-                                            painterResource(R.drawable.ic_check),
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                modifier = Modifier.widthIn(min = 180.dp),
-                            )
-                        }
-                    }
-                }
-            },
-            onClick = { expanded = true },
-        )
-    }
+    FolkDropdownRow(
+        title = title,
+        value = value,
+        options = options,
+        selectedIndex = selectedIndex,
+        onSelect = onSelect,
+        modifier = modifier,
+        summary = summary,
+        icon = icon,
+        leading = leading,
+        leadingSize = leadingSize,
+    )
 }
 
 @Composable
