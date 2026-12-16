@@ -92,7 +92,7 @@ fun AppearanceScreen(
                     DropdownRow(
                         title = L10n.t("皮肤"),
                         value = appearance.uiStyle.label,
-                        summary = appearance.uiStyle.description,
+                        summary = L10n.t(appearance.uiStyle.description),
                         icon = R.drawable.ic_palette,
                         options = UiStyle.entries.map { it.label },
                         selectedIndex = appearance.uiStyle.ordinal,
@@ -154,10 +154,10 @@ fun AppearanceScreen(
                 GroupCard {
                     DropdownRow(
                         title = L10n.t("配色模式"),
-                        value = appearance.colorMode.label,
+                        value = L10n.t(appearance.colorMode.label),
                         summary = colorModeSummary(appearance.colorMode),
                         icon = R.drawable.ic_brightness,
-                        options = ColorMode.entries.map { it.label },
+                        options = ColorMode.entries.map { L10n.t(it.label) },
                         selectedIndex = appearance.colorMode.ordinal,
                         onSelect = { actions.setColorMode(ColorMode.entries[it]) },
                     )
@@ -170,7 +170,7 @@ fun AppearanceScreen(
                                 if (appearance.colorMode.monet) {
                                     L10n.t("当前为壁纸取色模式，主色仅在非壁纸模式（跟随系统 / 浅色 / 深色 / AMOLED 纯黑）下生效")
                                 } else {
-                                    L10n.f("当前主色：%s", KeyColors.all.firstOrNull { it.argb == appearance.keyColor }?.label ?: L10n.t("自定义"))
+                                    L10n.f("当前主色：%s", KeyColors.all.firstOrNull { it.argb == appearance.keyColor }?.let { L10n.t(it.label) } ?: L10n.t("自定义"))
                                 }
                             )
                         },
@@ -195,7 +195,7 @@ fun AppearanceScreen(
                     DropdownRow(
                         title = L10n.t("调色板样式"),
                         value = appearance.paletteStyle.label,
-                        summary = appearance.paletteStyle.description,
+                        summary = L10n.t(appearance.paletteStyle.description),
                         leading = { StyleRowIcon(R.drawable.ic_palette) },
                         options = PaletteStyleOption.entries.map { it.label },
                         selectedIndex = appearance.paletteStyle.ordinal,
@@ -329,7 +329,7 @@ private fun colorSpecSummary(spec: ColorSpecOption, style: PaletteStyleOption): 
     if (spec == ColorSpecOption.SPEC_2025 && !style.supportsSpec2025) {
         L10n.t("M3e 2025 仅支持 TonalSpot / Neutral / Vibrant / Expressive；当前样式会自动回退到 MD3 2021")
     } else {
-        spec.description
+        L10n.t(spec.description)
     }
 
 /** A seed colour swatch with a selection ring. */

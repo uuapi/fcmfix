@@ -689,7 +689,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun setColorMode(mode: ColorMode) {
         updateAppearance(mutableAppearance.value.copy(colorMode = mode))
-        message(L10n.f("配色模式：%s", mode.label))
+        message(L10n.f("配色模式：%s", L10n.t(mode.label)))
     }
 
     override fun setKeyColor(argb: Int) {
@@ -768,7 +768,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 )
                 mutableHosts.update { it.copy(verdict = decision.verdict) }
                 if (!decision.allowed) {
-                    message(decision.verdict.text + "：" + (decision.verdict.hint ?: ""))
+                    message(decision.verdict.text + L10n.t("：") + (decision.verdict.hint ?: ""))
                     return@launch
                 }
                 val entries = HostsManager.download(mutableHosts.value.url)

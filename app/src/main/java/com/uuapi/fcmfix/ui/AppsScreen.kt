@@ -479,7 +479,7 @@ fun AppDetailContent(
                     RowDivider()
                     DetailRow(
                         Level.WARN, L10n.t("被静音的渠道"),
-                        check.mutedChannels.joinToString("、"),
+                        check.mutedChannels.joinToString(L10n.t("、")),
                         L10n.t("这些通知渠道被设为「静音」，应用发了通知也不会响。到系统设置 → 应用 → 通知 → 对应渠道里改回"),
                     )
                 }

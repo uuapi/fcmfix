@@ -90,7 +90,7 @@ public final class ProxyConflict {
             if (rootProxyModule) return new Result(true, L10n.t("Surfing/Clash 模块（TUN 隧道）"));
             String client = clientName(packages);
             if (client != null) return new Result(true, client + L10n.t("（TUN 隧道）"));
-            if (iface != null) return new Result(true, L10n.t("TUN 代理（") + iface + "）");
+            if (iface != null) return new Result(true, L10n.t("TUN 代理（") + iface + L10n.t("）"));
             return new Result(true, L10n.t("VPN 网络"));
         }
         if (httpProxy) return new Result(true, L10n.t("系统 HTTP 代理"));

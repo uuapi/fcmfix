@@ -54,7 +54,7 @@
 | 步骤 | 操作 | 完成标志 |
 |---|---|---|
 | 1 | LSPosed 中启用模块，作用域勾选 **系统框架**（可选 **电池**） | 状态页「模块」显示 **已激活** |
-| 2 | 重启手机 | 状态页「系统框架 Hook」显示 **29 项生效**（开启自适应 Wi-Fi 心跳后同样计入，两组默认安装但不动作） |
+| 2 | 重启手机 | 状态页「系统框架 Hook」显示全部 hook 组（共 29 组；ColorOS 16 固件上为 **28 项生效 + 1 项不适用**，开启自适应 Wi-Fi 心跳后同样计入） |
 | 3 | 应用页放行需要的应用，或设置里打开 **自动放行** | 状态页「放行应用」大于 0 |
 
 之后状态页顶部的结论卡会告诉你**还差什么**——没有推送时，它会指出是连接、DNS、通知声音还是应用自身的问题。
@@ -400,7 +400,7 @@ allow=com.example.app
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **168 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **169 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |

@@ -42,7 +42,7 @@ class L10nTest {
 
     @Test
     fun dictionaryIsCompleteAndKeepsPlaceholders() {
-        val cjk = Regex("[\\u4e00-\\u9fff]")
+        val cjk = Regex("[\\u4e00-\\u9fff\\u3000-\\u303f\\uff01-\\uff60]")
         val placeholder = Regex("%(?!%)[0-9.]*[sdif]")
         assertTrue(L10nEn.MAP.size > 600)
         L10nEn.MAP.forEach { (zh, en) ->
@@ -54,5 +54,24 @@ class L10nTest {
                 placeholder.findAll(en).count(),
             )
         }
+    }
+
+    @Test
+    fun englishVerdictsUseAsciiPunctuation() {
+        L10n.useLocale(Locale.SIMPLIFIED_CHINESE)
+        SelfCheck.gmsPolicy(0) // keep static event ids initialised in Chinese
+        L10n.useLocale(Locale.ENGLISH)
+        val cjkPunctuation = Regex("[\\u3000-\\u303f\\uff01-\\uff60]")
+        val verdicts = listOf(
+            SelfCheck.gmsPolicy(4),
+            SelfCheck.gmsBucket(10),
+            SelfCheck.notificationSound(2, 2, 16, false),
+        )
+        for (verdict in verdicts) {
+            assertFalse(verdict.text, cjkPunctuation.containsMatchIn(verdict.text))
+        }
+        assertEquals("Block all (4)", verdicts[0].text)
+        assertEquals("Active (10)", verdicts[1].text)
+        assertEquals("Notification volume is low (2/16)", verdicts[2].text)
     }
 }

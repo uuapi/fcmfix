@@ -182,7 +182,7 @@ final class FcmConnectionMonitor {
         String name = networkNames.get(netId);
         if (name == null) name = "netId " + netId;
         int current = defaultNetId;
-        return address + "（" + name + (current > 0 && current != netId ? L10n.t("，不是当前默认网络") : "") + "）";
+        return address + L10n.t("（") + name + (current > 0 && current != netId ? L10n.t("，不是当前默认网络") : "") + L10n.t("）");
     }
 
     private static String networkName(NetworkCapabilities capabilities) {
@@ -294,12 +294,12 @@ final class FcmConnectionMonitor {
                 reconnects++;
                 String unseen = now - lastSeen > QUICK_RECONNECT_MS
                         ? L10n.t("，旧连接最后一次见到于 ") + format(lastSeen) : "";
-                event(SelfCheck.EVENT_FCM_RECONNECT + " " + address + L10n.t("（旧连接持续 ") + SelfCheck.duration(lastSeen - since) + unseen + "）");
+                event(SelfCheck.EVENT_FCM_RECONNECT + " " + address + L10n.t("（旧连接持续 ") + SelfCheck.duration(lastSeen - since) + unseen + L10n.t("）"));
             } else if (lastSeen > 0) {
                 // The outage ended somewhere between the previous sample and now.
                 long outage = now - lastSeen;
                 longestOutage = Math.max(longestOutage, outage);
-                event(SelfCheck.EVENT_FCM_RESTORED + " " + address + L10n.t("（断线约 ") + SelfCheck.duration(outage) + "）");
+                event(SelfCheck.EVENT_FCM_RESTORED + " " + address + L10n.t("（断线约 ") + SelfCheck.duration(outage) + L10n.t("）"));
             } else {
                 event(SelfCheck.EVENT_FCM_UP + " " + address);
             }
@@ -308,20 +308,20 @@ final class FcmConnectionMonitor {
             // Not an outage: GMS is delivering (recent push) or proxying locally. Only the first
             // sample in this state is logged, so a long-lived proxy does not fill the timeline.
             if (state != SelfCheck.FCM_UNOBSERVABLE) {
-                event(SelfCheck.EVENT_FCM_UNOBSERVABLE + "（"
+                event(SelfCheck.EVENT_FCM_UNOBSERVABLE + L10n.t("（")
                         + (unobservableAt != null ? L10n.t("检测到本机回环连接 ") + unobservableAt
-                        : L10n.t("近期仍有推送到达")) + "）");
+                        : L10n.t("近期仍有推送到达")) + L10n.t("）"));
             }
         } else if (key == null && connectionKey != null) {
             outages++;
-            event(SelfCheck.EVENT_FCM_DOWN + "（" + L10n.f("%s 时还在线，此前已连接 ", format(lastSeen))
-                    + SelfCheck.duration(lastSeen - since) + "）" + disconnectReason());
+            event(SelfCheck.EVENT_FCM_DOWN + L10n.t("（") + L10n.f("%s 时还在线，此前已连接 ", format(lastSeen))
+                    + SelfCheck.duration(lastSeen - since) + L10n.t("）") + disconnectReason());
         }
         if (key != null && newStall != null && stall == null) {
             stallSince = now;
-            event(SelfCheck.EVENT_FCM_STALL + " " + address + "：" + newStall);
+            event(SelfCheck.EVENT_FCM_STALL + " " + address + L10n.t("：") + newStall);
         } else if (key != null && newStall == null && stall != null) {
-            event(SelfCheck.EVENT_FCM_RESTORED + " " + address + L10n.t("（无响应约 ") + SelfCheck.duration(now - stallSince) + "）");
+            event(SelfCheck.EVENT_FCM_RESTORED + " " + address + L10n.t("（无响应约 ") + SelfCheck.duration(now - stallSince) + L10n.t("）"));
         }
         stall = key == null ? null : newStall;
         connectionKey = key;

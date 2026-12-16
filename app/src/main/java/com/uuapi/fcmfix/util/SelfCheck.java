@@ -131,7 +131,7 @@ public final class SelfCheck {
         String text = (policy & 4) != 0 ? L10n.t("全部禁止")
                 : (policy & 3) == 3 ? L10n.t("禁止 Wi‑Fi 和移动数据")
                 : (policy & 2) != 0 ? L10n.t("禁止 Wi‑Fi") : L10n.t("禁止移动数据");
-        return new Verdict(Level.FAIL, text + "（" + policy + "）",
+        return new Verdict(Level.FAIL, text + L10n.t("（") + policy + L10n.t("）"),
                 L10n.t("在系统电池/流量设置中恢复 GMS 的联网权限；国内网络还需自行保证 GMS 可达 Google 服务器"));
     }
 
@@ -150,7 +150,7 @@ public final class SelfCheck {
 
     public static Verdict gmsBucket(int bucket) {
         if (bucket < 0) return new Verdict(Level.UNKNOWN, L10n.t("无法查询"), null);
-        String text = bucketName(bucket) + "（" + bucket + "）";
+        String text = bucketName(bucket) + L10n.t("（") + bucket + L10n.t("）");
         if (bucket <= 30) return new Verdict(Level.OK, text, null);
         return new Verdict(Level.FAIL, text, L10n.t("GMS 被系统降级，后台联网和任务会被推迟。重启后再看，仍是这样请导出报告反馈"));
     }
@@ -240,9 +240,9 @@ public final class SelfCheck {
             return new Verdict(Level.FAIL, L10n.t("通知音量为 0"),
                     L10n.t("通知流被静音或音量为 0；用音量键调高通知音量（部分 ROM 需先退出静音模式）"));
         }
-        String text = L10n.t("正常（音量 ") + volume + "/" + maxVolume + "）";
+        String text = L10n.t("正常（音量 ") + volume + "/" + maxVolume + L10n.t("）");
         if (maxVolume > 0 && volume * 8 <= maxVolume) {
-            return new Verdict(Level.WARN, L10n.t("通知音量偏低（") + volume + "/" + maxVolume + "）",
+            return new Verdict(Level.WARN, L10n.t("通知音量偏低（") + volume + "/" + maxVolume + L10n.t("）"),
                     L10n.t("音量过低容易漏掉推送提示，建议调高"));
         }
         return new Verdict(Level.OK, text, null);
@@ -386,7 +386,7 @@ public final class SelfCheck {
         if (state == FCM_UNOBSERVABLE) {
             String reason = remote != null ? L10n.t("检测到本机回环连接 ") + remote : L10n.t("近期仍有推送到达");
             return new Verdict(Level.INFO,
-                    L10n.t("无法通过系统框架识别 FCM 连接（") + reason + "）\n" + history,
+                    L10n.t("无法通过系统框架识别 FCM 连接（") + reason + L10n.t("）") + "\n" + history,
                     L10n.t("改写目标地址的透明代理（如 cgroup eBPF）或经代理走 443 端口时，系统框架看不到原始连接；")
                             + L10n.t("这不代表断线，请以 FCM Diagnostics 和实际推送为准"));
         }
@@ -407,8 +407,8 @@ public final class SelfCheck {
         StringBuilder text = new StringBuilder(L10n.t("开机以来"));
         if (reconnects > 0) text.append(L10n.t("重连 ")).append(reconnects).append(L10n.t(" 次"));
         if (outages > 0) {
-            if (reconnects > 0) text.append("，");
-            text.append(L10n.t("断线 ")).append(outages).append(L10n.t(" 次（最长约 ")).append(duration(longestOutage)).append("）");
+            if (reconnects > 0) text.append(L10n.t("，"));
+            text.append(L10n.t("断线 ")).append(outages).append(L10n.t(" 次（最长约 ")).append(duration(longestOutage)).append(L10n.t("）"));
         }
         if (outages == 0) text.append(L10n.t("，采样时未发现无连接；不能排除采样间隔内断线或推送延迟"));
         return text.toString();
@@ -448,7 +448,7 @@ public final class SelfCheck {
         List<String> result = new ArrayList<>();
         if (lines == null) return result;
         for (String line : lines) {
-            if (line.startsWith("…")) notes.add(what + "：" + line.replaceAll("[…（）]", ""));
+            if (line.startsWith("…")) notes.add(what + L10n.t("：") + line.replaceAll("[…（）]", ""));
             else result.add(line);
         }
         return result;

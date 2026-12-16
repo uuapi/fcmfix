@@ -55,7 +55,7 @@ public final class HostsDecision {
                     L10n.t("hosts 已被") + who + L10n.t("接管"),
                     hood + L10n.t("与本模块都 bind mount /system/etc/hosts，只有后挂的那个生效，")
                             + L10n.t("而且每次开机谁后挂是随机的（") + who + L10n.t("已")
-                            + (hostsMounted ? L10n.t("在挂载") : L10n.t("随模块启用")) + "）。"
+                            + (hostsMounted ? L10n.t("在挂载") : L10n.t("随模块启用")) + L10n.t("）") + L10n.t("。")
                             + L10n.t("本模块的 hosts 不会生效；请把 mtalk 条目加进") + who + L10n.t("的列表，或先停用它再启用这里")));
         }
         if (proxyActive) {

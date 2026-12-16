@@ -74,7 +74,7 @@ fun SettingsScreen(
     }
     val fcmApps = state.apps?.filter { it.includeFcm }
     val appearanceSummary = "${state.appearance.uiStyle.label} · ${state.appearance.homeLayout.label} · " +
-        "${state.appearance.colorMode.label} · " +
+        "${L10n.t(state.appearance.colorMode.label)} · " +
         if (state.appearance.glassBar) L10n.t("磨砂底栏") else L10n.t("默认底栏")
 
     if (category != null) {
@@ -240,7 +240,7 @@ private fun LazyListScope.appearanceItems(
             ActionRow(
                 R.drawable.ic_palette, L10n.t("外观与配色"),
                 "${state.appearance.uiStyle.label} · ${state.appearance.homeLayout.label} · " +
-                    "${state.appearance.colorMode.label} · " +
+                    "${L10n.t(state.appearance.colorMode.label)} · " +
                     if (state.appearance.glassBar) L10n.t("磨砂底栏") else L10n.t("默认底栏"),
                 trailing = R.drawable.ic_chevron_right,
             ) { onOpenAppearance() }

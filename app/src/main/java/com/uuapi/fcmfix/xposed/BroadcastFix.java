@@ -29,15 +29,22 @@ public class BroadcastFix extends XposedModule {
 
     /** Optional user-facing alert when an allowed target did not handle an FCM broadcast. */
     private void startHookScheduleResultTo() throws Throwable {
-        Class<?> clazz;
-        try {
-            clazz = XposedHelpers.findClass("com.android.server.am.BroadcastQueueModernImpl", classLoader);
-        } catch (Throwable modernMissing) {
-            try {
-                clazz = XposedHelpers.findClass("com.android.server.am.BroadcastQueue", classLoader);
-            } catch (Throwable legacyMissing) {
-                throw new OplusHooks.NotApplicable("no BroadcastQueue result hook on this firmware");
+        // Android 16 (ColorOS 16) renamed the concrete queue to BroadcastQueueImpl; older
+        // releases use BroadcastQueueModernImpl, and legacy ones expose the method on
+        // BroadcastQueue itself. Pick the first class that actually declares the method.
+        Class<?> clazz = null;
+        for (String name : new String[]{
+                "com.android.server.am.BroadcastQueueImpl",
+                "com.android.server.am.BroadcastQueueModernImpl",
+                "com.android.server.am.BroadcastQueue"}) {
+            Class<?> candidate = XposedHelpers.findClassIfExists(name, classLoader);
+            if (candidate != null && XposedUtils.findMethod(candidate, "scheduleResultTo", 1) != null) {
+                clazz = candidate;
+                break;
             }
+        }
+        if (clazz == null) {
+            throw new OplusHooks.NotApplicable("no BroadcastQueue result hook on this firmware");
         }
         Method method = XposedUtils.findMethod(clazz, "scheduleResultTo", 1);
         if (method == null) {
@@ -57,8 +64,15 @@ public class BroadcastFix extends XposedModule {
                     Object rawIntent = XposedHelpers.getObjectField(record, "intent");
                     if (!(rawIntent instanceof Intent)) return;
                     Intent intent = (Intent) rawIntent;
+                    // Only FCM deliveries are interesting. Without this guard every ordinary
+                    // ordered broadcast to an allowed app (package events, battery notices, …)
+                    // was reported as "FCM got no response".
+                    if (!isFCMIntent(intent)) return;
                     String pkg = OplusHooks.getIntentTarget(intent);
                     if (pkg == null || pkg.isEmpty() || MODULE_PACKAGE_NAME.equals(pkg)) return;
+                    // GMS is the FCM sender; its own broadcasts are not a target app failing to
+                    // handle a push.
+                    if ("com.google.android.gms".equals(pkg)) return;
                     if (!targetIsAllow(pkg)) return;
                     notifyNoResponse(pkg);
                 } catch (Throwable e) {

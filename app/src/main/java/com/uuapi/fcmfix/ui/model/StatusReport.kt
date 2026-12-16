@@ -197,7 +197,7 @@ class StatusReport private constructor(
             val level = if (problems.any { it.level == Level.FAIL }) Level.FAIL else Level.WARN
             val title = if (problems.size == 1) L10n.t("有 1 项需要处理") else L10n.f("有 %s 项需要处理", problems.size)
             val first = problems[0]
-            return Summary(level, title, first.title + "：" + first.detail.substringBefore('\n'), null)
+            return Summary(level, title, first.title + L10n.t("：") + first.detail.substringBefore('\n'), null)
         }
         if (!status.answered) return Summary(Level.UNKNOWN, L10n.t("系统框架没有响应"), null, null)
         val fcm = status.fcmVerdict(env.now).text.split("\n")
@@ -226,12 +226,12 @@ class StatusReport private constructor(
             .append(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(time))
         for (row in rows) {
             when (row.kind) {
-                RowKind.SECTION -> text.append("\n\n【").append(row.title).append("】")
+                RowKind.SECTION -> text.append("\n\n").append(L10n.t("【")).append(row.title).append(L10n.t("】"))
                 RowKind.EVENT -> text.append('\n').append(row.title).append(' ').append(row.detail)
                 RowKind.NOTE -> text.append("\n• ").append(row.detail)
                 RowKind.CHECK -> {
-                    text.append('\n').append(markOf(row.level)).append(' ').append(row.title).append("：")
-                        .append(row.detail.replace("\n", "；"))
+                    text.append('\n').append(markOf(row.level)).append(' ').append(row.title).append(L10n.t("："))
+                        .append(row.detail.replace("\n", L10n.t("；")))
                     row.hint?.let { text.append("\n  → ").append(it) }
                     row.copyExtra?.let { text.append("\n  ").append(it) }
                 }
@@ -310,7 +310,7 @@ class StatusReport private constructor(
                     val names = silent.keys.map { env.label(it) }.sorted()
                     add(L10n.t("收到推送但没有通知"), SelfCheck.silentPush(
                         silent.size,
-                        names.take(3).joinToString("、") +
+                        names.take(3).joinToString(L10n.t("、")) +
                             (if (names.size > 3) L10n.f(" 等 %s 个", names.size) else ""),
                     ))
                 }
@@ -392,9 +392,9 @@ class StatusReport private constructor(
             if (process != FRAMEWORK_PROCESS && active == null && failed == null && skipped == null) return
             val skippedSummary = if (skipped.isNullOrEmpty()) "" else L10n.f("，%s 项不适用", skipped.size)
             var copyExtra: String? = null
-            if (!active.isNullOrEmpty()) copyExtra = L10n.t("生效：") + active.joinToString("、")
+            if (!active.isNullOrEmpty()) copyExtra = L10n.t("生效：") + active.joinToString(L10n.t("、"))
             if (!skipped.isNullOrEmpty()) {
-                copyExtra = (if (copyExtra == null) "" else copyExtra + "\n") + L10n.t("不适用：") + skipped.joinToString("；")
+                copyExtra = (if (copyExtra == null) "" else copyExtra + "\n") + L10n.t("不适用：") + skipped.joinToString(L10n.t("；"))
             }
             val hits = groups.hits
             if (hits.isNotEmpty()) {
@@ -431,7 +431,7 @@ class StatusReport private constructor(
                     add(
                         if (notes.isEmpty()) Level.OK else Level.WARN, title,
                         L10n.f("%s 项生效%s", active.size, skippedSummary) + (hitSummary?.let { "\n$it" } ?: "")
-                            + (if (notes.isEmpty()) "" else "\n" + notes.joinToString("，")),
+                            + (if (notes.isEmpty()) "" else "\n" + notes.joinToString(L10n.t("，"))),
                         when {
                             stale != null -> L10n.t("重启手机后系统框架才会加载新版本")
                             groups.errors > 0 -> L10n.t("个别回调在该固件上抛出异常，已按未干预处理；导出报告可看日志")

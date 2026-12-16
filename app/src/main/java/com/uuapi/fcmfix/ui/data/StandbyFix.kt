@@ -83,13 +83,13 @@ object StandbyFix {
 
     fun summary(result: Result): String {
         if (result.demoted.isEmpty()) return result.output
-        val before = result.demoted.joinToString("、") { it.packageName + " " + it.label }
+        val before = result.demoted.joinToString(L10n.t("、")) { it.packageName + " " + it.label }
         return when {
             result.failed.isEmpty() -> L10n.f("已固定 %s 个应用（%s）→ 活跃（10）", result.pinned.size, before)
             result.pinned.isEmpty() ->
                 L10n.f("固定失败：%s（原状态：%s）", result.output.ifBlank { L10n.t("命令没有生效") }, before)
             else -> L10n.f("部分生效：%s 个已固定，%s 个仍是受限", result.pinned.size, result.failed.size) +
-                "（${result.failed.joinToString("、")}）"
+                L10n.t("（") + result.failed.joinToString(L10n.t("、")) + L10n.t("）")
         }
     }
 }
