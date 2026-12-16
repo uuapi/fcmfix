@@ -1,5 +1,7 @@
 package com.uuapi.fcmfix.ui
 
+import com.uuapi.uikit.*
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -132,7 +135,21 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
     val shown = remember(items, query, filter) { items.filter { filter.matches(it) && it.matches(query) } }
     val editable = state.config != null
     val focus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
     val notifyOff = remember(items) { items.filter { it.allowed && it.check?.notify == 0 } }
+    // FinaSU's ScrollToTopOnChange: a new filter or query always starts from the first result.
+    LaunchedEffect(query, filter) { listState.scrollToItem(0) }
+    val subtitle = when {
+        state.apps == null -> "正在读取应用列表…"
+        else -> buildString {
+            append("已放行 ${items.count { it.allowed }} / 共 ${items.size} 个")
+            if (query.isBlank()) {
+                append(" · 含 FCM ${items.count { it.app.includeFcm }} 个")
+                val attention = items.count { it.attention }
+                if (attention > 0) append(" · $attention 个需处理")
+            }
+        }
+    }
 
     fun enableAllOffNotifications() {
         if (notifyOff.isEmpty()) return
@@ -163,7 +180,7 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                     ),
                 )
             } else {
-                Text("应用")
+                TopBarTitle("应用", subtitle)
             }
         },
         modifier = modifier,
@@ -179,11 +196,12 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
         actions = {
             if (searching) {
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), contentDescription = "清除") }
+                    IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), contentDescription = "清除搜索") }
                 }
             } else {
-                IconButton(onClick = { searching = true }) { Icon(painterResource(R.drawable.ic_search), contentDescription = "搜索") }
-                IconButton(onClick = nav.openSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "设置") }
+                IconButton(onClick = { searching = true }) {
+                    Icon(painterResource(R.drawable.ic_search), contentDescription = "搜索应用名称或包名")
+                }
             }
         },
     ) { padding ->
@@ -192,7 +210,7 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
             onRefresh = actions::scanApps,
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            PageColumn(Modifier.fillMaxSize()) {
+            PageColumn(Modifier.fillMaxSize(), state = listState) {
                 item {
                     AutoAllowCard(
                         checked = state.config?.autoAllowFcm == true,
@@ -203,23 +221,30 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                 if (notifyOff.isNotEmpty() && editable) {
                     item {
                         GroupCard(Modifier.padding(top = 8.dp)) {
-                            ListItem(
-                                modifier = Modifier.clickable { enableAllOffNotifications() },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                leadingContent = { LevelIcon(Level.FAIL) },
-                                headlineContent = {
-                                    Text("${notifyOff.size} 个放行的应用通知已关闭", fontWeight = FontWeight.Medium)
-                                },
-                                supportingContent = { Text("点击一键开启；推送要弹出通知，必须先有通知权限") },
-                                trailingContent = {
-                                    Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null)
-                                },
+                            ListRow(
+                                leading = { LevelIcon(Level.FAIL) },
+                                leadingSize = 40.dp,
+                                headline = { RowTitle("${notifyOff.size} 个已放行应用的通知被关闭") },
+                                supporting = { RowSummary("推送能到达，但系统不会弹出通知；点此一键开启这些应用的通知权限") },
+                                trailing = { StyleRowIcon(R.drawable.ic_chevron_right) },
+                                onClick = { enableAllOffNotifications() },
                             )
                         }
                     }
                 }
                 item {
                     FilterRow(filter, items) { filter = it }
+                }
+                if (query.isNotBlank() || filter != AppFilter.ALL) {
+                    item {
+                        Text(
+                            if (query.isNotBlank()) "搜索「$query」· 显示 ${shown.size} 个应用"
+                            else "${filter.label} · 显示 ${shown.size} 个应用",
+                            Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 when {
                     state.apps == null -> item {
@@ -228,12 +253,39 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                         }
                     }
                     shown.isEmpty() -> item {
-                        Text(
-                            if (filter == AppFilter.ATTENTION && query.isBlank()) "放行的应用都没有问题" else "没有匹配的应用",
-                            Modifier.fillMaxWidth().padding(48.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        when {
+                            query.isNotBlank() -> EmptyState(
+                                icon = R.drawable.ic_search,
+                                title = "没有找到匹配的应用",
+                                description = "没有名称或包名包含「$query」的应用。试试更短的关键词，或清除搜索条件。",
+                                actionLabel = "清除搜索条件",
+                                onAction = { query = "" },
+                            )
+                            filter == AppFilter.ATTENTION -> EmptyState(
+                                icon = R.drawable.ic_level_ok,
+                                title = "没有需要处理的应用",
+                                description = "已放行的应用通知与待机分组都正常。",
+                                actionLabel = "查看全部应用",
+                                onAction = { filter = AppFilter.ALL },
+                            )
+                            filter == AppFilter.ALLOWED -> EmptyState(
+                                icon = R.drawable.ic_select_all,
+                                title = "还没有放行任何应用",
+                                description = "打开应用右侧的开关即可放行；包含 FCM 的应用也可以开启自动放行。",
+                            )
+                            filter == AppFilter.FCM -> EmptyState(
+                                icon = R.drawable.ic_nav_apps,
+                                title = "没有包含 FCM 的应用",
+                                description = "这台设备上没有检测到带 FCM 组件的应用。",
+                            )
+                            else -> EmptyState(
+                                icon = R.drawable.ic_nav_apps,
+                                title = "没有读取到应用",
+                                description = "下拉刷新，或重新扫描已安装的应用。",
+                                actionLabel = "重新扫描",
+                                onAction = actions::scanApps,
+                            )
+                        }
                     }
                     else -> itemsIndexed(shown, key = { _, item -> item.app.packageName }) { index, item ->
                         Column(Modifier.groupItem(index, shown.size, MaterialTheme.colorScheme.surfaceBright)) {
@@ -255,12 +307,12 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
 @Composable
 private fun AutoAllowCard(checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     GroupCard(Modifier.padding(top = 8.dp)) {
-        ListItem(
-            modifier = Modifier.clickable(enabled = enabled) { onChange(!checked) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            headlineContent = { Text("自动放行包含 FCM 的应用", fontWeight = FontWeight.Medium) },
-            supportingContent = { Text("新安装的应用也会自动放行；在列表中关闭的应用会被排除") },
-            trailingContent = { Switch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
+        ListRow(
+            headline = { RowTitle("自动放行包含 FCM 的应用") },
+            supporting = { RowSummary("开启后，新安装的 FCM 应用也会自动放行；在列表中手动关闭的应用会被排除") },
+            trailing = { StyleSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
+            onClick = { onChange(!checked) },
+            enabled = enabled,
         )
     }
 }
@@ -286,33 +338,42 @@ private fun FilterRow(selected: AppFilter, items: List<AppItem>, onSelect: (AppF
 @Composable
 fun AppRowItem(item: AppItem, enabled: Boolean, onToggle: (Boolean) -> Unit, onClick: () -> Unit) {
     val verdict = item.verdict
-    ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = { AppIcon(item.app.packageName, item.app.label) },
-        headlineContent = {
+    ListRow(
+        leading = { AppIcon(item.app.packageName, item.app.label) },
+        leadingSize = 40.dp,
+        headline = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(item.app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                RowTitle(
+                    item.app.label,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (item.app.includeFcm) {
                     Spacer(Modifier.width(6.dp))
                     Pill("FCM", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
                 }
+                verdict?.let {
+                    Spacer(Modifier.width(6.dp))
+                    StatusTag(levelTagText(it.level), it.level)
+                }
             }
         },
-        supportingContent = {
+        supporting = {
             Column {
-                Text(item.app.packageName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                RowSummary(item.app.packageName, small = true, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val problem = verdict?.text
                 val lastPush = item.check?.lastPush ?: 0
                 when {
-                    problem != null -> Text(problem, color = levelColor(verdict.level), style = MaterialTheme.typography.bodySmall)
-                    item.allowed && lastPush > 0 -> Text(
-                        pushText(lastPush), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodySmall,
+                    problem != null -> RowSummary(problem, color = levelColor(verdict.level), small = true)
+                    item.allowed && lastPush > 0 -> RowSummary(
+                        pushText(lastPush), color = MaterialTheme.colorScheme.primary, small = true,
                     )
                 }
             }
         },
-        trailingContent = { Switch(checked = item.allowed, onCheckedChange = onToggle, enabled = enabled) },
+        trailing = { StyleSwitch(checked = item.allowed, onCheckedChange = onToggle, enabled = enabled) },
+        onClick = onClick,
     )
 }
 
@@ -363,14 +424,18 @@ fun AppDetailContent(
             Column(Modifier.weight(1f)) {
                 Text(item.app.label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(item.app.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (item.app.includeFcm || item.auto) {
+                val verdict = item.verdict
+                if (item.app.includeFcm || item.auto || verdict != null) {
                     Spacer(Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (item.app.includeFcm) {
                             Pill("包含 FCM", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
                         }
                         if (item.auto) {
                             Pill("自动放行", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                        verdict?.let {
+                            StatusTag(levelTagText(it.level), it.level)
                         }
                     }
                 }
@@ -378,23 +443,24 @@ fun AppDetailContent(
         }
         Spacer(Modifier.height(16.dp))
         GroupCard {
-            ListItem(
-                modifier = Modifier.clickable(enabled = editable) { onToggle(!item.allowed) },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                headlineContent = { Text("放行", fontWeight = FontWeight.Medium) },
-                supportingContent = { Text(allowSummary(item)) },
-                trailingContent = { Switch(checked = item.allowed, onCheckedChange = onToggle, enabled = editable) },
+            ListRow(
+                headline = { RowTitle("放行") },
+                supporting = { RowSummary(allowSummary(item)) },
+                trailing = { StyleSwitch(checked = item.allowed, onCheckedChange = onToggle, enabled = editable) },
+                onClick = { onToggle(!item.allowed) },
+                enabled = editable,
             )
             val check = item.check
             if (check != null && check.notify == 0) {
                 RowDivider()
-                ListItem(
-                    modifier = Modifier.clickable(enabled = editable, onClick = onEnableNotify),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { LevelIcon(Level.FAIL, size = 36.dp) },
-                    headlineContent = { Text("开启通知", fontWeight = FontWeight.Medium) },
-                    supportingContent = { Text("推送到达后，系统才能为这个应用弹出通知") },
-                    trailingContent = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
+                ListRow(
+                    leading = { LevelIcon(Level.FAIL, size = 36.dp) },
+                    leadingSize = 36.dp,
+                    headline = { RowTitle("开启通知") },
+                    supporting = { RowSummary("推送到达后，系统才能为这个应用弹出通知") },
+                    trailing = { StyleRowIcon(R.drawable.ic_chevron_right) },
+                    onClick = onEnableNotify,
+                    enabled = editable,
                 )
             }
         }
@@ -447,7 +513,7 @@ fun AppDetailContent(
                 when {
                     !item.allowed -> "放行后，这里会显示通知状态和推送记录"
                     item.pending -> "正在向系统框架查询这个应用…"
-                    else -> "系统框架没有报告这个应用的状态，请刷新“状态”页再试"
+                    else -> "系统框架暂时没有返回这个应用的状态；请到「状态」页点右上角「重新检测」后再试"
                 },
                 Modifier.padding(top = 8.dp),
             )
@@ -456,17 +522,20 @@ fun AppDetailContent(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) {
-                Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("应用设置")
-            }
+            StyleButton(
+                text = "应用设置",
+                onClick = onOpenSettings,
+                modifier = Modifier.weight(1f),
+                icon = R.drawable.ic_open_in_new,
+            )
             if (item.allowed && exportable) {
-                FilledTonalButton(onClick = onExport, modifier = Modifier.weight(1f)) {
-                    Icon(painterResource(R.drawable.ic_report), contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("导出报告")
-                }
+                StyleButton(
+                    text = "导出报告",
+                    onClick = onExport,
+                    modifier = Modifier.weight(1f),
+                    primary = true,
+                    icon = R.drawable.ic_report,
+                )
             }
         }
     }
@@ -481,11 +550,13 @@ private fun allowSummary(item: AppItem): String = when {
 
 @Composable
 private fun DetailRow(level: Level, title: String, text: String, hint: String?) {
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = { LevelIcon(level, size = 36.dp) },
-        overlineContent = { Text(title) },
-        headlineContent = { Text(text) },
-        supportingContent = hint?.let { { Text(it, color = levelColor(level), style = MaterialTheme.typography.bodySmall) } },
+    ListRow(
+        leading = { LevelIcon(level, size = 36.dp) },
+        leadingSize = 36.dp,
+        overline = { RowSummary(title, small = true) },
+        headline = { RowTitle(text) },
+        supporting = hint?.let {
+            { RowSummary(it, color = levelColor(level), small = true) }
+        },
     )
 }

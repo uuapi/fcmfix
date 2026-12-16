@@ -1,2 +1,27 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+// Gradle 9 / AGP 9 resolve dependencies here; COUI-Kit comes from Maven Central.
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        // UiKit's Mochi dependency comes from this group; keep an independent Central mirror
+        // ahead of JitPack's own mirror so new releases resolve promptly.
+        maven {
+            url = uri("https://mirrors.cloud.tencent.com/nexus/repository/maven-public")
+            content { includeGroup("io.github.feice11") }
+        }
+        mavenCentral()
+        maven { url = "https://jitpack.io" }
+        maven { url = "https://api.xposed.info/" }
+    }
+}
+
 include ':app'
 rootProject.name = "fcmfix"

@@ -34,3 +34,19 @@ Modifications in this fork
 
 Both upstream projects are MIT-licensed; their copyright notices above are retained as the licence
 requires. Files rewritten from scratch here carry no upstream copyright claim.
+
+Third-party components (via UiKit 0.5.1)
+========================================
+
+UiKit — https://github.com/uuapi/uikit — GNU GPL v3.0
+  FCMFix links UiKit for its shared appearance model and UI controls. Note that the combined
+  distributed APK must comply with GPL-3.0; the MIT LICENSE in this repository covers the
+  FCMFix source code only.
+
+UiKit's runtime dependencies and their licences:
+- COUI-Kit (`coui-material3`, `coui-icons`) — MPL-2.0
+- Miuix (`miuix-ui`, `miuix-preference`, `miuix-icons`) — Apache-2.0
+- Mochi (`mochi-compose`, `mochi-ios`, `mochi-icons`) — Apache-2.0 / ISC
+- MaterialKolor — Apache-2.0
+- Liquid — Apache-2.0
+- AndroidX Compose / Material 3 — Apache-2.0

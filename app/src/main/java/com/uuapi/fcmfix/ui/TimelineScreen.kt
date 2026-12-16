@@ -1,12 +1,13 @@
 package com.uuapi.fcmfix.ui
 
+import com.uuapi.uikit.*
+
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -17,20 +18,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,10 +50,15 @@ import com.uuapi.fcmfix.ui.theme.eventColor
 import com.uuapi.fcmfix.util.SelfCheck.EventKind
 
 enum class EventFilter(val label: String, val kinds: Set<EventKind>) {
+    ALL("全部", emptySet()),
     FCM("FCM 连接", setOf(EventKind.FCM_UP, EventKind.FCM_RECONNECT, EventKind.FCM_DOWN)),
     NETWORK("网络", setOf(EventKind.NETWORK)),
     DEVICE("亮灭屏与 Doze", setOf(EventKind.SCREEN, EventKind.DOZE)),
-    PUSH("推送", setOf(EventKind.PUSH)),
+    PUSH("推送", setOf(EventKind.PUSH));
+
+    /** Uncategorised (OTHER) events stay visible under every filter, as they did before. */
+    fun matches(kind: EventKind?): Boolean =
+        kinds.isEmpty() || kind == null || kind == EventKind.OTHER || kind in kinds
 }
 
 data class TimelineDay(val label: String, val events: List<Row>)
@@ -92,18 +97,26 @@ fun timeline(rows: List<Row>): Timeline {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: Modifier = Modifier) {
-    // Which filters are visible. Storing the visible set (not the hidden one) keeps the stored
-    // value and the chip's selected state the same thing, so a renamed filter cannot invert them.
-    var visible by rememberSaveable { mutableStateOf(EventFilter.entries.map { it.name }.toSet()) }
+    var filter by rememberSaveable { mutableStateOf(EventFilter.ALL) }
     val rows = state.report?.rows(Page.EVENTS).orEmpty()
     val timeline = remember(rows) { timeline(rows) }
+    val allEvents = remember(timeline) { timeline.days.flatMap { it.events } }
+    val trend = remember(allEvents) { hourlyEventCounts(allEvents) }
+    val visibleCount = remember(allEvents, filter) { allEvents.count { filter.matches(it.eventKind) } }
+    val subtitle = when {
+        state.loading -> "正在读取事件…"
+        allEvents.isEmpty() -> "暂无事件记录"
+        filter == EventFilter.ALL -> "共 ${allEvents.size} 条事件 · 按天分组"
+        else -> "${filter.label} · ${visibleCount} / ${allEvents.size} 条事件"
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(filter) { listState.scrollToItem(0) }
     TabScaffold(
-        title = { Text("时间线") },
+        title = { TopBarTitle("时间线", subtitle) },
         modifier = modifier,
         scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(),
         actions = {
-            IconButton(onClick = actions::refreshStatus) { Icon(painterResource(R.drawable.ic_refresh), contentDescription = "刷新") }
-            IconButton(onClick = nav.openSettings) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "设置") }
+            RecheckButton(refreshing = state.refreshing, onClick = actions::recheckStatus)
         },
     ) { padding ->
         PullToRefreshBox(
@@ -111,22 +124,37 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
             onRefresh = actions::refreshStatus,
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            PageColumn(Modifier.fillMaxSize()) {
-                item {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        for (filter in EventFilter.entries) {
-                            val shown = filter.name in visible
-                            FilterChip(
-                                selected = shown,
-                                onClick = {
-                                    visible = if (shown) visible - filter.name else visible + filter.name
-                                },
-                                label = { Text(filter.label) },
+            PageColumn(Modifier.fillMaxSize(), state = listState) {
+                if (allEvents.isNotEmpty()) {
+                    item {
+                        TileCard(
+                            title = "事件趋势",
+                            icon = R.drawable.ic_dashboard,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
+                        ) {
+                            WaveChart(
+                                label = "按小时分布 · 全天 24 小时",
+                                value = "${allEvents.size} 条",
+                                samples = trend,
+                                color = MaterialTheme.colorScheme.primary,
+                                height = 64.dp,
                             )
+                        }
+                    }
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            for (entry in EventFilter.entries) {
+                                val count = remember(allEvents, entry) { allEvents.count { entry.matches(it.eventKind) } }
+                                FilterChip(
+                                    selected = filter == entry,
+                                    onClick = { filter = entry },
+                                    label = { Text("${entry.label} $count") },
+                                )
+                            }
                         }
                     }
                 }
@@ -136,18 +164,38 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                             CircularProgressIndicator()
                         }
                     }
-                    rows.isEmpty() -> item {
-                        NoteText("系统框架没有响应，看不到时间线。请先在“状态”页处理模块问题：确认已勾选作用域，并在勾选后重启过手机")
+                    allEvents.isEmpty() -> item {
+                        if (rows.isEmpty()) {
+                            EmptyState(
+                                icon = R.drawable.ic_nav_timeline,
+                                title = "暂时看不到时间线",
+                                description = "系统框架没有响应。请先在「状态」页确认模块已生效：LSPosed 已启用 FCMFix、作用域勾选「系统框架」，并在勾选后重启过手机。",
+                                actionLabel = "重新检测",
+                                onAction = actions::recheckStatus,
+                            )
+                        } else {
+                            EmptyState(
+                                icon = R.drawable.ic_nav_timeline,
+                                title = "还没有事件记录",
+                                description = "亮灭屏、深度 Doze、网络切换、FCM 连接与推送事件会自动记录在这里。",
+                            )
+                        }
+                    }
+                    visibleCount == 0 -> item {
+                        EmptyState(
+                            icon = R.drawable.ic_nav_timeline,
+                            title = "「${filter.label}」下没有事件",
+                            description = "换个类型看看，或选择「全部」查看当天所有记录。",
+                            actionLabel = "查看全部事件",
+                            onAction = { filter = EventFilter.ALL },
+                        )
                     }
                     else -> {
                         timeline.intro.forEach { item { NoteText(it) } }
-                        // Event kinds whose chip is off are hidden; kinds no chip covers (OTHER)
-                        // stay visible, which is what the inverted set used to do implicitly.
-                        val kinds = EventFilter.entries.filter { it.name !in visible }.flatMap { it.kinds }.toSet()
                         for (day in timeline.days) {
-                            val events = day.events.filter { it.eventKind !in kinds }
+                            val events = day.events.filter { filter.matches(it.eventKind) }
                             if (events.isEmpty()) continue
-                            stickyHeader { DayHeader(day.label) }
+                            stickyHeader { DayHeader(day.label, events.size) }
                             itemsIndexed(events) { index, row -> EventItem(row, index, events.size) }
                         }
                         timeline.notes.forEach { item { NoteText(it) } }
@@ -159,14 +207,24 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
 }
 
 @Composable
-private fun DayHeader(label: String) {
-    Text(
-        label,
+private fun DayHeader(label: String, count: Int) {
+    Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 8.dp),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "$count 条",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
@@ -181,7 +239,7 @@ private fun EventItem(row: Row, index: Int, count: Int) {
         Modifier
             .height(IntrinsicSize.Min)
             .groupItem(index, count, MaterialTheme.colorScheme.surfaceBright)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 时间轴：圆点上下由连接线串起当天的事件

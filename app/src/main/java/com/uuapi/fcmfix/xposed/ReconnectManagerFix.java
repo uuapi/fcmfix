@@ -325,8 +325,8 @@ public class ReconnectManagerFix extends XposedModule {
                 openFcmFixButton.setOnClickListener(view -> {
                     Intent intent = new Intent(Intent.ACTION_VIEW);
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    intent.setPackage("com.uuapi.fcmfix");
-                    intent.setComponent(new ComponentName("com.uuapi.fcmfix","com.uuapi.fcmfix.MainActivity"));
+                    intent.setPackage(MODULE_PACKAGE_NAME);
+                    intent.setComponent(new ComponentName(MODULE_PACKAGE_NAME, "com.uuapi.fcmfix.MainActivity"));
                     context.startActivity(intent);
                 });
                 linearLayout2.addView(openFcmFixButton);

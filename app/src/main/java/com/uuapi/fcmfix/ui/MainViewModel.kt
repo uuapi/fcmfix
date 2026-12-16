@@ -31,6 +31,15 @@ import com.uuapi.fcmfix.ui.data.ReportExporter
 import com.uuapi.fcmfix.ui.data.RootShell
 import com.uuapi.fcmfix.ui.data.StandbyFix
 import com.uuapi.fcmfix.ui.data.StatusQuery
+import com.uuapi.fcmfix.ui.data.StyleStore
+import com.uuapi.fcmfix.ui.theme.AppearanceSettings
+import com.uuapi.fcmfix.ui.theme.HomeDisplaySettings
+import com.uuapi.uikit.theme.ColorMode
+import com.uuapi.uikit.theme.ColorSpecOption
+import com.uuapi.uikit.theme.ContrastOption
+import com.uuapi.fcmfix.ui.theme.HomeLayout
+import com.uuapi.uikit.theme.PaletteStyleOption
+import com.uuapi.uikit.theme.UiStyle
 import com.uuapi.fcmfix.util.ConfigBackup
 import com.uuapi.fcmfix.ui.data.TileStore
 import com.uuapi.fcmfix.ui.model.HostsState
@@ -209,6 +218,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     private val mutableHideIcon = MutableStateFlow(IconStore.hidden(app))
     val hideIcon: StateFlow<Boolean> = mutableHideIcon.asStateFlow()
 
+    /** App-local preference: skin, home layout, palette and glass bar. */
+    private val mutableAppearance = MutableStateFlow(StyleStore.appearance(app))
+    val appearance: StateFlow<AppearanceSettings> = mutableAppearance.asStateFlow()
+
     /** Optional FCM hosts feature: enabled flag, data source and the last conflict verdict. */
     private val mutableHosts = MutableStateFlow(
         HostsState(enabled = HostsStore.enabled(app), url = HostsStore.url(app)),
@@ -276,7 +289,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     /** The periodic tick: same query, but the pull-to-refresh spinner stays hidden. */
     override fun refreshStatusSilently() = refresh(showIndicator = false)
 
-    private fun refresh(showIndicator: Boolean) {
+    /**
+     * The top-bar "重新检测" button: explain why nothing can happen when LSPosed is not bound yet,
+     * otherwise run the query with the indicator and confirm the result in a snackbar.
+     */
+    override fun recheckStatus() {
+        if (connection.value !is ModuleConnection.State.Bound) {
+            message("无法重新检测：尚未接通模块。请确认 LSPosed 已启用 FCMFix、作用域勾选「系统框架」并重启过手机")
+            return
+        }
+        if (refreshJob?.isActive == true) {
+            message("正在检测中，请稍候…")
+            return
+        }
+        refresh(showIndicator = true, announce = true)
+    }
+
+    private fun refresh(showIndicator: Boolean, announce: Boolean = false) {
         if (refreshJob?.isActive == true) return
         refreshJob = viewModelScope.launch {
             if (showIndicator) mutableRefreshing.value = true
@@ -292,6 +321,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 val snapshot = StatusSnapshot.from(bundle)
                 answer.value = Answer(snapshot, local)
                 mutableLastRefresh.value = System.currentTimeMillis()
+                if (announce) {
+                    val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
+                        .format(java.util.Date(mutableLastRefresh.value))
+                    message("重新检测完成 · 结果已更新于 $time")
+                }
                 // A fresh bulk answer covers these apps; drop the on-demand copies so a stale
                 // one can never shadow it.
                 if (snapshot.appChecks.isNotEmpty()) {
@@ -624,13 +658,65 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         }
     }
 
-    override fun setHideIcon(enabled: Boolean) {        IconStore.setHidden(app, enabled)
+    override fun setHideIcon(enabled: Boolean) {
+        IconStore.setHidden(app, enabled)
         mutableHideIcon.value = enabled
         if (enabled) {
             message("桌面图标已隐藏，可从快捷设置磁贴「FCMFix」打开")
         } else {
             message("桌面图标已恢复")
         }
+    }
+
+    private fun updateAppearance(settings: AppearanceSettings) {
+        StyleStore.save(app, settings)
+        mutableAppearance.value = settings
+    }
+
+    override fun setUiStyle(style: UiStyle) {
+        updateAppearance(mutableAppearance.value.copy(uiStyle = style))
+        message("界面风格已切换为「${style.label}」")
+    }
+
+    override fun setHomeLayout(layout: HomeLayout) {
+        updateAppearance(mutableAppearance.value.copy(homeLayout = layout))
+        message("首页布局已切换为「${layout.label}」")
+    }
+
+    override fun setColorMode(mode: ColorMode) {
+        updateAppearance(mutableAppearance.value.copy(colorMode = mode))
+        message("配色模式：${mode.label}")
+    }
+
+    override fun setKeyColor(argb: Int) {
+        updateAppearance(mutableAppearance.value.copy(keyColor = argb))
+    }
+
+    override fun setPaletteStyle(style: PaletteStyleOption) {
+        updateAppearance(mutableAppearance.value.copy(paletteStyle = style))
+        message("调色板样式：${style.label}")
+    }
+
+    override fun setColorSpec(spec: ColorSpecOption) {
+        updateAppearance(mutableAppearance.value.copy(colorSpec = spec))
+    }
+
+    override fun setContrast(contrast: ContrastOption) {
+        updateAppearance(mutableAppearance.value.copy(contrast = contrast))
+        message("对比度：${contrast.label}")
+    }
+
+    override fun setGlassBar(enabled: Boolean) {
+        updateAppearance(mutableAppearance.value.copy(glassBar = enabled))
+    }
+
+    override fun setHomeDisplay(display: HomeDisplaySettings) {
+        updateAppearance(mutableAppearance.value.copy(homeDisplay = display))
+    }
+
+    override fun resetAppearance() {
+        updateAppearance(AppearanceSettings())
+        message("外观已恢复默认")
     }
 
     override fun refreshHosts() {

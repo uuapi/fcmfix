@@ -5,22 +5,17 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath "com.android.tools.build:gradle:8.13.0"
-        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.21"
-        classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.2.21"
+        classpath "com.android.tools.build:gradle:9.1.0"
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.20"
+        classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.4.20"
 
         // NOTE: Do not place your application dependencies here; they belong
         // in the individual module build.gradle files
     }
 }
 
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
-        maven { url = "https://api.xposed.info/" }
-    }
-}
+// Dependency repositories now live in settings.gradle (PREFER_SETTINGS).
+// Keeping an allprojects block here would only produce Gradle 9 warnings.
 
 task clean(type: Delete) {
     delete rootProject.buildDir

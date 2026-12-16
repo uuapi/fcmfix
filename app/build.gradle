@@ -1,5 +1,5 @@
 apply plugin: 'com.android.application'
-apply plugin: 'org.jetbrains.kotlin.android'
+// AGP 9 has built-in Kotlin support; 'org.jetbrains.kotlin.android' must NOT be applied.
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 
 // The fork's own signing key, kept out of the repository (see keystore.properties in .gitignore).
@@ -21,7 +21,12 @@ def resolvedVersionName = versionNameProp ? versionNameProp.toString().trim() : 
 
 android {
     namespace = "com.uuapi.fcmfix"
-    compileSdkVersion 36
+    // COUI-Kit 17.0.1 requires compileSdk >= 37.1 (see its aarMetadata).
+    // AGP 9 DSL: compileSdk { version = release(major) { minorApiLevel = minor } }.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         // LSPosed 的仓库要求仓库名 = applicationId，且反域名必须是自己拥有的域名；
@@ -30,8 +35,10 @@ android {
         // Overridable only to ship the final transition build under the old id (see
         // docs/migration.md). Normal builds must not pass it.
         applicationId = (project.findProperty('fcmfixAppId') ?: "io.github.uuapi.fcmfix").toString()
-        minSdkVersion 29
-        targetSdkVersion 34
+        // COUI-Kit minSdk is 31 (Android 12): high-version effects are gated at runtime,
+        // but the library cannot be installed below API 31.
+        minSdkVersion 31
+        targetSdkVersion 35
         versionCode resolvedVersionCode
         versionName resolvedVersionName
 
@@ -93,11 +100,15 @@ dependencies {
     // no Android dependencies, so the delivery rules can be tested on the JVM without a device.
     testImplementation 'junit:junit:4.13.2'
 
-    def composeBom = platform('androidx.compose:compose-bom:2026.06.01')
+    def composeBom = platform('androidx.compose:compose-bom:2026.09.00')
     implementation composeBom
-    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material3:material3:1.5.0'
     implementation 'androidx.activity:activity-compose:1.13.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.10.0'
-    implementation 'androidx.core:core-ktx:1.17.0'
+    implementation 'androidx.core:core-ktx:1.19.1'
+
+    // UiKit 0.5.0: shared four-skin design system (COUI / MIUIX / Mochi / Material),
+    // palette engine, glass effects and cross-skin controls.
+    implementation 'com.github.uuapi:uikit:0.5.1'
 }

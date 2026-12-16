@@ -1,6 +1,16 @@
 package com.uuapi.fcmfix.ui
 
+import com.uuapi.uikit.*
+
 import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,41 +31,80 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.itos.coui.layout.CouiPageDefaults
+import com.itos.coui.layout.Divider as CouiDivider
 import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.data.IconSource
 import com.uuapi.fcmfix.ui.model.Row
+import com.uuapi.uikit.theme.LocalUiStyle
+import com.uuapi.uikit.theme.UiStyle
 import com.uuapi.fcmfix.ui.theme.levelColor
+import com.uuapi.uikit.theme.styleAnimatedColor
+import com.uuapi.uikit.theme.stylePress
+import com.uuapi.uikit.theme.styleShapeLg
+import com.uuapi.uikit.theme.styleShapeTile
+import com.uuapi.uikit.theme.styleSurface
 import com.uuapi.fcmfix.util.SelfCheck.Level
+import ui.feice.mochi.list.MochiListCard
+import ui.feice.mochi.list.MochiListDefaults
 
 val LocalIconSource = compositionLocalOf<IconSource> { IconSource.None }
 
+/** Extra scroll padding at the bottom so content clears the floating navigation bar while still scrolling under it. */
+val LocalBottomContentInset = compositionLocalOf { 0.dp }
+
 /** "5 分钟前". */
 fun relativeTime(time: Long): String = DateUtils.getRelativeTimeSpanString(time).toString()
+
+/** Short freshness label: "刚刚" / "3 分钟前" / "2 小时前". */
+fun freshnessText(time: Long): String {
+    if (time <= 0) return "尚未检测"
+    val diff = System.currentTimeMillis() - time
+    return when {
+        diff < 60_000 -> "刚刚"
+        diff < 3_600_000 -> "${diff / 60_000} 分钟前"
+        else -> relativeTime(time)
+    }
+}
 
 val CardShape = RoundedCornerShape(28.dp)
 
@@ -74,11 +123,77 @@ fun levelIcon(level: Level): Int = when (level) {
 @Composable
 fun LevelIcon(level: Level, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     val color = levelColor(level)
+    val style = LocalUiStyle.current
+    // COUI keeps circular status dots; Miuix uses a squircle-ish rounded square.
+    val shape = if (style == UiStyle.MIUIX) RoundedCornerShape(size * 0.3f) else CircleShape
     Box(
-        modifier.size(size).clip(CircleShape).background(color.copy(alpha = 0.14f)),
+        modifier.size(size).clip(shape).background(color.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(levelIcon(level)), contentDescription = null, tint = color, modifier = Modifier.size(size * 0.6f))
+    }
+}
+
+/** Page heading for a tab's top bar: title plus one line of live context underneath. */
+@Composable
+fun TopBarTitle(title: String, subtitle: String? = null) {
+    Column {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (!subtitle.isNullOrEmpty()) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Top-bar "重新检测" action: a labelled pill instead of a bare icon, so it is obvious what the
+ * button does. Shows a spinner and "检测中…" while the query is in flight.
+ */
+@Composable
+fun RecheckButton(
+    refreshing: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val container by styleAnimatedColor(MaterialTheme.colorScheme.secondaryContainer)
+    val content = MaterialTheme.colorScheme.onSecondaryContainer
+    LayoutRow(
+        modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(50))
+            .background(container)
+            .clickable(
+                enabled = !refreshing,
+                onClickLabel = "立即向系统框架重新查询并更新页面",
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+    ) {
+        if (refreshing) {
+            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = content)
+        } else {
+            Icon(painterResource(R.drawable.ic_refresh), contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+        }
+        Text(
+            if (refreshing) "检测中…" else "重新检测",
+            style = MaterialTheme.typography.labelLarge,
+            color = content,
+            maxLines = 1,
+        )
     }
 }
 
@@ -92,21 +207,43 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** Grouped rows, as in the system settings. */
+/** Grouped rows, styled per the active design language (COUI glass / Miuix flat / Material). */
 @Composable
-fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Card(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = CardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
+fun GroupCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val style = LocalUiStyle.current
+    if (style == UiStyle.MOCHI) {
+        MochiListCard(
+            modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            colors = MochiListDefaults.colors(),
+        ) {
+            content()
+        }
+        return
+    }
+    // COUI cards use the library's own card shape (24dp continuous corner), matching ColorOS.
+    val shape = if (style == UiStyle.COUI) CouiPageDefaults.shape else styleShapeLg(style)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .styleSurface(shape = shape, containerColor = MaterialTheme.colorScheme.surfaceBright, style = style),
     ) {
-        Column(content = content)
+        Column(modifier = Modifier.fillMaxWidth()) { content() }
     }
 }
 
 @Composable
 fun RowDivider(startIndent: Dp = 72.dp) {
-    HorizontalDivider(Modifier.padding(start = startIndent), color = MaterialTheme.colorScheme.surfaceContainer)
+    if (LocalUiStyle.current == UiStyle.MOCHI) {
+        // MochiListCard draws separators between its direct children.
+        return
+    }
+    if (LocalUiStyle.current == UiStyle.COUI) {
+        // COUI's own hairline divider (one physical pixel minimum, themed outline colour).
+        CouiDivider(startIndent = startIndent, endIndent = 0.dp)
+    } else {
+        HorizontalDivider(Modifier.padding(start = startIndent), color = MaterialTheme.colorScheme.surfaceContainer)
+    }
 }
 
 @Composable
@@ -122,22 +259,22 @@ fun NoteText(text: String, modifier: Modifier = Modifier) {
 /** A check: result icon, name, details, and what to do about it in the result's colour. */
 @Composable
 fun CheckRowItem(row: Row, modifier: Modifier = Modifier) {
-    ListItem(
+    ListRow(
         modifier = modifier,
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = { LevelIcon(row.level) },
-        headlineContent = { Text(row.title, fontWeight = FontWeight.Medium) },
-        supportingContent = {
+        leading = { LevelIcon(row.level) },
+        leadingSize = 40.dp,
+        headline = { RowTitle(row.title) },
+        supporting = {
             Column {
-                if (row.detail.isNotEmpty()) Text(row.detail)
+                if (row.detail.isNotEmpty()) RowSummary(row.detail)
                 row.hint?.let {
                     Spacer(Modifier.height(4.dp))
-                    Text(it, color = levelColor(row.level), style = MaterialTheme.typography.bodySmall)
+                    RowSummary(it, color = levelColor(row.level), small = true)
                 }
             }
         },
-        trailingContent = if (row.action != null) {
-            { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) }
+        trailing = if (row.action != null) {
+            { StyleRowIcon(R.drawable.ic_chevron_right) }
         } else {
             null
         },
@@ -179,15 +316,151 @@ fun Pill(text: String, container: Color, content: Color, modifier: Modifier = Mo
 }
 
 /**
+ * FinaSU's `MorphDigits`: each character slides up/down when the metric changes, giving counters
+ * a lively but compact transition without changing the row's height.
+ */
+@Composable
+fun MorphDigits(
+    value: String,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = LocalContentColor.current,
+    fontWeight: FontWeight? = null,
+) {
+    val previous = remember { mutableStateOf(value) }
+    val rising = value.length > previous.value.length ||
+        (value.length == previous.value.length && value > previous.value)
+    LaunchedEffect(value) { previous.value = value }
+    val resolved = if (fontWeight != null) style.copy(fontWeight = fontWeight) else style
+    LayoutRow(modifier = modifier.semantics { contentDescription = value }) {
+        value.forEachIndexed { index, ch ->
+            key(index) {
+                AnimatedContent(
+                    targetState = ch,
+                    transitionSpec = {
+                        val enter = slideInVertically(tween(220)) { height -> if (rising) height else -height } +
+                            fadeIn(tween(220))
+                        val exit = slideOutVertically(tween(220)) { height -> if (rising) -height else height } +
+                            fadeOut(tween(220))
+                        (enter togetherWith exit).using(SizeTransform(clip = false))
+                    },
+                    label = "morphDigit",
+                ) { target ->
+                    Text(target.toString(), style = resolved, color = color, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Short verdict word for a check level, used by [StatusTag]. */
+fun levelTagText(level: Level): String = when (level) {
+    Level.OK -> "正常"
+    Level.WARN -> "注意"
+    Level.FAIL -> "异常"
+    Level.UNKNOWN -> "无法检测"
+    Level.INFO -> "说明"
+}
+
+/**
+ * FinaSU-style semantic status tag: a compact tinted label carrying the same colour as the
+ * level icon, so a row reads "what" (title) and "how bad" (tag) at a glance.
+ */
+@Composable
+fun StatusTag(text: String, level: Level, modifier: Modifier = Modifier) {
+    val color = if (level == Level.INFO) MaterialTheme.colorScheme.primary else levelColor(level)
+    Text(
+        text = text,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = 0.14f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Medium,
+        color = color,
+        maxLines = 1,
+    )
+}
+
+/**
+ * FinaSU-style empty state: tinted icon disc, a short title, one line of guidance and an
+ * optional action button, so "nothing here" still tells the user what to do next.
+ */
+@Composable
+fun EmptyState(
+    icon: Int,
+    title: String,
+    description: String? = null,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        )
+        if (!description.isNullOrBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = description,
+                modifier = Modifier.widthIn(max = 320.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(18.dp))
+            StyleButton(text = actionLabel, onClick = onAction)
+        }
+    }
+}
+
+/**
  * One row of a card that a lazy list draws item by item: the first item rounds the top
  * corners, the last the bottom ones.
  */
+@Composable
 fun Modifier.groupItem(index: Int, count: Int, color: Color): Modifier {
-    val top = if (index == 0) 24.dp else 0.dp
-    val bottom = if (index == count - 1) 24.dp else 0.dp
-    return padding(horizontal = 16.dp)
-        .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom))
-        .background(color)
+    val first = index == 0
+    val last = index == count - 1
+    val shape = when (LocalUiStyle.current) {
+        UiStyle.COUI -> RoundedCornerShape(
+            topStart = if (first) 24.dp else 0.dp, topEnd = if (first) 24.dp else 0.dp,
+            bottomStart = if (last) 24.dp else 0.dp, bottomEnd = if (last) 24.dp else 0.dp,
+        )
+        UiStyle.MIUIX -> RoundedCornerShape(
+            topStart = if (first) 20.dp else 0.dp, topEnd = if (first) 20.dp else 0.dp,
+            bottomStart = if (last) 20.dp else 0.dp, bottomEnd = if (last) 20.dp else 0.dp,
+        )
+        UiStyle.MOCHI -> RoundedCornerShape(
+            topStart = if (first) 26.dp else 0.dp, topEnd = if (first) 26.dp else 0.dp,
+            bottomStart = if (last) 26.dp else 0.dp, bottomEnd = if (last) 26.dp else 0.dp,
+        )
+        UiStyle.MATERIAL -> RoundedCornerShape(
+            topStart = if (first) 16.dp else 0.dp, topEnd = if (first) 16.dp else 0.dp,
+            bottomStart = if (last) 16.dp else 0.dp, bottomEnd = if (last) 16.dp else 0.dp,
+        )
+    }
+    return padding(horizontal = 16.dp).clip(shape).background(color)
 }
 
 /**
@@ -203,14 +476,22 @@ fun BentoTile(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val tint = levelColor(level).copy(alpha = 0.10f)
+    val style = LocalUiStyle.current
+    val shape = styleShapeTile(style)
+    val tint = levelColor(level).copy(alpha = if (style == UiStyle.MATERIAL) 0.10f else 0.12f)
     val container = tint.compositeOver(MaterialTheme.colorScheme.surfaceBright)
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier
             .heightIn(min = 116.dp)
-            .clip(TileShape)
-            .background(container)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .styleSurface(shape = shape, containerColor = container, style = style)
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                        .stylePress(interaction, shape, style = style)
+                } else Modifier
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Column {
@@ -226,12 +507,11 @@ fun BentoTile(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Text(
-                value,
+            MorphDigits(
+                value = value,
                 style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
             )
             detail?.let {
                 Spacer(Modifier.height(4.dp))
@@ -262,13 +542,16 @@ fun BentoTile(
 @Composable
 fun PageColumn(
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(bottom = 24.dp),
+    contentPadding: PaddingValues? = null,
+    state: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
+    val padding = contentPadding ?: PaddingValues(bottom = 24.dp + LocalBottomContentInset.current)
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier.widthIn(max = 900.dp).fillMaxHeight(),
-            contentPadding = contentPadding,
+            state = state,
+            contentPadding = padding,
             content = content,
         )
     }

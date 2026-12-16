@@ -6,7 +6,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.uuapi.fcmfix.ui.FcmFixApp
-import com.uuapi.fcmfix.ui.theme.FcmFixTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -14,9 +13,7 @@ class MainActivity : ComponentActivity() {
         // After super.onCreate: the window is attached by then, which is what it configures.
         enableEdgeToEdge()
         setContent {
-            FcmFixTheme {
-                FcmFixApp(viewModel())
-            }
+            FcmFixApp(viewModel())
         }
     }
 }

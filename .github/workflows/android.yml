@@ -48,6 +48,19 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    # AGP 9 compiles against compileSdk 37.2 (minor API level) with build-tools 37.0.0; the
+    # runner image only ships older platforms. Both live in the preview channel for now.
+    - name: Install Android SDK 37.2 and build-tools 37
+      shell: bash
+      run: |
+        set -euo pipefail
+        SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+        SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+        test -x "$SDKMANAGER" || SDKMANAGER="$(command -v sdkmanager)"
+        yes | "$SDKMANAGER" --licenses > /dev/null || true
+        "$SDKMANAGER" --channel=3 "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+        echo "installed: $(ls -d "$SDK"/platforms/android-37.* "$SDK"/build-tools/37.* 2>/dev/null | tr '\n' ' ')"
+
     - uses: dorny/paths-filter@v3
       id: changes
       with:

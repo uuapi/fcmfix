@@ -1,5 +1,7 @@
 package com.uuapi.fcmfix.ui
 
+import com.uuapi.uikit.*
+
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -7,14 +9,17 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -22,26 +27,36 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -63,6 +78,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,29 +88,108 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.itos.coui.backdrop.couiBackdrop
+import com.itos.coui.backdrop.rememberCouiBackdrop
+import com.itos.coui.effect.CouiFloatingRenderer
+import com.itos.coui.navigation.CouiNavigationBarAction
+import com.itos.coui.navigation.CouiNavigationItem
+import com.itos.coui.navigation.NavigationBar as CouiNavigationBar
 import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.data.InstalledApp
+import io.github.fletchmckee.liquid.LiquidState
 import com.uuapi.fcmfix.ui.data.ModuleConfig
 import com.uuapi.fcmfix.ui.data.ModuleConnection
 import com.uuapi.fcmfix.ui.model.HostsState
 import com.uuapi.fcmfix.ui.model.RowAction
 import com.uuapi.fcmfix.ui.model.StatusReport
+import com.uuapi.fcmfix.ui.data.StyleStore
+import com.uuapi.fcmfix.ui.theme.AppearanceSettings
+import com.uuapi.fcmfix.ui.theme.HomeDisplaySettings
+import com.uuapi.uikit.theme.ColorMode
+import com.uuapi.uikit.theme.ColorSpecOption
+import com.uuapi.uikit.theme.ContrastOption
+import com.uuapi.fcmfix.ui.theme.FcmFixTheme
+import com.uuapi.fcmfix.ui.theme.HomeLayout
+import com.uuapi.uikit.theme.LocalUiStyle
+import com.uuapi.uikit.theme.PaletteStyleOption
+import com.uuapi.uikit.theme.UiStyle
+import com.uuapi.uikit.theme.styleAnimatedColor
+import com.uuapi.uikit.theme.styleSurface
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import java.io.File
 
-enum class Tab { STATUS, APPS, TIMELINE }
+enum class Tab { STATUS, APPS, TIMELINE, SETTINGS }
+
+val Tab.label: String
+    get() = when (this) {
+        Tab.STATUS -> "状态"
+        Tab.APPS -> "应用"
+        Tab.TIMELINE -> "时间线"
+        Tab.SETTINGS -> "设置"
+    }
+
+fun tabIcon(tab: Tab, selected: Boolean): Int = when (tab) {
+    Tab.STATUS -> if (selected) R.drawable.ic_nav_status_filled else R.drawable.ic_nav_status
+    Tab.APPS -> R.drawable.ic_nav_apps
+    Tab.TIMELINE -> R.drawable.ic_nav_timeline
+    Tab.SETTINGS -> R.drawable.ic_settings
+}
+
+private val fcmfixGuideSteps = listOf(
+    GuideStep(
+        icon = R.drawable.ic_nav_status,
+        title = "模块已启用",
+        lines = listOf(
+            "FCMFix 由 LSPosed 在系统框架中加载，守护 FCM 连接并放行推送。",
+            "状态页会实时列出模块、Hook 组与配置同步结果。",
+        ),
+    ),
+    GuideStep(
+        icon = R.drawable.ic_nav_apps,
+        title = "放行需要保活的应用",
+        lines = listOf(
+            "在「应用」页只放行确实需要 FCM 保活的应用，其余保持系统默认。",
+            "每个应用都显示连接语义、待处理问题与最近推送。",
+        ),
+    ),
+    GuideStep(
+        icon = R.drawable.ic_report,
+        title = "状态、时间线与反馈",
+        lines = listOf(
+            "「时间线」按天记录连接、网络、亮灭屏与推送事件。",
+            "遇到问题时可复制结果、导出报告或查看模块日志。",
+        ),
+    ),
+    GuideStep(
+        icon = R.drawable.ic_palette,
+        title = "个性化外观",
+        lines = listOf(
+            "在「设置 → 外观与配色」切换四套皮肤、首页布局与动态取色。",
+            "磨砂底栏、悬浮胶囊与深色模式都可以随时调整。",
+        ),
+    ),
+)
 
 /** Everything the screens show: from MainViewModel. */
 data class AppUiState(
@@ -121,6 +216,8 @@ data class AppUiState(
     val otaKnown: Boolean = false,
     /** Set while a config backup is waiting to be shared. */
     val exportedConfig: java.io.File? = null,
+    /** Skin, home layout, palette and glass bar preferences. */
+    val appearance: AppearanceSettings = AppearanceSettings(),
 ) {
     /** Nothing to show until LSPosed answered (or never will) and the first query returned. */
     val loading: Boolean get() = report == null || connection == ModuleConnection.State.Connecting
@@ -132,6 +229,9 @@ interface AppActions {
 
     /** Same query without the pull-to-refresh indicator, for the periodic tick. */
     fun refreshStatusSilently()
+
+    /** User-initiated re-check from the top-bar button: runs the query and confirms the outcome. */
+    fun recheckStatus()
     fun scanApps()
     fun setAllowed(target: InstalledApp, allowed: Boolean)
     fun setAutoAllow(enabled: Boolean)
@@ -189,11 +289,23 @@ interface AppActions {
 
     /** Hide installed package names in exported and copied reports. */
     fun setMaskReport(enabled: Boolean)
+    /** Select the UI design language (COUI / MIUIX / MATERIAL). */
+    fun setUiStyle(style: com.uuapi.fcmfix.ui.theme.UiStyle)
+    fun setHomeLayout(layout: HomeLayout)
+    fun setColorMode(mode: ColorMode)
+    fun setKeyColor(argb: Int)
+    fun setPaletteStyle(style: PaletteStyleOption)
+    fun setColorSpec(spec: ColorSpecOption)
+    fun setContrast(contrast: ContrastOption)
+    fun setGlassBar(enabled: Boolean)
+    fun setHomeDisplay(display: HomeDisplaySettings)
+    fun resetAppearance()
     fun message(text: String)
 
     object None : AppActions {
         override fun refreshStatus() = Unit
         override fun refreshStatusSilently() = Unit
+        override fun recheckStatus() = Unit
         override fun scanApps() = Unit
         override fun setAllowed(target: InstalledApp, allowed: Boolean) = Unit
         override fun setAutoAllow(enabled: Boolean) = Unit
@@ -226,6 +338,16 @@ interface AppActions {
         override fun dismissLogs() = Unit
         override fun copyToClipboard(text: String) = Unit
         override fun setMaskReport(enabled: Boolean) = Unit
+        override fun setUiStyle(style: com.uuapi.fcmfix.ui.theme.UiStyle) = Unit
+        override fun setHomeLayout(layout: HomeLayout) = Unit
+        override fun setColorMode(mode: ColorMode) = Unit
+        override fun setKeyColor(argb: Int) = Unit
+        override fun setPaletteStyle(style: PaletteStyleOption) = Unit
+        override fun setColorSpec(spec: ColorSpecOption) = Unit
+        override fun setContrast(contrast: ContrastOption) = Unit
+        override fun setGlassBar(enabled: Boolean) = Unit
+        override fun setHomeDisplay(display: HomeDisplaySettings) = Unit
+        override fun resetAppearance() = Unit
         override fun message(text: String) = Unit
     }
 }
@@ -235,6 +357,14 @@ private const val AUTO_REFRESH_MS = 60_000L
 
 @Composable
 fun FcmFixApp(viewModel: MainViewModel) {
+    val appearance by viewModel.appearance.collectAsStateWithLifecycle()
+    FcmFixTheme(appearance = appearance) {
+        FcmFixAppContent(viewModel)
+    }
+}
+
+@Composable
+private fun FcmFixAppContent(viewModel: MainViewModel) {
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     val config by viewModel.config.collectAsStateWithLifecycle()
     val apps by viewModel.apps.collectAsStateWithLifecycle()
@@ -253,6 +383,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
     val otaChanged by viewModel.otaChanged.collectAsStateWithLifecycle()
     val otaKnown by viewModel.otaKnown.collectAsStateWithLifecycle()
     val exportedConfig by viewModel.exportedConfig.collectAsStateWithLifecycle()
+    val appearance by viewModel.appearance.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
 
     // Re-check on return: pushes may have arrived, or notifications were turned on in settings.
@@ -276,7 +407,7 @@ fun FcmFixApp(viewModel: MainViewModel) {
     val state = AppUiState(
         connection, config, apps, report, refreshing, scanning, viewModel.versionName,
         appCheckPending, lastRefresh, maskReport, hideIcon, hosts, otaChanged, otaKnown,
-        exportedConfig,
+        exportedConfig, appearance,
     )
     CompositionLocalProvider(LocalIconSource provides viewModel.icons) {
         FcmFixScreen(state, viewModel, snackbar)
@@ -430,7 +561,7 @@ private fun shareReport(context: Context, report: File, title: String = "分享�
     context.startActivity(Intent.createChooser(send, title))
 }
 
-/** The three tabs and the settings page. */
+/** The four tabs (settings included); the appearance page opens as a sub-page of settings. */
 @Composable
 fun FcmFixScreen(
     state: AppUiState,
@@ -439,11 +570,12 @@ fun FcmFixScreen(
     startTab: Tab = Tab.STATUS,
     startInSettings: Boolean = false,
 ) {
-    var tab by rememberSaveable { mutableStateOf(startTab) }
-    var settings by rememberSaveable { mutableStateOf(startInSettings) }
+    var tab by rememberSaveable { mutableStateOf(if (startInSettings) Tab.SETTINGS else startTab) }
+    var appearance by rememberSaveable { mutableStateOf(false) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var guide by rememberSaveable { mutableStateOf(StyleStore.shouldShowGuide(context)) }
     // A config backup is written by the ViewModel; hand it to the system share sheet here.
     LaunchedEffect(state.exportedConfig) {
         state.exportedConfig?.let { file ->
@@ -455,7 +587,6 @@ fun FcmFixScreen(
         Navigation(
             context = context,
             actions = actions,
-            openSettings = { settings = true },
             openApp = { detail = it },
             copy = {
                 val text = actions.copyText()
@@ -468,42 +599,96 @@ fun FcmFixScreen(
         )
     }
 
-    if (settings) {
-        BackHandler { settings = false }
-        SettingsScreen(state, actions, nav, snackbar, onBack = { settings = false })
+    if (appearance) {
+        BackHandler { appearance = false }
+        Box(Modifier.fillMaxSize()) {
+            AppearanceScreen(state, actions, onBack = { appearance = false })
+            SnackbarHost(
+                snackbar,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+            )
+        }
         return
     }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        // Each tab's top bar takes the status bar; the navigation bar takes the bottom.
-        contentWindowInsets = WindowInsets(0),
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = {
-            val attention = remember(state) { appItems(state).count { it.attention } }
-            FloatingNavBar(tab, onSelect = { tab = it }, attention = attention)
-        }
-    ) { padding ->
-        val modifier = Modifier.padding(padding)
-        AnimatedContent(
-            targetState = tab,
-            transitionSpec = {
-                val forward = targetState.ordinal >= initialState.ordinal
-                (
-                    slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { full ->
-                        if (forward) full / 3 else -full / 3
-                    } + fadeIn(tween(240))
-                    ) togetherWith (
-                    slideOutHorizontally(tween(180)) { full ->
-                        if (forward) -full / 4 else full / 4
-                    } + fadeOut(tween(160))
+    // Back from the settings tab returns to the status page instead of leaving the app.
+    BackHandler(enabled = tab == Tab.SETTINGS) { tab = Tab.STATUS }
+
+    val attention = remember(state) { appItems(state).count { it.attention } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 600.dp
+        if (wide) {
+            // Tablet landscape: a persistent left rail plus the tab content on the right.
+            Row(Modifier.fillMaxSize()) {
+                AppRail(
+                    tab = tab,
+                    attention = attention,
+                    onSelect = { tab = it },
+                )
+                Scaffold(
+                    modifier = Modifier.weight(1f),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    contentWindowInsets = WindowInsets(0),
+                    snackbarHost = { SnackbarHost(snackbar) },
+                ) { padding ->
+                    TabContent(state, actions, nav, Modifier.padding(padding), tab, onOpenAppearance = { appearance = true }) { tab = it }
+                }
+            }
+        } else {
+            val frosted = state.appearance.glassBar
+            val barVisibility = rememberBottomBarVisibility()
+            LaunchedEffect(tab) { barVisibility.reset() }
+            LifecycleResumeEffect(barVisibility) {
+                barVisibility.reset()
+                onPauseOrDispose {}
+            }
+            if (LocalUiStyle.current == UiStyle.COUI && Build.VERSION.SDK_INT >= 34 && !frosted) {
+                // COUI skin, liquid glass (default): the real COUI floating NavigationBar over a
+                // backdrop source, so the capsule gets ColorOS's own glass material.
+                CouiPhoneScaffold(tab, attention, snackbar, barVisibility, onSelect = { tab = it }) { modifier ->
+                    TabContent(state, actions, nav, modifier, tab, onOpenAppearance = { appearance = true }) { tab = it }
+                }
+            } else {
+                // Floating capsule bar over the scrolling content: liquid glass by default
+                // (clear refraction + highlight), frosted glass once the switch is on. It hides
+                // while the page is scrolled forward and comes back when scrolling back.
+                val liquidState = rememberGlassLiquidState()
+                val liquidAvailable = isRealTimeBlurAvailable()
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
+                        .nestedScroll(barVisibility.connection),
+                ) {
+                    // Backdrop source and the floating bar are direct siblings, like FinaSU's
+                    // FloatingNavHost, so Liquid can sample the page behind the bar.
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .liquefiableBackdrop(if (frosted && liquidAvailable) liquidState else null),
+                    ) {
+                        CompositionLocalProvider(LocalBottomContentInset provides 92.dp) {
+                            TabContent(state, actions, nav, Modifier.fillMaxSize(), tab, onOpenAppearance = { appearance = true }) { tab = it }
+                        }
+                    }
+                    SnackbarHost(
+                        snackbar,
+                        Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
                     )
-            },
-            label = "tabContent",
-        ) { current ->
-            when (current) {
-                Tab.STATUS -> StatusTab(state, actions, nav, modifier, onOpenTab = { tab = it })
-                Tab.APPS -> AppsTab(state, actions, nav, modifier)
-                Tab.TIMELINE -> TimelineTab(state, actions, nav, modifier)
+                    AnimatedVisibility(
+                        visible = barVisibility.visible,
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        enter = slideInVertically(tween(240)) { it } + fadeIn(tween(200)),
+                        exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160)),
+                    ) {
+                        FloatingNavBar(
+                            tab = tab,
+                            onSelect = { tab = it },
+                            attention = attention,
+                            frosted = frosted,
+                            liquidState = if (liquidAvailable) liquidState else null,
+                        )
+                    }
+                }
             }
         }
     }
@@ -519,93 +704,356 @@ fun FcmFixScreen(
             LaunchedEffect(packageName) { detail = null }
         }
     }
+    if (guide) {
+        FirstRunGuide(
+            steps = fcmfixGuideSteps,
+            onDismiss = {
+                StyleStore.markGuideSeen(context)
+                guide = false
+            },
+        )
+    }
 }
 
-/** 浮动胶囊导航：悬浮于底部，选中项展开为药丸形高亮，切换带弹性动效。 */
+/** The animated tab body, shared by the phone (bottom bar) and tablet (rail) layouts. */
 @Composable
-private fun FloatingNavBar(tab: Tab, onSelect: (Tab) -> Unit, attention: Int) {
-    Box(
-        Modifier.fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 28.dp, vertical = 10.dp),
-    ) {
-        Surface(
-            modifier = Modifier.align(Alignment.Center),
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            shadowElevation = 8.dp,
-        ) {
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                NavItem(
-                    selected = tab == Tab.STATUS,
-                    label = "状态",
-                    icon = if (tab == Tab.STATUS) R.drawable.ic_nav_status_filled else R.drawable.ic_nav_status,
-                ) { onSelect(Tab.STATUS) }
-                NavItem(
-                    selected = tab == Tab.APPS,
-                    label = "应用",
-                    icon = R.drawable.ic_nav_apps,
-                    badge = attention,
-                ) { onSelect(Tab.APPS) }
-                NavItem(
-                    selected = tab == Tab.TIMELINE,
-                    label = "时间线",
-                    icon = R.drawable.ic_nav_timeline,
-                ) { onSelect(Tab.TIMELINE) }
-            }
+private fun TabContent(
+    state: AppUiState,
+    actions: AppActions,
+    nav: Navigation,
+    modifier: Modifier,
+    tab: Tab,
+    onOpenAppearance: () -> Unit,
+    onOpenTab: (Tab) -> Unit,
+) {
+    AnimatedContent(
+        targetState = tab,
+        transitionSpec = {
+            val forward = targetState.ordinal >= initialState.ordinal
+            (
+                slideInHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) { full ->
+                    if (forward) full / 3 else -full / 3
+                } + fadeIn(tween(240))
+                ) togetherWith (
+                slideOutHorizontally(tween(180)) { full ->
+                    if (forward) -full / 4 else full / 4
+                } + fadeOut(tween(160))
+                )
+        },
+        label = "tabContent",
+    ) { current ->
+        when (current) {
+            Tab.STATUS -> StatusTab(state, actions, nav, modifier, onOpenTab = onOpenTab)
+            Tab.APPS -> AppsTab(state, actions, nav, modifier)
+            Tab.TIMELINE -> TimelineTab(state, actions, nav, modifier)
+            Tab.SETTINGS -> SettingsScreen(state, actions, nav, modifier, onOpenAppearance)
         }
     }
 }
 
-/** 导航栏的单个条目：选中时容器染上主色并展开文字标签。 */
+/** Tablet navigation rail: icon + short label, active item tinted, all four tabs including settings. */
 @Composable
-private fun NavItem(
+private fun AppRail(
+    tab: Tab,
+    attention: Int,
+    onSelect: (Tab) -> Unit,
+) {
+    val style = LocalUiStyle.current
+    Column(
+        Modifier
+            .fillMaxHeight()
+            .width(112.dp)
+            .styleSurface(
+                shape = RoundedCornerShape(0.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                style = style,
+            )
+            .navigationBarsPadding()
+            .padding(vertical = 20.dp, horizontal = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            "FCMFix",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(bottom = 12.dp),
+        )
+        Tab.entries.forEach { entry ->
+            RailItem(
+                selected = tab == entry,
+                label = entry.label,
+                icon = tabIcon(entry, selected = tab == entry),
+                badge = if (entry == Tab.APPS) attention else 0,
+            ) { onSelect(entry) }
+        }
+    }
+}
+
+@Composable
+private fun RailItem(
     selected: Boolean,
     label: String,
     icon: Int,
     badge: Int = 0,
     onClick: () -> Unit,
 ) {
-    val container by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "navItemContainer",
-    )
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.onPrimary
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
+    val style = LocalUiStyle.current
+    val activeContainer = when (style) {
+        UiStyle.MIUIX -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.primary
     }
-    Box(
+    val container by styleAnimatedColor(if (selected) activeContainer else Color.Transparent)
+    val contentColor = if (selected) {
+        when (style) {
+            UiStyle.MIUIX -> MaterialTheme.colorScheme.onPrimaryContainer
+            else -> MaterialTheme.colorScheme.onPrimary
+        }
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val shape = if (style == UiStyle.COUI) CuiShapesPill else RoundedCornerShape(16.dp)
+    Column(
         Modifier
-            .clip(RoundedCornerShape(50))
+            .fillMaxWidth()
+            .clip(shape)
             .background(container)
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (badge > 0 && !selected) {
-                BadgedBox(badge = { Badge { Text(badge.toString()) } }) {
-                    Icon(painterResource(icon), contentDescription = label, tint = contentColor)
-                }
-            } else {
-                Icon(painterResource(icon), contentDescription = label, tint = contentColor)
-            }
-            AnimatedVisibility(
-                visible = selected,
-                enter = expandHorizontally(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
-                exit = shrinkHorizontally(tween(150)) + fadeOut(),
+        BadgedBox(badge = { if (badge > 0) Badge { Text(badge.toString()) } }) {
+            Icon(painterResource(icon), contentDescription = label, tint = contentColor)
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = contentColor)
+    }
+}
+
+private val CuiShapesPill: Shape = RoundedCornerShape(50)
+
+/**
+ * Phone layout on the COUI skin with Android 14+: the real COUI floating [CouiNavigationBar]
+ * over a content source, so the capsule gets COUI's own glass material. The page content is the
+ * backdrop source (we never sample the bar itself). If the floating renderer cannot be created
+ * the in-house capsule bar takes the same slot.
+ */
+@RequiresApi(34)
+@Composable
+private fun CouiPhoneScaffold(
+    tab: Tab,
+    attention: Int,
+    snackbar: SnackbarHostState,
+    visibility: BottomBarVisibility,
+    onSelect: (Tab) -> Unit,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val backdrop = rememberCouiBackdrop()
+    val renderer = remember { runCatching { CouiFloatingRenderer() }.getOrNull() }
+    val items = Tab.entries.map { entry ->
+        val icon = ImageVector.vectorResource(tabIcon(entry, selected = false))
+        if (entry == Tab.STATUS) {
+            CouiNavigationItem(
+                title = entry.label,
+                icon = icon,
+                selectedIcon = ImageVector.vectorResource(R.drawable.ic_nav_status_filled),
+            )
+        } else {
+            CouiNavigationItem(entry.label, icon)
+        }
+    }
+    val alert = if (attention > 0) {
+        CouiNavigationBarAction(
+            icon = ImageVector.vectorResource(R.drawable.ic_level_warn),
+            contentDescription = "$attention 个应用需要处理",
+            onClick = { onSelect(Tab.APPS) },
+        )
+    } else {
+        null
+    }
+    // Height of the floating bar, so the page keeps its last row and snackbars clear of it.
+    var barHeight by remember { mutableIntStateOf(0) }
+    val bottomInset = with(LocalDensity.current) { barHeight.toDp() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .nestedScroll(visibility.connection),
+    ) {
+        Scaffold(
+            containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0),
+            snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = bottomInset)) },
+        ) { padding ->
+            // The page is the backdrop source: the bar samples it from the side, never itself.
+            Box(
+                Modifier
+                    .padding(padding)
+                    .fillMaxSize()
+                    .couiBackdrop(backdrop)
+                    .background(MaterialTheme.colorScheme.surfaceContainer),
             ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = contentColor,
-                    fontWeight = FontWeight.Medium,
+                content(Modifier.fillMaxSize().padding(bottom = bottomInset))
+            }
+        }
+        AnimatedVisibility(
+            visible = visibility.visible,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(240)) { it } + fadeIn(tween(200)),
+            exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(160)),
+        ) {
+            if (renderer != null) {
+                CouiNavigationBar(
+                    modifier = Modifier.onSizeChanged { barHeight = it.height },
+                    backdrop = backdrop,
+                    renderer = renderer,
+                    items = items,
+                    selectedIndex = tab.ordinal,
+                    rightAction = alert,
+                    onSelection = { onSelect(Tab.entries[it]) },
                 )
+            } else {
+                FloatingNavBar(
+                    tab,
+                    onSelect = onSelect,
+                    attention = attention,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Floating capsule navigation bar in the style of FinaSU: a 72dp pill floating over the content
+ * with a sliding selection indicator. The default look is liquid glass (clear refraction, top
+ * highlight and hairline border); turning [frosted] on swaps it for the frosted-glass panel.
+ */
+@Composable
+private fun FloatingNavBar(
+    tab: Tab,
+    onSelect: (Tab) -> Unit,
+    attention: Int,
+    modifier: Modifier = Modifier,
+    frosted: Boolean = false,
+    liquidState: LiquidState? = null,
+) {
+    val tabs = Tab.entries
+    val itemSize = 56.dp
+    val itemSpacing = 4.dp
+    val containerPadding = 7.dp
+    val barHeight = 72.dp
+    val density = LocalDensity.current
+    val selectedIndex = tab.ordinal
+    val animatedIndex by animateFloatAsState(
+        targetValue = selectedIndex.toFloat(),
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        label = "floatingBarIndex",
+    )
+    val indicatorScale by animateFloatAsState(
+        targetValue = if (frosted) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        label = "floatingBarScale",
+    )
+    val barWidth = itemSize * tabs.size + itemSpacing * (tabs.size - 1) + containerPadding * 2
+    Box(
+        modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // FinaSU's floating bar: a clean opaque capsule (surfaceContainerHigh, no scrim, no
+        // shadow) by default; turning the frosted switch on swaps in the blurred glass panel.
+        val barModifier = if (frosted) {
+            Modifier.glassEffect(shape = CircleShape, liquidState = liquidState)
+        } else {
+            Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        }
+        Box(
+            Modifier
+                .width(barWidth)
+                .height(barHeight)
+                .then(barModifier),
+        ) {
+            val itemSizePx = with(density) { itemSize.toPx() }
+            val spacingPx = with(density) { itemSpacing.toPx() }
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = containerPadding)
+                    .offset {
+                        IntOffset(
+                            (((itemSizePx + spacingPx) * animatedIndex) + with(density) { 2.dp.toPx() }).roundToInt(),
+                            0,
+                        )
+                    }
+                    .width(itemSize - 4.dp)
+                    .height(itemSize - 4.dp)
+                    .graphicsLayer {
+                        scaleX = indicatorScale
+                        scaleY = indicatorScale
+                    }
+                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+            )
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = containerPadding),
+                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEachIndexed { index, entry ->
+                    val selected = index == selectedIndex
+                    val tint = if (selected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    val label = entry.label
+                    val icon = tabIcon(entry, selected)
+                    Box(
+                        Modifier
+                            .size(itemSize)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) {
+                                if (!selected) onSelect(entry)
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(1.dp),
+                        ) {
+                            if (attention > 0 && entry == Tab.APPS) {
+                                BadgedBox(badge = { Badge { Text(attention.toString()) } }) {
+                                    Icon(
+                                        painterResource(icon),
+                                        contentDescription = label,
+                                        tint = tint,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    painterResource(icon),
+                                    contentDescription = label,
+                                    tint = tint,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                                color = tint,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -615,7 +1063,6 @@ private fun NavItem(
 class Navigation(
     private val context: Context,
     private val actions: AppActions,
-    val openSettings: () -> Unit,
     val openApp: (String) -> Unit,
     val copy: () -> Unit,
 ) {

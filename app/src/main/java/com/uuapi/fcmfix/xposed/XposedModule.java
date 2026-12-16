@@ -82,6 +82,7 @@ public abstract class XposedModule {
     /** The package this module used before the rename; its presence means two modules are loaded. */
     protected static final String LEGACY_PACKAGE_NAME = "com.uuapi.fcmfix";
     private static final String ACTION_QUERY_STATUS = MODULE_PACKAGE_NAME + HookStatus.QUERY_ACTION_SUFFIX;
+    private static final String ACTION_UPDATE_CONFIG = MODULE_PACKAGE_NAME + ".update.config";
     private static final String ACTION_ENABLE_NOTIFY = MODULE_PACKAGE_NAME + ".enable.notify";
     /** Same checked channel: undo the notification switches this module turned on. */
     private static final String ACTION_REVOKE_NOTIFY = MODULE_PACKAGE_NAME + ".revoke.notify";
@@ -333,14 +334,15 @@ public abstract class XposedModule {
             }, packageFilter);
 
             IntentFilter updateConfigIntentFilter = new IntentFilter();
-            updateConfigIntentFilter.addAction("com.uuapi.fcmfix.update.config");
+            updateConfigIntentFilter.addAction(ACTION_UPDATE_CONFIG);
             if (Build.VERSION.SDK_INT >= 34) {
                 updateConfigIntentFilter.addAction(ACTION_QUERY_STATUS);
                 updateConfigIntentFilter.addAction(ACTION_ENABLE_NOTIFY);
+                updateConfigIntentFilter.addAction(ACTION_REVOKE_NOTIFY);
                 context.registerReceiver(new BroadcastReceiver() {
                     public void onReceive(Context receiverContext, Intent intent) {
                         String action = intent.getAction();
-                        if ("com.uuapi.fcmfix.update.config".equals(action) && isConfigSender(this)) {
+                        if (ACTION_UPDATE_CONFIG.equals(action) && isConfigSender(this)) {
                             onUpdateConfig();
                         } else if (ACTION_ENABLE_NOTIFY.equals(action) && isConfigSender(this)) {
                             String pkg = intent.getStringExtra("pkg");
@@ -366,7 +368,7 @@ public abstract class XposedModule {
                 context.registerReceiver(new BroadcastReceiver() {
                     public void onReceive(Context context, Intent intent) {
                         String action = intent.getAction();
-                        if ("com.uuapi.fcmfix.update.config".equals(action)) {
+                        if (ACTION_UPDATE_CONFIG.equals(action)) {
                             onUpdateConfig();
                         }
                     }

@@ -6,11 +6,11 @@
 
 [![CI](https://github.com/uuapi/fcmfix/actions/workflows/android.yml/badge.svg)](https://github.com/uuapi/fcmfix/actions/workflows/android.yml)
 [![Release](https://img.shields.io/github/v/release/uuapi/fcmfix?color=4338CA&label=release)](https://github.com/uuapi/fcmfix/releases)
-[![Platform](https://img.shields.io/badge/platform-Android%2010%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
+[![Platform](https://img.shields.io/badge/platform-Android%2012%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
-[![UI](https://img.shields.io/badge/UI-Compose%20Material%203-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-161%20passing-05A14E)](app/src/test)
-[![minSdk](https://img.shields.io/badge/minSdk-29-blue)](app/build.gradle)
+[![UI](https://img.shields.io/badge/UI-UiKit%20%2B%20Compose-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
+[![Tests](https://img.shields.io/badge/tests-165%20passing-05A14E)](app/src/test)
+[![minSdk](https://img.shields.io/badge/minSdk-31-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
 *基于 [kooritea/fcmfix](https://github.com/kooritea/fcmfix) · 闸门与诊断移植自 [FCMFix ColorOS](https://github.com/ByteJuno/fcmfix-coloros) · 独立签名维护*
@@ -227,14 +227,33 @@ flowchart LR
 
 ## 界面
 
-Jetpack Compose + Material 3：动态取色（Android 12+ 壁纸色板）+ 靛蓝自定义色板（完整暗色）、语义状态色独立于主题、设置风格的分组卡片、**宽屏内容限宽 900dp 居中**。底部三 Tab + 全屏设置页 + 应用详情底部弹层。
+Jetpack Compose + UiKit 0.5.1 打底，参考 FinaSU 的外观体系：**皮肤**（组件语言）、**首页布局**、**调色板**与**悬浮底栏**是相互独立的维度，全部在底栏「设置 → 外观与配色」里切换并持久化、实时生效。底栏共四项：**状态 / 应用 / 时间线 / 设置**，设置不再占用顶部按钮或独立全屏页。
+
+**皮肤（UiKit 0.5.1 四套）**
+
+| 皮肤 | 实现 | 特征 |
+|---|---|---|
+| **COUI**（默认） | **真 COUI-Kit 库**（`coui-material3` + `coui-icons`） | 卡片圆角用库的 `CouiShape` 连续曲率、列表行是库的 `Item`/`Divider`、开关是库的胶囊 `Switch`、按钮是 `Button`（Primary/Secondary）、排版是 `CouiTextKind`；手机布局在 Android 14+ 默认用库的悬浮 `NavigationBar`（正文作背景源 + `CouiFloatingRenderer` 玻璃材质，渲染器创建失败自动回退自绘胶囊栏） |
+| **MIUIX** | **真 Miuix 库**（`miuix-ui` / `miuix-preference` / `miuix-icons`） | 真实 `BasicComponent`、`Switch`、`Button`、`Card`、`WindowBottomSheet`、`WindowDialog` 与 `WindowDropdownPopup` |
+| **Mochi** | **Mochi Compose 0.5.0** | iOS 26 液态玻璃材质、Expressive 动效、`MochiSheet` / `MochiDialog` / `MochiListCard` |
+| **Material** | 原生 M3 组件 | 16dp 圆角、无额外装饰 |
+
+**首页布局（状态页五选一，下拉框选择并带缩略预览，保留 FinaSU 的英文名）**：`CircleUI`（状态环 + 横向指标对）、`GridUI`（左状态卡 + 右双计数卡的双列网格）、`FocusUI`（四块信息瓦片，宽屏自动 2×2）、`DashboardUI`（宽幅横幅 + 2×2 指标瓦片）、`StatsUI`（大字号计数 + 分组检查进度条）。「外观与配色」子页里的皮肤、首页布局、配色模式、调色板样式、颜色规格与对比度全部是 FinaSU `SegmentedDropdownItem` 式的下拉行：左侧标题与说明，右侧当前值；菜单**锚定到右侧当前值**展开（带勾选标记与主色文字），不会跳回整行左侧。页面另有「首页内容（所有布局共用）」分组：可独立开关**指标与连接概览、分组检查详情、检测时间说明、反馈与日志入口**，结论卡始终保留，五种首页布局同时生效（对应 FinaSU 的 `HomeDisplaySettings`）。首页关键数字（放行应用、通过检查、推送计数等）变化时使用 `MorphDigits` 逐位滑动；时间线与 StatsUI 在存在事件时显示 `WaveChart` 轻量波线图（按小时分布，带渐变填充）。
+
+**调色板（MaterialKolor）**：7 种配色模式（跟随系统 / 浅色 / 深色 / 壁纸取色 × 3 / AMOLED 纯黑）、15 个主色种子、9 种调色板样式（`TonalSpot` / `Neutral` / `Vibrant` / `Expressive` / `Rainbow` / `FruitSalad` / `Monochrome` / `Fidelity` / `Content`，保留 Material 原始名称）、`MD3 2021` 与 `M3e 2025` 两版颜色规范、`Standard` / `Medium` / `High` 三档对比度；错误色固定为语义红、AMOLED 纯黑模式压平整块中性表面。四套皮肤共用这套配色。
+
+**悬浮底栏（FinaSU 式）**：72dp 胶囊 + 滑动选中指示器（`secondaryContainer` 选中态）。默认是与 FinaSU 一致的**干净实底胶囊**（`surfaceContainerHigh`，无遮罩、无额外玻璃膜、无阴影）；打开「磨砂玻璃」开关后才切换为实时模糊的磨砂面板（Android 13+ 用 Liquid 重霜模糊 + 玻璃膜/顶部高光/镜面光斑/内发光/1px 描边，低版本降级半透明膜），并让指示器轻微膨胀。**页面上滑时底栏自动隐藏，下滑、回到顶部或切换页签时滑回**（与 FinaSU 的 swipe-hide 一致，仅在正文真实滚动时触发）。COUI 皮肤 Android 14+ 在默认（未开磨砂）时继续用真 COUI 悬浮 `NavigationBar`。四套皮肤统一由 `UiKitTheme` 提供 Provider 与色板；`FcmFixTheme` 只把共享外观转为 UiKit 模型，并额外保留 FCMFix 的首页布局与玻璃底栏开关。`Application.onCreate()` 仍调用一次 `Coui.initialize(defaultStyle = CouiMaterial3Style())`，COUI 组件跟随应用的 Material 配色与深浅色。语义状态色独立于主题、**宽屏内容限宽 900dp 居中**、宽屏用左侧导航栏；底部四 Tab（状态 / 应用 / 时间线 / 设置）+ 外观与配色子页 + 应用详情底部弹层。
+
+**设置中心（FinaSU 式）**：设置 Tab 首页是 4 列分类网格（外观 / 推送 / 放行 / 兼容 / 网络 / 备份 / 关于），每个分类进入独立子页并带顶部返回箭头，页面底部附「常用」卡片（外观与配色、导出配置、重启系统框架）；长列表不再一屏堆到底。列表行、分类方块与卡片统一为 FinaSU 式按压反馈（按下 0.97 缩放 + 轻微触感，释放回弹），不再铺满大水波纹。应用页与时间线页的空状态升级为「图标 + 标题 + 说明 + 操作按钮」，筛选或搜索变化时自动回到列表顶部。反馈卡与 FocusUI 操作瓦片共用 `ActionBottomSheet`（大号 tonal 图标：复制结果 / 导出报告 / 模块日志）；全新安装首次启动显示可跳过的四页 `FirstRunGuide`（模块启用 → 放行应用 → 个性化），已安装用户升级后不打扰。
+
+**检测与刷新**：状态页与时间线顶栏是带文字的「重新检测」按钮（检测中显示转圈与「检测中…」）——点击后立即向系统框架重查一次，成功会提示「重新检测完成 · 结果已更新于 HH:mm:ss」，未接通模块/正在检测也会明确说明原因；标题下方实时显示「上次检测 刚刚 · 每 60 秒自动更新」，页内说明行还会写明自动检测频率与手动入口，功能是否生效一眼可见（下拉刷新与每 60 秒静默刷新照常保留）。
 
 | 页面 | 内容 |
 |---|---|
 | **状态** | 顶部结论卡 → 模块 / hook 组状态（生效 / 失配 / 不适用，**失配原因逐条列出**）→ 配置同步 → FCM 连接 → Google 连通性 → 通知声音 → 收到推送但没有通知 → GMS 联网策略 / 待机分组 / 电池白名单 → 反馈（复制结果 / 导出完整报告 / 查看模块日志） |
-| **应用** | 搜索 + 筛选 chips（全部 / 包含 FCM / 已放行 / 需要注意）；**自动放行开关**（放行 + excludeList 排除语义）；每行显示 FCM / 自动放行徽标、待处理问题或最近推送；详情弹层含通知、被静音的渠道、待机分组、推送次数、**平均弹出延迟**、进程状态 |
-| **时间线** | 亮灭屏、深度 Doze、网络切换、FCM 连接变化、推送事件按天分组，按类型筛选（chips 可勾选） |
-| **设置** | 推送（通知保留 / 自动开启通知）、应用（全部放行 / 清除全部）、兼容性（NoActive 检查 / 固定待机分组 / 撤销已开通知 / 自动解除 GMS 停止与停用 / 自适应 Wi-Fi 心跳 / 隐藏图标 / 系统版本确认 / 重启系统框架）、网络（FCM Hosts）、备份（导出 / 导入配置）、报告（打码包名，覆盖脚本正文与自查附件两份内容）、关于 |
+| **应用** | 标题副行显示「已放行 / 总数 / 含 FCM / 需处理」；搜索 + 筛选 chips（全部 / 包含 FCM / 已放行 / 需要注意，带计数）；**自动放行开关**（放行 + excludeList 排除语义）；通知被关闭时的顶部提醒卡；每行显示 FCM / 自动放行徽标、**语义状态标签**（正常 / 注意 / 异常 / 无法检测）与待处理问题或最近推送；空状态提供清除搜索 / 查看全部 / 重新扫描出口；详情弹层含通知、被静音的渠道、待机分组、推送次数、**平均弹出延迟**、进程状态 |
+| **时间线** | 亮灭屏、深度 Doze、网络切换、FCM 连接变化、推送事件按天分组，顶部按类型**单选筛选**（全部 / FCM 连接 / 网络 / 亮灭屏与 Doze / 推送，带条数），每天标题显示条数；无事件或系统框架未响应时显示带「重新检测 / 查看全部事件」出口的空状态 |
+| **设置** | 底栏第四项，FinaSU 式分类网格 + 子页：**外观**（外观与配色子页 / 隐藏桌面图标）、**推送**（通知保留 / 自动开启通知）、**放行**（全部放行 / 清除全部）、**兼容**（NoActive 检查 / 自动解除 GMS 停止 / 自适应 Wi-Fi 心跳 / 固定待机分组 / 撤销已开通知 / 重启系统框架）、**网络**（FCM Hosts）、**备份**（导出 / 导入配置 / 打码包名）、**关于**（版本 / 系统版本确认 / 项目主页）；首页另有常用卡片 |
 
 ---
 
@@ -382,7 +401,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **161 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **165 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
@@ -397,9 +416,12 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 | 依赖 | 版本 |
 |---|---|
 | JDK | 17+（CI 与本仓库验证使用 21） |
-| Android SDK | platform **36** |
-| Gradle | 8.13（wrapper 自带） |
-| AGP / Kotlin | 8.13.0 / 2.2.21（+ Compose compiler 插件） |
+| Android SDK | platform **37.2**（`platforms;android-37.2`）· build-tools **37.0.0** |
+| Gradle | 9.7.1（wrapper 自带） |
+| AGP / Kotlin | 9.1.0 / 2.4.20（AGP 9 内置 Kotlin，+ Compose compiler 插件） |
+| UiKit | `com.github.uuapi:uikit` 0.5.1（JitPack，四套皮肤 / 配色 / 控件 / 弹层 / 底栏） |
+| Compose / COUI | Compose BOM 2026.09.00 · Material3 1.5.0 · `io.github.itoseo:coui-material3` / `coui-icons` 17.0.1（由 UiKit 传递） |
+| 配色 / 玻璃 | `com.materialkolor:material-kolor` 5.0.1 · `io.github.fletchmckee.liquid:liquid-android` 1.1.1 |
 | libxposed | `api` 102.0.0（compileOnly）· `interface`/`service` 101.0.0 |
 
 ```bash
@@ -539,7 +561,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 - **多用户 / 应用分身**：推送链路的豁免按 UID 解析，SoC 分身（ColorOS MultiApp，用户 999）里的同名应用会拿到自己的 UID，不再只惠及主用户（移植自 ColorOS 版 `b1e894b`）。**诊断仍只覆盖当前用户**：状态页/报告里的通知、待机分组等查询走用户 0，分身的这些行看不到。
 - **系统框架启动完成前不介入**：hook 依据 `sys.boot_completed` 放行（旧版本是固定 `sleep 60`，解锁后的第一分钟全部不生效）；属性 180 秒内没有变为 `1` 时按已完成处理，并在模块日志里写明。
 - **电池侧 hook 需要勾选「电池」作用域**，否则那 4 组不会加载，状态页也不会出现「电池 Hook」这一行（勾了才上报，属于可选增强，不是故障）。
-- **Android 10（minSdk 29）上「通知保留」不会生效**：`cancelAllNotificationsInt` 只有 API 30+ 的参数位，该组会以 `hook error` 出现并保持系统原行为。
+- **minSdk 31（Android 12）**：由 COUI-Kit 的 `minSdk = 31` 决定；早期（minSdk 29）在 Android 10 上「通知保留」失效的限制随之消失（`cancelAllNotificationsInt` 的 API 30+ 参数位现在始终可用）。
 - **有 2 组 hook 不进状态页**：`OplusProxyFix` 的 `shouldProxy` 与 `unfreezeIfNeed` 走的是 `try/catch` 装法而不是 `runHook`，失配只在 logcat 里可见，状态页的"N 项生效"不包含它们。Hans 的 `registerGmsRestrictObserver` / `updateGmsRestrict` / `isGoogleRestricInfoOn` 归 `OplusGoogleServiceFix` 独占（以前两边都挂过一份，后挂的那份在 Xposed 语义下永远不会执行，却照样报"生效"）。
 - 部分框架（模拟器上实测 LSPosed v2.0.0）的 hook 侧远程配置有内存缓存，修改放行后系统框架可能读到旧值——状态页「配置同步」会显示不一致，重启手机后恢复。
 
