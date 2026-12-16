@@ -268,6 +268,41 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void burstOfPushesToOneAppFoldsIntoNewestLine() {
+        List<String> pushes = List.of(
+                "12-01 11:00:00 推送 → com.android.chrome",
+                "12-01 11:01:00 推送 → com.android.chrome",
+                "12-01 11:01:20 推送 → com.android.chrome");
+
+        SelfCheck.Timeline timeline = SelfCheck.mergeEvents(List.of(), pushes);
+        assertEquals(1, timeline.lines.size());
+        // 60 s exactly still joins; the line keeps the newest stamp and shows the whole span.
+        assertEquals("12-01 11:01:20 推送 → com.android.chrome ×3（11:00:00–11:01:20）",
+                timeline.lines.get(0));
+        assertEquals(SelfCheck.EventKind.PUSH, SelfCheck.eventKind(timeline.lines.get(0).substring(15)));
+    }
+
+    @Test
+    public void pushFoldingStopsAtGapsAppsAndOtherEvents() {
+        List<String> pushes = List.of(
+                "12-01 11:00:00 推送 → com.example",
+                "12-01 11:00:20 推送 → com.example",
+                "12-01 11:01:21 推送 → com.example",
+                "12-01 11:01:30 推送 → com.other",
+                "12-01 11:01:45 推送 → com.other");
+        List<String> events = List.of("12-01 11:00:10 亮屏");
+
+        SelfCheck.Timeline timeline = SelfCheck.mergeEvents(events, pushes);
+        assertEquals(5, timeline.lines.size());
+        assertEquals("12-01 11:01:45 推送 → com.other ×2（11:01:30–11:01:45）",
+                timeline.lines.get(0));
+        assertEquals("12-01 11:01:21 推送 → com.example", timeline.lines.get(1));
+        assertEquals("12-01 11:00:20 推送 → com.example", timeline.lines.get(2));
+        assertEquals("12-01 11:00:10 亮屏", timeline.lines.get(3));
+        assertEquals("12-01 11:00:00 推送 → com.example", timeline.lines.get(4));
+    }
+
+    @Test
     public void overflowMarkersBecomeNotes() {
         SelfCheck.Timeline timeline = SelfCheck.mergeEvents(
                 List.of("…（更早的 5 条已丢弃）", "12-01 10:00:00 亮屏"), List.of());

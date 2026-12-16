@@ -431,17 +431,102 @@ public final class SelfCheck {
         public final List<String> notes = new ArrayList<>();
     }
 
+    /** Consecutive pushes to the same app delivered within this gap are shown as one entry. */
+    static final long PUSH_GROUP_GAP_SECONDS = 60;
+    private static final java.time.format.DateTimeFormatter STAMP =
+            java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
     public static Timeline mergeEvents(List<String> events, List<String> pushes) {
         Timeline timeline = new Timeline();
         List<String> a = withoutNotes(events, L10n.t("连接、网络、亮灭屏和 Doze 事件"), timeline.notes);
         List<String> b = withoutNotes(pushes, L10n.t("推送记录"), timeline.notes);
+        List<String> merged = new ArrayList<>();
         int i = a.size() - 1;
         int j = b.size() - 1;
         while (i >= 0 || j >= 0) {
-            if (j < 0 || (i >= 0 && a.get(i).compareTo(b.get(j)) > 0)) timeline.lines.add(a.get(i--));
-            else timeline.lines.add(b.get(j--));
+            if (j < 0 || (i >= 0 && a.get(i).compareTo(b.get(j)) > 0)) merged.add(a.get(i--));
+            else merged.add(b.get(j--));
         }
+        // Consecutive pushes to one app fold into the newest line of the run, e.g.
+        // "01:32:56 推送 → com.android.chrome ×5（01:31:45–01:32:56）", so a chatty
+        // app cannot bury the connection events that explain a dropped push. A push from
+        // another app or any connection/network event ends the run, keeping the order exact.
+        PushRun run = null;
+        for (String line : merged) {
+            PushRun next = PushRun.of(line);
+            if (next == null) {
+                if (run != null) {
+                    timeline.lines.add(run.render());
+                    run = null;
+                }
+                timeline.lines.add(line);
+            } else if (run != null && run.canJoin(next)) {
+                run.join(next);
+            } else {
+                if (run != null) timeline.lines.add(run.render());
+                run = next;
+            }
+        }
+        if (run != null) timeline.lines.add(run.render());
         return timeline;
+    }
+
+    /** One app's consecutive push lines, newest first, waiting to be emitted together. */
+    private static final class PushRun {
+        final String newestLine;
+        final String packageName;
+        final String newestTime;
+        final long seconds;
+        long oldestSeconds;
+        String oldestTime;
+        int count = 1;
+
+        private PushRun(String line, String packageName, long seconds) {
+            this.newestLine = line;
+            this.packageName = packageName;
+            this.newestTime = line.substring(6, 14);
+            this.seconds = seconds;
+            this.oldestTime = newestTime;
+            this.oldestSeconds = seconds;
+        }
+
+        static PushRun of(String line) {
+            if (line == null || line.length() <= 15 || line.charAt(5) != ' ' || line.charAt(14) != ' ') {
+                return null;
+            }
+            String text = line.substring(15);
+            if (!text.startsWith(EVENT_PUSH)) return null;
+            long seconds = seconds(line);
+            if (seconds == Long.MIN_VALUE) return null;
+            return new PushRun(line, text.substring(EVENT_PUSH.length()), seconds);
+        }
+
+        private static long seconds(String line) {
+            try {
+                return java.time.LocalDateTime.parse("2000-" + line.substring(0, 14), STAMP)
+                        .toEpochSecond(java.time.ZoneOffset.UTC);
+            } catch (RuntimeException e) {
+                return Long.MIN_VALUE;
+            }
+        }
+
+        boolean canJoin(PushRun next) {
+            if (!packageName.equals(next.packageName)) return false;
+            long gap = oldestSeconds - next.seconds;
+            return gap >= 0 && gap <= PUSH_GROUP_GAP_SECONDS;
+        }
+
+        void join(PushRun next) {
+            count++;
+            oldestTime = next.newestTime;
+            oldestSeconds = next.seconds;
+        }
+
+        String render() {
+            if (count == 1) return newestLine;
+            return newestLine.substring(0, 15) + EVENT_PUSH + packageName
+                    + L10n.f(" ×%s（%s–%s）", count, oldestTime, newestTime);
+        }
     }
 
     private static List<String> withoutNotes(List<String> lines, String what, List<String> notes) {

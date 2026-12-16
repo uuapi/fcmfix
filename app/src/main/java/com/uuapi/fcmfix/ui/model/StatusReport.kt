@@ -520,6 +520,7 @@ class StatusReport private constructor(
                 return
             }
             note(L10n.t("FCM 断线前后的熄屏、深度 Doze 和网络切换可用于关联排查，但不能单独确定原因。“重连”只表示两次采样看到的连接不同，不能证明中间没有断线或推送延迟；设备休眠时不采样"))
+            note(L10n.t("同一应用 1 分钟内的连续推送会合并为一条，并标出次数与时间范围"))
             var day: String? = null
             for (line in timeline.lines) {
                 // "MM-dd HH:mm:ss text"
