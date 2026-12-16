@@ -10,7 +10,6 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
-        mavenLocal()
         google()
         // UiKit's Mochi dependency comes from this group; keep an independent Central mirror
         // ahead of JitPack's own mirror so new releases resolve promptly.
