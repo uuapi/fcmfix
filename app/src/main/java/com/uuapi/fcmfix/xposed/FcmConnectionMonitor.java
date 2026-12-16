@@ -1,5 +1,7 @@
 package com.uuapi.fcmfix.xposed;
 
+import com.uuapi.fcmfix.util.L10n;
+
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -133,7 +135,7 @@ final class FcmConnectionMonitor {
                     networkLost = false;
                     if (!name.equals(last)) {
                         last = name;
-                        contextEvent(SelfCheck.EVENT_NETWORK + "：" + name);
+                        contextEvent(SelfCheck.EVENT_NETWORK + L10n.t("：") + name);
                         sampleSoon();
                     }
                 }
@@ -143,7 +145,7 @@ final class FcmConnectionMonitor {
                     last = null;
                     defaultNetId = -1;
                     networkLost = true;
-                    contextEvent(SelfCheck.EVENT_NETWORK + "断开");
+                    contextEvent(SelfCheck.EVENT_NETWORK + L10n.t("断开"));
                 }
             }, handler);
             // Every network, not only the default: GMS may keep its socket on another one (issue #6).
@@ -180,13 +182,13 @@ final class FcmConnectionMonitor {
         String name = networkNames.get(netId);
         if (name == null) name = "netId " + netId;
         int current = defaultNetId;
-        return address + "（" + name + (current > 0 && current != netId ? "，不是当前默认网络" : "") + "）";
+        return address + "（" + name + (current > 0 && current != netId ? L10n.t("，不是当前默认网络") : "") + "）";
     }
 
     private static String networkName(NetworkCapabilities capabilities) {
         String transport = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ? "Wi‑Fi"
-                : capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? "移动数据"
-                : capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ? "以太网" : "其他";
+                : capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ? L10n.t("移动数据")
+                : capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ? L10n.t("以太网") : L10n.t("其他");
         return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ? "VPN" : transport;
     }
 
@@ -212,10 +214,10 @@ final class FcmConnectionMonitor {
 
     /** What the device did just before the connection dropped. */
     private static String disconnectReason() {
-        if (lastContextLabel == null) return "，断线前没有亮灭屏或网络变化";
+        if (lastContextLabel == null) return L10n.t("，断线前没有亮灭屏或网络变化");
         long ago = System.currentTimeMillis() - lastContextAt;
-        if (ago > 60_000) return "，断线前 1 分钟内没有亮灭屏或网络变化";
-        return "，断线前 " + SelfCheck.duration(ago) + " " + lastContextLabel;
+        if (ago > 60_000) return L10n.t("，断线前 1 分钟内没有亮灭屏或网络变化");
+        return L10n.f("，断线前 %s %s", SelfCheck.duration(ago), lastContextLabel);
     }
 
     /** Not logged: BroadcastFix already logs each delivery. */
@@ -291,14 +293,13 @@ final class FcmConnectionMonitor {
             if (connectionKey != null) {
                 reconnects++;
                 String unseen = now - lastSeen > QUICK_RECONNECT_MS
-                        ? "，旧连接最后一次见到于 " + format(lastSeen) : "";
-                event(SelfCheck.EVENT_FCM_RECONNECT + " " + address + "（旧连接持续 "
-                        + SelfCheck.duration(lastSeen - since) + unseen + "）");
+                        ? L10n.t("，旧连接最后一次见到于 ") + format(lastSeen) : "";
+                event(SelfCheck.EVENT_FCM_RECONNECT + " " + address + L10n.t("（旧连接持续 ") + SelfCheck.duration(lastSeen - since) + unseen + "）");
             } else if (lastSeen > 0) {
                 // The outage ended somewhere between the previous sample and now.
                 long outage = now - lastSeen;
                 longestOutage = Math.max(longestOutage, outage);
-                event(SelfCheck.EVENT_FCM_RESTORED + " " + address + "（断线约 " + SelfCheck.duration(outage) + "）");
+                event(SelfCheck.EVENT_FCM_RESTORED + " " + address + L10n.t("（断线约 ") + SelfCheck.duration(outage) + "）");
             } else {
                 event(SelfCheck.EVENT_FCM_UP + " " + address);
             }
@@ -308,19 +309,19 @@ final class FcmConnectionMonitor {
             // sample in this state is logged, so a long-lived proxy does not fill the timeline.
             if (state != SelfCheck.FCM_UNOBSERVABLE) {
                 event(SelfCheck.EVENT_FCM_UNOBSERVABLE + "（"
-                        + (unobservableAt != null ? "检测到本机回环连接 " + unobservableAt
-                        : "近期仍有推送到达") + "）");
+                        + (unobservableAt != null ? L10n.t("检测到本机回环连接 ") + unobservableAt
+                        : L10n.t("近期仍有推送到达")) + "）");
             }
         } else if (key == null && connectionKey != null) {
             outages++;
-            event(SelfCheck.EVENT_FCM_DOWN + "（" + format(lastSeen) + " 时还在线，此前已连接 "
+            event(SelfCheck.EVENT_FCM_DOWN + "（" + L10n.f("%s 时还在线，此前已连接 ", format(lastSeen))
                     + SelfCheck.duration(lastSeen - since) + "）" + disconnectReason());
         }
         if (key != null && newStall != null && stall == null) {
             stallSince = now;
             event(SelfCheck.EVENT_FCM_STALL + " " + address + "：" + newStall);
         } else if (key != null && newStall == null && stall != null) {
-            event(SelfCheck.EVENT_FCM_RESTORED + " " + address + "（无响应约 " + SelfCheck.duration(now - stallSince) + "）");
+            event(SelfCheck.EVENT_FCM_RESTORED + " " + address + L10n.t("（无响应约 ") + SelfCheck.duration(now - stallSince) + "）");
         }
         stall = key == null ? null : newStall;
         connectionKey = key;

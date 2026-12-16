@@ -48,13 +48,14 @@ import com.uuapi.fcmfix.ui.model.Row
 import com.uuapi.fcmfix.ui.model.RowKind
 import com.uuapi.fcmfix.ui.theme.eventColor
 import com.uuapi.fcmfix.util.SelfCheck.EventKind
+import com.uuapi.fcmfix.util.L10n
 
 enum class EventFilter(val label: String, val kinds: Set<EventKind>) {
-    ALL("全部", emptySet()),
-    FCM("FCM 连接", setOf(EventKind.FCM_UP, EventKind.FCM_RECONNECT, EventKind.FCM_DOWN)),
-    NETWORK("网络", setOf(EventKind.NETWORK)),
-    DEVICE("亮灭屏与 Doze", setOf(EventKind.SCREEN, EventKind.DOZE)),
-    PUSH("推送", setOf(EventKind.PUSH));
+    ALL(L10n.t("全部"), emptySet()),
+    FCM(L10n.t("FCM 连接"), setOf(EventKind.FCM_UP, EventKind.FCM_RECONNECT, EventKind.FCM_DOWN)),
+    NETWORK(L10n.t("网络"), setOf(EventKind.NETWORK)),
+    DEVICE(L10n.t("亮灭屏与 Doze"), setOf(EventKind.SCREEN, EventKind.DOZE)),
+    PUSH(L10n.t("推送"), setOf(EventKind.PUSH));
 
     /** Uncategorised (OTHER) events stay visible under every filter, as they did before. */
     fun matches(kind: EventKind?): Boolean =
@@ -104,15 +105,15 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
     val trend = remember(allEvents) { hourlyEventCounts(allEvents) }
     val visibleCount = remember(allEvents, filter) { allEvents.count { filter.matches(it.eventKind) } }
     val subtitle = when {
-        state.loading -> "正在读取事件…"
-        allEvents.isEmpty() -> "暂无事件记录"
-        filter == EventFilter.ALL -> "共 ${allEvents.size} 条事件 · 按天分组"
-        else -> "${filter.label} · ${visibleCount} / ${allEvents.size} 条事件"
+        state.loading -> L10n.t("正在读取事件…")
+        allEvents.isEmpty() -> L10n.t("暂无事件记录")
+        filter == EventFilter.ALL -> L10n.f("共 %s 条事件 · 按天分组", allEvents.size)
+        else -> L10n.f("%s · %s / %s 条事件", filter.label, visibleCount, allEvents.size)
     }
     val listState = rememberLazyListState()
     LaunchedEffect(filter) { listState.scrollToItem(0) }
     TabScaffold(
-        title = { TopBarTitle("时间线", subtitle) },
+        title = { TopBarTitle(L10n.t("时间线"), subtitle) },
         modifier = modifier,
         scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(),
         actions = {
@@ -128,13 +129,13 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                 if (allEvents.isNotEmpty()) {
                     item {
                         TileCard(
-                            title = "事件趋势",
+                            title = L10n.t("事件趋势"),
                             icon = R.drawable.ic_dashboard,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
                         ) {
                             WaveChart(
-                                label = "按小时分布 · 全天 24 小时",
-                                value = "${allEvents.size} 条",
+                                label = L10n.t("按小时分布 · 全天 24 小时"),
+                                value = L10n.f("%s 条", allEvents.size),
                                 samples = trend,
                                 color = MaterialTheme.colorScheme.primary,
                                 height = 64.dp,
@@ -168,25 +169,25 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                         if (rows.isEmpty()) {
                             EmptyState(
                                 icon = R.drawable.ic_nav_timeline,
-                                title = "暂时看不到时间线",
-                                description = "系统框架没有响应。请先在「状态」页确认模块已生效：LSPosed 已启用 FCMFix、作用域勾选「系统框架」，并在勾选后重启过手机。",
-                                actionLabel = "重新检测",
+                                title = L10n.t("暂时看不到时间线"),
+                                description = L10n.t("系统框架没有响应。请先在「状态」页确认模块已生效：LSPosed 已启用 FCMFix、作用域勾选「系统框架」，并在勾选后重启过手机。"),
+                                actionLabel = L10n.t("重新检测"),
                                 onAction = actions::recheckStatus,
                             )
                         } else {
                             EmptyState(
                                 icon = R.drawable.ic_nav_timeline,
-                                title = "还没有事件记录",
-                                description = "亮灭屏、深度 Doze、网络切换、FCM 连接与推送事件会自动记录在这里。",
+                                title = L10n.t("还没有事件记录"),
+                                description = L10n.t("亮灭屏、深度 Doze、网络切换、FCM 连接与推送事件会自动记录在这里。"),
                             )
                         }
                     }
                     visibleCount == 0 -> item {
                         EmptyState(
                             icon = R.drawable.ic_nav_timeline,
-                            title = "「${filter.label}」下没有事件",
-                            description = "换个类型看看，或选择「全部」查看当天所有记录。",
-                            actionLabel = "查看全部事件",
+                            title = L10n.f("「%s」下没有事件", filter.label),
+                            description = L10n.t("换个类型看看，或选择「全部」查看当天所有记录。"),
+                            actionLabel = L10n.t("查看全部事件"),
                             onAction = { filter = EventFilter.ALL },
                         )
                     }
@@ -220,7 +221,7 @@ private fun DayHeader(label: String, count: Int) {
             modifier = Modifier.weight(1f),
         )
         Text(
-            "$count 条",
+            L10n.f("%s 条", count),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

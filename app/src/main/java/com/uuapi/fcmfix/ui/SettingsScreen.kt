@@ -29,6 +29,7 @@ import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.data.InstalledApp
 import com.uuapi.fcmfix.ui.data.ModuleConfig
 import com.uuapi.fcmfix.util.SelfCheck.Level
+import com.uuapi.fcmfix.util.L10n
 
 private const val PROJECT_URL = "https://github.com/kooritea/fcmfix"
 private const val FORK_URL = "https://github.com/uuapi/fcmfix"
@@ -74,7 +75,7 @@ fun SettingsScreen(
     val fcmApps = state.apps?.filter { it.includeFcm }
     val appearanceSummary = "${state.appearance.uiStyle.label} · ${state.appearance.homeLayout.label} · " +
         "${state.appearance.colorMode.label} · " +
-        if (state.appearance.glassBar) "磨砂底栏" else "默认底栏"
+        if (state.appearance.glassBar) L10n.t("磨砂底栏") else L10n.t("默认底栏")
 
     if (category != null) {
         BackHandler { categoryKey = null }
@@ -83,7 +84,7 @@ fun SettingsScreen(
                 TopBarTitle(
                     category.label,
                     when {
-                        !editable -> "模块未接通 · 仅可查看本机选项"
+                        !editable -> L10n.t("模块未接通 · 仅可查看本机选项")
                         else -> category.description
                     },
                 )
@@ -91,7 +92,7 @@ fun SettingsScreen(
             modifier = modifier,
             navigationIcon = {
                 IconButton(onClick = { categoryKey = null }) {
-                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "返回设置")
+                    Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = L10n.t("返回设置"))
                 }
             },
         ) { padding ->
@@ -122,38 +123,43 @@ fun SettingsScreen(
         TabScaffold(
             title = {
                 TopBarTitle(
-                    "设置",
+                    L10n.t("设置"),
                     when {
-                        !editable -> "模块未接通 · 仅可查看本机选项"
-                        else -> "外观、推送、兼容性与数据备份"
+                        !editable -> L10n.t("模块未接通 · 仅可查看本机选项")
+                        else -> L10n.t("外观、推送、兼容性与数据备份")
                     },
                 )
             },
             modifier = modifier,
         ) { padding ->
             PageColumn(Modifier.padding(padding).fillMaxSize()) {
-                item { SectionHeader("设置分类") }
+                item { SectionHeader(L10n.t("设置分类")) }
                 item { SettingsCategoryGrid(onOpen = { categoryKey = it.key }) }
-                item { SectionHeader("常用") }
+                if (Build.VERSION.SDK_INT < 34) {
+                    item {
+                        NoteText(L10n.t("当前系统为 Android 12/13：修改放行或开关后需重启手机或重启系统框架才能生效。"))
+                    }
+                }
+                item { SectionHeader(L10n.t("常用")) }
                 item {
                     GroupCard {
                         ActionRow(
-                            R.drawable.ic_palette, "外观与配色", appearanceSummary,
+                            R.drawable.ic_palette, L10n.t("外观与配色"), appearanceSummary,
                             trailing = R.drawable.ic_chevron_right,
                         ) { onOpenAppearance() }
                         RowDivider()
                         ActionRow(
-                            R.drawable.ic_report, "导出配置",
-                            "把放行列表、开关与 Hosts 数据源存成文本文件",
+                            R.drawable.ic_report, L10n.t("导出配置"),
+                            L10n.t("把放行列表、开关与 Hosts 数据源存成文本文件"),
                         ) { actions.exportConfig() }
                         RowDivider()
                         ActionRow(
-                            R.drawable.ic_refresh, "重启系统框架",
-                            "更新模块后无需重启整机（约 30 秒，需 Root）",
+                            R.drawable.ic_refresh, L10n.t("重启系统框架"),
+                            L10n.t("更新模块后无需重启整机（约 30 秒，需 Root）"),
                         ) { confirmRestart = true }
                     }
                 }
-                item { NoteText("更多选项请从上方分类进入；每个分类页顶部都有返回按钮。") }
+                item { NoteText(L10n.t("更多选项请从上方分类进入；每个分类页顶部都有返回按钮。")) }
             }
         }
     }
@@ -161,64 +167,64 @@ fun SettingsScreen(
     if (confirmRestart) {
         AlertDialog(
             onDismissRequest = { confirmRestart = false },
-            title = { Text("重启系统框架？") },
-            text = { Text("会短暂黑屏并重启系统界面（约 30 秒），已打开的应用会被关闭，但不会重启整机。") },
+            title = { Text(L10n.t("重启系统框架？")) },
+            text = { Text(L10n.t("会短暂黑屏并重启系统界面（约 30 秒），已打开的应用会被关闭，但不会重启整机。")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRestart = false
                     actions.restartSystemServer()
-                }) { Text("重启") }
+                }) { Text(L10n.t("重启")) }
             },
-            dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text(L10n.t("取消")) } },
         )
     }
     if (editingUrl) {
         AlertDialog(
             onDismissRequest = { editingUrl = false },
-            title = { Text("FCM Hosts 数据源") },
+            title = { Text(L10n.t("FCM Hosts 数据源")) },
             text = {
                 OutlinedTextField(
                     value = urlDraft,
                     onValueChange = { urlDraft = it },
                     singleLine = true,
-                    label = { Text("列表地址") },
+                    label = { Text(L10n.t("列表地址")) },
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     editingUrl = false
                     actions.setHostsUrl(urlDraft.trim())
-                }) { Text("保存") }
+                }) { Text(L10n.t("保存")) }
             },
-            dismissButton = { TextButton(onClick = { editingUrl = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { editingUrl = false }) { Text(L10n.t("取消")) } },
         )
     }
     if (confirmClearAll) {
         AlertDialog(
             onDismissRequest = { confirmClearAll = false },
-            title = { Text("清除全部放行？") },
-            text = { Text("将取消所有手动放行，并关闭自动放行。之后只有系统原本的启动策略生效。") },
+            title = { Text(L10n.t("清除全部放行？")) },
+            text = { Text(L10n.t("将取消所有手动放行，并关闭自动放行。之后只有系统原本的启动策略生效。")) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClearAll = false
                     actions.clearAllowed()
-                }) { Text("清除") }
+                }) { Text(L10n.t("清除")) }
             },
-            dismissButton = { TextButton(onClick = { confirmClearAll = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { confirmClearAll = false }) { Text(L10n.t("取消")) } },
         )
     }
     if (confirmAllowAll && fcmApps != null) {
         AlertDialog(
             onDismissRequest = { confirmAllowAll = false },
-            title = { Text("放行所有包含 FCM 的应用？") },
-            text = { Text("将放行 ${fcmApps.size} 个应用。之后安装的应用需要再手动放行，或开启“自动放行包含 FCM 的应用”。") },
+            title = { Text(L10n.t("放行所有包含 FCM 的应用？")) },
+            text = { Text(L10n.f("将放行 %s 个应用。之后安装的应用需要再手动放行，或开启“自动放行包含 FCM 的应用”。", fcmApps.size)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmAllowAll = false
                     actions.allowAllFcm()
-                }) { Text("放行") }
+                }) { Text(L10n.t("放行")) }
             },
-            dismissButton = { TextButton(onClick = { confirmAllowAll = false }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { confirmAllowAll = false }) { Text(L10n.t("取消")) } },
         )
     }
 }
@@ -228,25 +234,25 @@ private fun LazyListScope.appearanceItems(
     actions: AppActions,
     onOpenAppearance: () -> Unit,
 ) {
-    item { SectionHeader("界面") }
+    item { SectionHeader(L10n.t("界面")) }
     item {
         GroupCard {
             ActionRow(
-                R.drawable.ic_palette, "外观与配色",
+                R.drawable.ic_palette, L10n.t("外观与配色"),
                 "${state.appearance.uiStyle.label} · ${state.appearance.homeLayout.label} · " +
                     "${state.appearance.colorMode.label} · " +
-                    if (state.appearance.glassBar) "磨砂底栏" else "默认底栏",
+                    if (state.appearance.glassBar) L10n.t("磨砂底栏") else L10n.t("默认底栏"),
                 trailing = R.drawable.ic_chevron_right,
             ) { onOpenAppearance() }
             RowDivider()
             SwitchRow(
-                R.drawable.ic_settings, "隐藏桌面图标",
-                "隐藏后仍可从 LSPosed 管理器的「打开」、快捷设置磁贴「FCMFix」或 adb 命令进入",
+                R.drawable.ic_settings, L10n.t("隐藏桌面图标"),
+                L10n.t("隐藏后仍可从 LSPosed 管理器的「打开」、快捷设置磁贴「FCMFix」或 adb 命令进入"),
                 state.hideIcon, true, actions::setHideIcon,
             )
         }
     }
-    item { NoteText("外观与配色里可切换 COUI / MIUIX / Material 皮肤、五种首页布局、配色模式、主色、调色板样式、颜色规格、对比度与底栏样式。") }
+    item { NoteText(L10n.t("外观与配色里可切换 COUI / MIUIX / Mochi / Material 皮肤、五种首页布局、配色模式、主色、调色板样式、颜色规格、对比度与底栏样式。")) }
 }
 
 private fun LazyListScope.pushItems(
@@ -254,23 +260,29 @@ private fun LazyListScope.pushItems(
     editable: Boolean,
     actions: AppActions,
 ) {
-    item { SectionHeader("通知行为") }
+    item { SectionHeader(L10n.t("通知行为")) }
     item {
         GroupCard {
             SwitchRow(
-                R.drawable.ic_notifications, "阻止应用停止时自动清除通知",
-                "放行的应用被系统停止时，保留它已发出的通知",
+                R.drawable.ic_notifications, L10n.t("阻止应用停止时自动清除通知"),
+                L10n.t("放行的应用被系统停止时，保留它已发出的通知"),
                 config?.keepNotifications == true, editable, actions::setKeepNotifications,
             )
             RowDivider()
             SwitchRow(
-                R.drawable.ic_notifications, "自动放行时开启通知",
-                "自动放行的应用通知被关闭时，代为开启；手动关闭过的应用不会被反复打开",
+                R.drawable.ic_notifications, L10n.t("自动放行时开启通知"),
+                L10n.t("自动放行的应用通知被关闭时，代为开启；手动关闭过的应用不会被反复打开"),
                 config?.autoEnableNotify == true, editable, actions::setAutoEnableNotify,
+            )
+            RowDivider()
+            SwitchRow(
+                R.drawable.ic_notifications, L10n.t("FCM 未响应时提醒"),
+                L10n.t("FCM 投递到目标应用但没有响应时，由模块发一条提示通知（默认关闭）"),
+                config?.noResponseNotification == true, editable, actions::setNoResponseNotification,
             )
         }
     }
-    item { NoteText("两项都需要模块已接通；开关修改后立即生效并同步给系统框架。") }
+    item { NoteText(L10n.t("三项都需要模块已接通；开关修改后立即生效并同步给系统框架。")) }
 }
 
 private fun LazyListScope.allowItems(
@@ -281,34 +293,34 @@ private fun LazyListScope.allowItems(
     onAllowAll: () -> Unit,
     onClearAll: () -> Unit,
 ) {
-    item { SectionHeader("批量操作") }
+    item { SectionHeader(L10n.t("批量操作")) }
     item {
         GroupCard {
             val auto = config?.autoAllowFcm == true
             ActionRow(
-                R.drawable.ic_select_all, "放行所有包含 FCM 的应用",
+                R.drawable.ic_select_all, L10n.t("放行所有包含 FCM 的应用"),
                 when {
-                    auto -> "已开启自动放行，不需要再全部放行"
-                    fcmApps == null -> "正在读取应用列表…"
-                    else -> "共 ${fcmApps.size} 个；之后新安装的应用不会自动放行"
+                    auto -> L10n.t("已开启自动放行，不需要再全部放行")
+                    fcmApps == null -> L10n.t("正在读取应用列表…")
+                    else -> L10n.f("共 %s 个；之后新安装的应用不会自动放行", fcmApps.size)
                 },
                 enabled = editable && !auto && fcmApps != null,
             ) { onAllowAll() }
             RowDivider()
             ActionRow(
-                R.drawable.ic_close, "清除全部放行",
+                R.drawable.ic_close, L10n.t("清除全部放行"),
                 when {
-                    !editable -> "模块未激活"
-                    config?.autoAllowFcm == true -> "将关闭自动放行，并清空手动放行"
-                    config?.allowList.isNullOrEmpty() -> "当前没有手动放行的应用"
-                    else -> "取消 ${config?.allowList?.size} 个手动放行"
+                    !editable -> L10n.t("模块未激活")
+                    config?.autoAllowFcm == true -> L10n.t("将关闭自动放行，并清空手动放行")
+                    config?.allowList.isNullOrEmpty() -> L10n.t("当前没有手动放行的应用")
+                    else -> L10n.f("取消 %s 个手动放行", config?.allowList?.size)
                 },
                 enabled = editable &&
                     (config?.autoAllowFcm == true || !config?.allowList.isNullOrEmpty()),
             ) { onClearAll() }
         }
     }
-    item { NoteText("「放行」让模块在收到推送时唤醒应用；在应用页可逐个开关，或开启自动放行。") }
+    item { NoteText(L10n.t("「放行」让模块在收到推送时唤醒应用；在应用页可逐个开关，或开启自动放行。")) }
 }
 
 private fun LazyListScope.compatItems(
@@ -317,40 +329,40 @@ private fun LazyListScope.compatItems(
     actions: AppActions,
     onRestart: () -> Unit,
 ) {
-    item { SectionHeader("系统兼容") }
+    item { SectionHeader(L10n.t("系统兼容")) }
     item {
         GroupCard {
             SwitchRow(
-                R.drawable.ic_guide, "自动解除 GMS「已停止」状态",
-                "被强制停止的 GMS 收不到任何广播；开机与每次检测时会自动解除（默认开启）",
+                R.drawable.ic_guide, L10n.t("自动解除 GMS「已停止」状态"),
+                L10n.t("被强制停止的 GMS 收不到任何广播；开机与每次检测时会自动解除（默认开启）"),
                 config?.autoUnstopGms != false, editable, actions::setAutoUnstopGms,
             )
             RowDivider()
             SwitchRow(
-                R.drawable.ic_refresh, "自适应 Wi-Fi 心跳",
-                "在 NAT / 代理导致静默断线的 Wi-Fi 上收紧 GMS 心跳窗口（4 档）；开启后状态页会多出 wifi heartbeat 两组 hook",
+                R.drawable.ic_refresh, L10n.t("自适应 Wi-Fi 心跳"),
+                L10n.t("在 NAT / 代理导致静默断线的 Wi-Fi 上收紧 GMS 心跳窗口（4 档）；开启后状态页会多出 wifi heartbeat 两组 hook"),
                 config?.adaptiveWifiHeartbeat == true, editable, actions::setAdaptiveWifiHeartbeat,
             )
             RowDivider()
             ActionRow(
-                R.drawable.ic_refresh, "固定待机分组",
-                "把 GMS 与已放行应用从「受限 / 从不」拉回 active（需 Root；系统之后会按使用情况重算）",
+                R.drawable.ic_refresh, L10n.t("固定待机分组"),
+                L10n.t("把 GMS 与已放行应用从「受限 / 从不」拉回 active（需 Root；系统之后会按使用情况重算）"),
                 editable, null, actions::pinStandbyBuckets,
             )
             RowDivider()
             ActionRow(
-                R.drawable.ic_close, "撤销本模块开启的通知",
-                "只关闭由「一键开启通知」打开的应用；你自己在系统设置里开的不会被碰",
+                R.drawable.ic_close, L10n.t("撤销本模块开启的通知"),
+                L10n.t("只关闭由「一键开启通知」打开的应用；你自己在系统设置里开的不会被碰"),
                 editable, null, actions::revokeNotifications,
             )
             RowDivider()
             ActionRow(
-                R.drawable.ic_refresh, "重启系统框架",
-                "更新模块后无需重启整机：重启 system_server 即可加载新版本（约 30 秒，需 Root）",
+                R.drawable.ic_refresh, L10n.t("重启系统框架"),
+                L10n.t("更新模块后无需重启整机：重启 system_server 即可加载新版本（约 30 秒，需 Root）"),
             ) { onRestart() }
         }
     }
-    item { NoteText("带 Root 的动作会在底部提示执行结果；重启系统框架前请确保已保存正在编辑的内容。") }
+    item { NoteText(L10n.t("带 Root 的动作会在底部提示执行结果；重启系统框架前请确保已保存正在编辑的内容。")) }
 }
 
 private fun LazyListScope.networkItems(
@@ -362,25 +374,25 @@ private fun LazyListScope.networkItems(
     item {
         GroupCard {
             SwitchRow(
-                R.drawable.ic_refresh, "FCM Hosts 优选（需 Root）",
+                R.drawable.ic_refresh, L10n.t("FCM Hosts 优选（需 Root）"),
                 state.hosts.verdict?.let { v -> v.text + (v.hint?.let { h -> " · $h" } ?: "") }
-                    ?: "把 mtalk 域名固定到实测最优 IP；只在没有代理且直连不畅时使用",
+                    ?: L10n.t("把 mtalk 域名固定到实测最优 IP；只在没有代理且直连不畅时使用"),
                 state.hosts.enabled, !state.hosts.busy, actions::setHostsEnabled,
             )
             RowDivider()
             ActionRow(
-                R.drawable.ic_refresh, "立即检测并更新",
-                if (state.hosts.busy) "正在处理…" else "重新测速并拉取最新列表",
+                R.drawable.ic_refresh, L10n.t("立即检测并更新"),
+                if (state.hosts.busy) L10n.t("正在处理…") else L10n.t("重新测速并拉取最新列表"),
                 enabled = !state.hosts.busy,
             ) { actions.updateHosts() }
             RowDivider()
             ActionRow(
-                R.drawable.ic_code, "数据源", state.hosts.url,
+                R.drawable.ic_code, L10n.t("数据源"), state.hosts.url,
                 trailing = R.drawable.ic_chevron_right,
             ) { onEditUrl() }
         }
     }
-    item { NoteText("Hosts 优选只改 mtalk 域名解析；使用代理或直连正常时不建议开启。") }
+    item { NoteText(L10n.t("Hosts 优选只改 mtalk 域名解析；使用代理或直连正常时不建议开启。")) }
 }
 
 private fun LazyListScope.backupItems(
@@ -388,27 +400,27 @@ private fun LazyListScope.backupItems(
     actions: AppActions,
     onImport: () -> Unit,
 ) {
-    item { SectionHeader("配置与报告") }
+    item { SectionHeader(L10n.t("配置与报告")) }
     item {
         GroupCard {
             ActionRow(
-                R.drawable.ic_report, "导出配置",
-                "把放行列表、开关与 Hosts 数据源存成文本文件；换签名或重装后可恢复",
+                R.drawable.ic_report, L10n.t("导出配置"),
+                L10n.t("把放行列表、开关与 Hosts 数据源存成文本文件；换签名或重装后可恢复"),
             ) { actions.exportConfig() }
             RowDivider()
             ActionRow(
-                R.drawable.ic_copy, "导入配置",
-                "从备份文件恢复放行列表与开关（会覆盖当前配置）",
+                R.drawable.ic_copy, L10n.t("导入配置"),
+                L10n.t("从备份文件恢复放行列表与开关（会覆盖当前配置）"),
             ) { onImport() }
             RowDivider()
             SwitchRow(
-                R.drawable.ic_report, "导出时打码包名",
-                "把报告中的包名替换为「应用 1、应用 2」，方便公开发布",
+                R.drawable.ic_report, L10n.t("导出时打码包名"),
+                L10n.t("把报告中的包名替换为「应用 1、应用 2」，方便公开发布"),
                 state.maskReport, true, actions::setMaskReport,
             )
         }
     }
-    item { NoteText("导出会打开系统分享面板，可保存到下载目录或发送给其他设备。") }
+    item { NoteText(L10n.t("导出会打开系统分享面板，可保存到下载目录或发送给其他设备。")) }
 }
 
 private fun LazyListScope.aboutItems(
@@ -416,39 +428,39 @@ private fun LazyListScope.aboutItems(
     actions: AppActions,
     nav: Navigation,
 ) {
-    item { SectionHeader("关于 FCMFix") }
+    item { SectionHeader(L10n.t("关于 FCMFix")) }
     item {
         GroupCard {
             ListRow(
                 leading = { LevelIcon(Level.INFO) },
                 leadingSize = 40.dp,
                 headline = { RowTitle("FCMFix ${state.versionName}") },
-                supporting = { RowSummary("基于上游 fcmfix，含 ColorOS 启动闸门旁路 · LSPosed 作用域：系统框架") },
+                supporting = { RowSummary(L10n.t("基于上游 fcmfix，含 ColorOS 启动闸门旁路 · LSPosed 作用域：系统框架")) },
             )
             RowDivider()
             ActionRow(
-                R.drawable.ic_refresh, "系统版本确认",
+                R.drawable.ic_refresh, L10n.t("系统版本确认"),
                 when {
                     state.otaChanged ->
-                        "系统已升级到 ${Build.DISPLAY}，确认 hook 无失配后点此标记已确认"
-                    !state.otaKnown -> "当前 ${Build.DISPLAY}（首次运行）"
-                    else -> "当前 ${Build.DISPLAY}（已确认）"
+                        L10n.f("系统已升级到 %s，确认 hook 无失配后点此标记已确认", Build.DISPLAY)
+                    !state.otaKnown -> L10n.f("当前 %s（首次运行）", Build.DISPLAY)
+                    else -> L10n.f("当前 %s（已确认）", Build.DISPLAY)
                 },
                 enabled = state.otaChanged,
             ) { actions.acknowledgeOta() }
             RowDivider()
             ActionRow(
-                R.drawable.ic_code, "上游项目主页", "github.com/kooritea/fcmfix",
+                R.drawable.ic_code, L10n.t("上游项目主页"), "github.com/kooritea/fcmfix",
                 trailing = R.drawable.ic_open_in_new,
             ) { nav.openUrl(PROJECT_URL) }
             RowDivider()
             ActionRow(
-                R.drawable.ic_guide, "本分支主页", "github.com/uuapi/fcmfix",
+                R.drawable.ic_guide, L10n.t("本分支主页"), "github.com/uuapi/fcmfix",
                 trailing = R.drawable.ic_open_in_new,
             ) { nav.openUrl(FORK_URL) }
         }
     }
-    item { NoteText("FCMFix 通过 LSPosed 作用于系统框架；未接通时设置项仍可查看，但无法写入。") }
+    item { NoteText(L10n.t("FCMFix 通过 LSPosed 作用于系统框架；未接通时设置项仍可查看，但无法写入。")) }
 }
 
 @Composable

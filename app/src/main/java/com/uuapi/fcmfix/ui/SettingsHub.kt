@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.uuapi.fcmfix.R
 import com.uuapi.uikit.theme.folkPressScale
+import com.uuapi.fcmfix.util.L10n
 
 /**
  * Top-level buckets of the settings tab, mirroring FinaSU's [SettingsCategory]: the hub only
@@ -41,13 +42,13 @@ enum class SettingsCategory(
     val icon: Int,
     val description: String,
 ) {
-    APPEARANCE("appearance", "外观", R.drawable.ic_palette, "皮肤、首页布局、配色与桌面图标"),
-    PUSH("push", "推送", R.drawable.ic_notifications, "通知保留与自动开启通知"),
-    ALLOW("allow", "放行", R.drawable.ic_select_all, "全部放行与清除全部放行"),
-    COMPAT("compat", "兼容", R.drawable.ic_guide, "GMS 状态、待机分组、Wi-Fi 心跳与系统框架"),
-    NETWORK("network", "网络", R.drawable.ic_code, "FCM Hosts 优选与数据源"),
-    BACKUP("backup", "备份", R.drawable.ic_report, "导出、导入配置与报告打码"),
-    ABOUT("about", "关于", R.drawable.ic_level_info, "版本、系统版本确认与项目主页");
+    APPEARANCE("appearance", L10n.t("外观"), R.drawable.ic_palette, L10n.t("皮肤、首页布局、配色与桌面图标")),
+    PUSH("push", L10n.t("推送"), R.drawable.ic_notifications, L10n.t("通知保留与自动开启通知")),
+    ALLOW("allow", L10n.t("放行"), R.drawable.ic_select_all, L10n.t("全部放行与清除全部放行")),
+    COMPAT("compat", L10n.t("兼容"), R.drawable.ic_guide, L10n.t("GMS 状态、待机分组、Wi-Fi 心跳与系统框架")),
+    NETWORK("network", L10n.t("网络"), R.drawable.ic_code, L10n.t("FCM Hosts 优选与数据源")),
+    BACKUP("backup", L10n.t("备份"), R.drawable.ic_report, L10n.t("导出、导入配置与报告打码")),
+    ABOUT("about", L10n.t("关于"), R.drawable.ic_level_info, L10n.t("版本、系统版本确认与项目主页"));
 
     companion object {
         fun fromKey(key: String?): SettingsCategory? = entries.firstOrNull { it.key == key }

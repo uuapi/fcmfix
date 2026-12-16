@@ -1,5 +1,7 @@
 package com.uuapi.fcmfix.xposed;
 
+import com.uuapi.fcmfix.util.L10n;
+
 import android.app.ActivityManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -14,6 +16,7 @@ import android.os.IBinder;
 import android.os.Parcel;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.os.UserManager;
 import android.provider.Settings;
 
 import com.uuapi.fcmfix.util.ConfigSnapshot;
@@ -21,9 +24,11 @@ import com.uuapi.fcmfix.util.FcmTrust;
 import com.uuapi.fcmfix.util.PushRecords;
 import com.uuapi.fcmfix.util.SelfCheck;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -171,6 +176,92 @@ final class SelfCheckCollector {
             apps.add(name);
         }
         out.putStringArrayList(SelfCheck.KEY_APPS, apps);
+        ArrayList<String> multi = collectMultiUser(context, pm, notifications, allowed);
+        if (!multi.isEmpty()) out.putStringArrayList(SelfCheck.KEY_MULTI_USER, multi);
+    }
+
+    /** Secondary-user / MultiApp clone status, which the user-0 scan and the app list do not cover. */
+    private static ArrayList<String> collectMultiUser(Context context, PackageManager pm,
+                                                      Object notifications, Set<String> allowed) {
+        ArrayList<String> lines = new ArrayList<>();
+        try {
+            UserManager users = context.getSystemService(UserManager.class);
+            if (users == null) return lines;
+            List<Integer> ids = new ArrayList<>();
+            try {
+                Method getUsers = UserManager.class.getMethod("getUsers");
+                Object raw = getUsers.invoke(users);
+                if (raw instanceof List<?>) {
+                    for (Object item : (List<?>) raw) {
+                        try {
+                            Object id = item.getClass().getField("id").get(item);
+                            if (id instanceof Integer) ids.add((Integer) id);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                }
+            } catch (Throwable e) {
+                XposedModule.logOnce("Self-check multi-user list unavailable: " + e);
+                return lines;
+            }
+            if (ids.isEmpty()) return lines;
+            Collections.sort(ids);
+            long deadline = SystemClock.elapsedRealtime() + 1_200;
+            for (int userId : ids) {
+                if (SystemClock.elapsedRealtime() >= deadline || lines.size() >= 40) break;
+                addUserLine(context, lines, pm, notifications, userId, GMS);
+                if (userId == 0) continue;
+                for (String name : allowed) {
+                    if (lines.size() >= 40 || SystemClock.elapsedRealtime() >= deadline) break;
+                    addUserLine(context, lines, pm, notifications, userId, name);
+                }
+            }
+            if (lines.size() == 1) lines.clear();
+        } catch (Throwable e) {
+            XposedModule.logOnce("Self-check multi-user scan failed: " + e);
+        }
+        return lines;
+    }
+
+    private static void addUserLine(Context context, ArrayList<String> lines, PackageManager pm,
+                                    Object notifications, int userId, String packageName) {
+        try {
+            ApplicationInfo info = appInfoAsUser(pm, packageName, userId);
+            if (!FcmTrust.isAppUid(info.uid)) return;
+            int notify = notificationsEnabled(notifications, packageName, info.uid);
+            int bucket = standbyBucketForUser(context, packageName, userId);
+            boolean stopped = (info.flags & ApplicationInfo.FLAG_STOPPED) != 0;
+            lines.add("user " + userId + " · " + packageName + " · uid=" + info.uid
+                    + " · " + L10n.t("通知=") + (notify < 0 ? "?" : (notify == 1 ? L10n.t("开") : L10n.t("关")))
+                    + " · " + L10n.t("待机=") + (bucket < 0 ? "?" : bucket)
+                    + " · " + L10n.t("已停止=") + (stopped ? L10n.t("是") : L10n.t("否")));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static ApplicationInfo appInfoAsUser(PackageManager pm, String packageName, int userId)
+            throws Exception {
+        try {
+            Method method = PackageManager.class.getMethod(
+                    "getApplicationInfoAsUser", String.class, int.class, int.class);
+            return (ApplicationInfo) method.invoke(pm, packageName, 0, userId);
+        } catch (NoSuchMethodException e) {
+            Method method = PackageManager.class.getMethod(
+                    "getApplicationInfoAsUser", String.class, int.class, android.os.UserHandle.class);
+            Constructor<?> constructor = android.os.UserHandle.class.getDeclaredConstructor(int.class);
+            constructor.setAccessible(true);
+            return (ApplicationInfo) method.invoke(pm, packageName, 0, constructor.newInstance(userId));
+        }
+    }
+
+    private static int standbyBucketForUser(Context context, String packageName, int userId) {
+        try {
+            UsageStatsManager usage = context.getSystemService(UsageStatsManager.class);
+            Method method = UsageStatsManager.class.getMethod("getAppStandbyBucket", String.class, int.class);
+            return (Integer) method.invoke(usage, packageName, userId);
+        } catch (Throwable ignored) {
+            return SelfCheck.UNKNOWN;
+        }
     }
 
     private static void collectOne(Context context, ConfigSnapshot config, Bundle out, String packageName) {

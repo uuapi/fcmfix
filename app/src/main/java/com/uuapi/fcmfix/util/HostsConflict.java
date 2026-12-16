@@ -66,7 +66,7 @@ public final class HostsConflict {
             return new Result(Owner.ANOTHER, labelFor(moduleHostsFiles.iterator().next(), false, 0));
         }
         if (adBlockLines > 0) {
-            return new Result(Owner.ANOTHER, "去广告条目（" + adBlockLines + " 行）");
+            return new Result(Owner.ANOTHER, L10n.f("去广告条目（%s 行）", adBlockLines));
         }
         return new Result(Owner.NONE, null);
     }
@@ -83,12 +83,12 @@ public final class HostsConflict {
         String path = source.trim();
         if (bindhostsDir || path.contains("/bindhosts")) return "bindhosts";
         String moduleId = moduleId(path);
-        if (moduleId != null) return "hosts 模块 " + moduleId;
+        if (moduleId != null) return L10n.f("hosts 模块 %s", moduleId);
         String base = basename(path).toLowerCase(Locale.ROOT);
         for (String known : KNOWN_HOSTS_MODULES) {
             if (known.equals(base)) return known;
         }
-        if (adBlockLines > 0) return "去广告列表（" + adBlockLines + " 行）";
+        if (adBlockLines > 0) return L10n.f("去广告列表（%s 行）", adBlockLines);
         return path;
     }
 

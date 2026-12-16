@@ -19,13 +19,16 @@ public class ConfigBackupTest {
 
     @Test
     public void roundTripsEveryField() {
-        String text = ConfigBackup.render(true, false, true,
+        String text = ConfigBackup.render(true, false, true, true, false, true,
                 "https://example.com/hosts", Arrays.asList("com.a", "com.b"), Arrays.asList("com.c"));
         ConfigBackup.Restore restore = roundTrip(text);
         assertNotNull(restore);
         assertTrue(restore.autoAllow);
         assertFalse(restore.autoEnableNotify);
         assertTrue(restore.keepNotifications);
+        assertTrue(restore.adaptiveWifiHeartbeat);
+        assertFalse(restore.autoUnstopGms);
+        assertTrue(restore.noResponseNotification);
         assertEquals("https://example.com/hosts", restore.hostsUrl);
         assertEquals(Arrays.asList("com.a", "com.b"), Arrays.asList(restore.allowList.toArray()));
         assertEquals(Collections.singleton("com.c"), restore.excludeList);
@@ -44,6 +47,9 @@ public class ConfigBackupTest {
                 ConfigBackup.HEADER + "\nautoAllow=true\nnoActiveCompat=true\nfutureKey=1\nallow=com.a\n");
         assertNotNull(restore);
         assertTrue(restore.autoAllow);
+        assertFalse(restore.adaptiveWifiHeartbeat);
+        assertTrue(restore.autoUnstopGms);
+        assertFalse(restore.noResponseNotification);
         assertEquals(1, restore.allowList.size());
     }
 

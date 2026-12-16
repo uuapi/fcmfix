@@ -51,6 +51,15 @@ class StatusReportTest {
         StatusReport.build(env(), status).rows(Page.OVERVIEW).first { it.title == "系统框架 Hook" }
 
     @Test
+    fun multiUserDiagnosticsAreReportedWhenPresent() {
+        val status = snapshot().copy(multiUser = listOf("user 999 · com.example · uid=10099 · 通知=开 · 待机=5 · 已停止=否"))
+        val row = StatusReport.build(env(), status).rows(Page.OVERVIEW)
+            .first { it.title == "分身与多用户" }
+        assertEquals(SelfCheck.Level.INFO, row.level)
+        assertTrue(row.detail, row.detail.contains("user 999"))
+    }
+
+    @Test
     fun staleModuleBuildIsWarned() {
         val status = snapshot(mapOf("android" to loaded(version = 99)))
         val row = hookRow(status)

@@ -81,6 +81,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import kotlin.math.roundToInt
+import com.uuapi.fcmfix.util.L10n
 
 sealed interface ExportState {
     data object Idle : ExportState
@@ -295,11 +296,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
      */
     override fun recheckStatus() {
         if (connection.value !is ModuleConnection.State.Bound) {
-            message("无法重新检测：尚未接通模块。请确认 LSPosed 已启用 FCMFix、作用域勾选「系统框架」并重启过手机")
+            message(L10n.t("无法重新检测：尚未接通模块。请确认 LSPosed 已启用 FCMFix、作用域勾选「系统框架」并重启过手机"))
             return
         }
         if (refreshJob?.isActive == true) {
-            message("正在检测中，请稍候…")
+            message(L10n.t("正在检测中，请稍候…"))
             return
         }
         refresh(showIndicator = true, announce = true)
@@ -323,7 +324,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 if (announce) {
                     val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
                         .format(java.util.Date(mutableLastRefresh.value))
-                    message("重新检测完成 · 结果已更新于 $time")
+                    message(L10n.f("重新检测完成 · 结果已更新于 %s", time))
                 }
                 // A fresh bulk answer covers these apps; drop the on-demand copies so a stale
                 // one can never shadow it.
@@ -338,7 +339,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             } catch (e: Throwable) {
                 // Keep the last good answer on screen and say what failed instead of crashing.
                 Log.e(TAG, "refreshStatus", e)
-                message("刷新状态失败：" + (e.message ?: e.toString()))
+                message(L10n.t("刷新状态失败：") + (e.message ?: e.toString()))
             } finally {
                 if (showIndicator) mutableRefreshing.value = false
             }
@@ -365,10 +366,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         val summary = report?.summary()
         val (state, label) = when {
             connection !is ModuleConnection.State.Bound || summary == null ->
-                TileStore.UNAVAILABLE to "未接通"
-            summary.level == SelfCheck.Level.FAIL -> TileStore.FAIL to "异常"
-            summary.level == SelfCheck.Level.WARN -> TileStore.WARN to "需处理"
-            else -> TileStore.OK to "正常"
+                TileStore.UNAVAILABLE to L10n.t("未接通")
+            summary.level == SelfCheck.Level.FAIL -> TileStore.FAIL to L10n.t("异常")
+            summary.level == SelfCheck.Level.WARN -> TileStore.WARN to L10n.t("需处理")
+            else -> TileStore.OK to L10n.t("正常")
         }
         TileStore.write(app, state, label)
         QsTileService.requestUpdate(app)
@@ -390,7 +391,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 if (attempt < 2) delay(1_000)
             }
         }
-        throw last ?: IllegalStateException("状态查询失败")
+        throw last ?: IllegalStateException(L10n.t("状态查询失败"))
     }
 
     private fun refreshSoon() {        delayedRefresh?.cancel()
@@ -421,7 +422,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             } catch (e: Throwable) {
                 // PackageManager throws here when QUERY_ALL_PACKAGES was revoked.
                 Log.e(TAG, "scanApps", e)
-                message("读取应用列表失败：" + (e.message ?: e.toString()))
+                message(L10n.t("读取应用列表失败：") + (e.message ?: e.toString()))
             } finally {
                 mutableScanning.value = false
             }
@@ -542,10 +543,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun setAutoUnstopGms(enabled: Boolean) = updateConfig { it.copy(autoUnstopGms = enabled) }
 
+    override fun setNoResponseNotification(enabled: Boolean) =
+        updateConfig { it.copy(noResponseNotification = enabled) }
+
     /** Undo the notification switches this module turned on (same channel as enabling them). */
     override fun revokeNotifications() {
         if (Build.VERSION.SDK_INT < 34) {
-            message("撤销需要 Android 14 及以上")
+            message(L10n.t("撤销需要 Android 14 及以上"))
             return
         }
         try {
@@ -554,10 +558,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 "android.permission.WRITE_SECURE_SETTINGS",
                 BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle(),
             )
-            message("已请求关闭本模块开启的通知，可在日志里查看逐条结果")
+            message(L10n.t("已请求关闭本模块开启的通知，可在日志里查看逐条结果"))
             refreshSoon()
         } catch (e: Throwable) {
-            message("撤销失败：" + (e.message ?: e.toString()))
+            message(L10n.t("撤销失败：") + (e.message ?: e.toString()))
         }
     }
 
@@ -576,7 +580,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 message(StandbyFix.summary(result))
                 if (result.ok) refreshSoon()
             } catch (e: Throwable) {
-                message("固定待机分组失败：" + (e.message ?: e.toString()))
+                message(L10n.t("固定待机分组失败：") + (e.message ?: e.toString()))
             }
         }
     }
@@ -585,13 +589,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         OtaStore.confirm(app, Build.DISPLAY)
         mutableOtaChanged.value = false
         mutableOtaKnown.value = true
-        message("已确认系统版本：${Build.DISPLAY}")
+        message(L10n.f("已确认系统版本：%s", Build.DISPLAY))
     }
 
     override fun restartSystemServer() {
         viewModelScope.launch(Dispatchers.IO) {
             val result = RootShell.restartSystemServer()
-            message(if (result.ok) "正在重启系统框架…" else "重启失败：${result.output}")
+            message(if (result.ok) L10n.t("正在重启系统框架…") else L10n.f("重启失败：%s", result.output))
         }
     }
 
@@ -599,12 +603,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         viewModelScope.launch(Dispatchers.IO) {
             val config = mutableConfig.value
             if (config == null) {
-                message("配置还没加载，稍后再试")
+                message(L10n.t("配置还没加载，稍后再试"))
                 return@launch
             }
             val dir = java.io.File(app.cacheDir, "reports")
             if (!dir.isDirectory && !dir.mkdirs()) {
-                message("无法创建目录：$dir")
+                message(L10n.f("无法创建目录：%s", dir))
                 return@launch
             }
             val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.ROOT)
@@ -612,13 +616,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             val file = java.io.File(dir, "fcmfix-config-$stamp.txt")
             val text = ConfigBackup.render(
                 config.autoAllowFcm, config.autoEnableNotify, config.keepNotifications,
-                mutableHosts.value.url, config.allowList, config.excludeList,
+                config.adaptiveWifiHeartbeat, config.autoUnstopGms,
+                config.noResponseNotification, mutableHosts.value.url, config.allowList, config.excludeList,
             )
             try {
                 file.writeText(text)
                 mutableExportedConfig.value = file
             } catch (e: java.io.IOException) {
-                message("导出配置失败：" + e.message)
+                message(L10n.t("导出配置失败：") + e.message)
             }
         }
     }
@@ -637,7 +642,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             }
             val restore = ConfigBackup.parse(text)
             if (restore == null) {
-                message("这不是 FCMFix 的配置文件")
+                message(L10n.t("这不是 FCMFix 的配置文件"))
                 return@launch
             }
             updateConfig {
@@ -647,10 +652,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                     autoAllowFcm = restore.autoAllow,
                     autoEnableNotify = restore.autoEnableNotify,
                     keepNotifications = restore.keepNotifications,
+                    adaptiveWifiHeartbeat = restore.adaptiveWifiHeartbeat,
+                    autoUnstopGms = restore.autoUnstopGms,
+                    noResponseNotification = restore.noResponseNotification,
                 )
             }
             restore.hostsUrl?.let { setHostsUrl(it) }
-            message("已导入配置：${restore.allowList.size} 个放行应用")
+            message(L10n.f("已导入配置：%s 个放行应用", restore.allowList.size))
         }
     }
 
@@ -658,9 +666,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         IconStore.setHidden(app, enabled)
         mutableHideIcon.value = enabled
         if (enabled) {
-            message("桌面图标已隐藏，可从快捷设置磁贴「FCMFix」打开")
+            message(L10n.t("桌面图标已隐藏，可从快捷设置磁贴「FCMFix」打开"))
         } else {
-            message("桌面图标已恢复")
+            message(L10n.t("桌面图标已恢复"))
         }
     }
 
@@ -671,17 +679,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun setUiStyle(style: UiStyle) {
         updateAppearance(mutableAppearance.value.copy(uiStyle = style))
-        message("界面风格已切换为「${style.label}」")
+        message(L10n.f("界面风格已切换为「%s」", style.label))
     }
 
     override fun setHomeLayout(layout: HomeLayout) {
         updateAppearance(mutableAppearance.value.copy(homeLayout = layout))
-        message("首页布局已切换为「${layout.label}」")
+        message(L10n.f("首页布局已切换为「%s」", layout.label))
     }
 
     override fun setColorMode(mode: ColorMode) {
         updateAppearance(mutableAppearance.value.copy(colorMode = mode))
-        message("配色模式：${mode.label}")
+        message(L10n.f("配色模式：%s", mode.label))
     }
 
     override fun setKeyColor(argb: Int) {
@@ -690,7 +698,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun setPaletteStyle(style: PaletteStyleOption) {
         updateAppearance(mutableAppearance.value.copy(paletteStyle = style))
-        message("调色板样式：${style.label}")
+        message(L10n.f("调色板样式：%s", style.label))
     }
 
     override fun setColorSpec(spec: ColorSpecOption) {
@@ -699,7 +707,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun setContrast(contrast: ContrastOption) {
         updateAppearance(mutableAppearance.value.copy(contrast = contrast))
-        message("对比度：${contrast.label}")
+        message(L10n.f("对比度：%s", contrast.label))
     }
 
     override fun setGlassBar(enabled: Boolean) {
@@ -712,7 +720,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun resetAppearance() {
         updateAppearance(AppearanceSettings())
-        message("外观已恢复默认")
+        message(L10n.t("外观已恢复默认"))
     }
 
     override fun refreshHosts() {
@@ -741,7 +749,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 val result = HostsManager.disable()
                 HostsStore.setEnabled(app, false)
                 mutableHosts.update { it.copy(enabled = false, busy = false) }
-                message(if (result.ok) "已关闭并还原 hosts" else "还原失败：" + result.output)
+                message(if (result.ok) L10n.t("已关闭并还原 hosts") else L10n.t("还原失败：") + result.output)
             }
             return
         }
@@ -749,7 +757,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             mutableHosts.update { it.copy(busy = true) }
             try {
                 if (!RootShell.available()) {
-                    message("需要 Root：没有可用的 su")
+                    message(L10n.t("需要 Root：没有可用的 su"))
                     return@launch
                 }
                 val reach = NetworkProbe.probe(app)
@@ -770,12 +778,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 if (result.ok) {
                     HostsStore.setEnabled(app, true)
                     mutableHosts.update { it.copy(enabled = true) }
-                    message("已启用 hosts：" + entries.size + " 条")
+                    message(L10n.t("已启用 hosts：") + entries.size + L10n.t(" 条"))
                 } else {
-                    message("应用失败：" + result.output)
+                    message(L10n.t("应用失败：") + result.output)
                 }
             } catch (e: Throwable) {
-                message("启用失败：" + (e.message ?: e.toString()))
+                message(L10n.t("启用失败：") + (e.message ?: e.toString()))
             } finally {
                 mutableHosts.update { it.copy(busy = false) }
             }
@@ -790,12 +798,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     override fun setHostsUrl(url: String) {
         val trimmed = url.trim()
         if (!HostsUrl.isValid(trimmed)) {
-            message("数据源地址无效：必须是 https 且带域名")
+            message(L10n.t("数据源地址无效：必须是 https 且带域名"))
             return
         }
         HostsStore.setUrl(app, trimmed)
         mutableHosts.update { it.copy(url = trimmed) }
-        message("数据源已更新")
+        message(L10n.t("数据源已更新"))
     }
 
     override fun allowAllFcm() {
@@ -839,7 +847,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     /** Asks system_server (which holds the permission) to turn an allowed app's notifications on. */
     override fun enableNotifications(packageName: String) {
         if (Build.VERSION.SDK_INT < 34) {
-            message("一键开启通知需要 Android 14 及以上")
+            message(L10n.t("一键开启通知需要 Android 14 及以上"))
             return
         }
         try {
@@ -852,7 +860,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             refreshSoon()
         } catch (e: Throwable) {
             Log.e(TAG, "enableNotifications", e)
-            message("开启通知失败：" + (e.message ?: e.toString()))
+            message(L10n.t("开启通知失败：") + (e.message ?: e.toString()))
         }
     }
 
@@ -862,8 +870,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         val current = mutableConfig.value
         if (service == null || current == null) {
             message(
-                if (connection.value == ModuleConnection.State.Missing) "模块未激活，无法保存：请先在 LSPosed 中启用 FCMFix"
-                else "LSPosed 配置正在加载，请稍后再试",
+                if (connection.value == ModuleConnection.State.Missing) L10n.t("模块未激活，无法保存：请先在 LSPosed 中启用 FCMFix")
+                else L10n.t("LSPosed 配置正在加载，请稍后再试"),
             )
             return
         }
@@ -872,7 +880,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         try {
             val live = ConfigStore.save(app, service, next)
             mutableConfig.value = next
-            if (!live) message("配置已保存；Android 14 以下需重启手机生效")
+            if (!live) message(L10n.t("配置已保存；Android 14 以下需重启手机生效"))
             refreshSoon()
         } catch (e: Throwable) {
             Log.e(TAG, "updateConfig", e)
@@ -890,18 +898,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         try {
             service.requestScope(scopes, object : XposedService.OnScopeEventListener {
                 override fun onScopeRequestApproved(approved: List<String>) {
-                    message("作用域已添加，重启手机后生效")
+                    message(L10n.t("作用域已添加，重启手机后生效"))
                     viewModelScope.launch { refreshStatus() }
                 }
 
                 override fun onScopeRequestFailed(reason: String) {
-                    message("申请失败：$reason。请在 LSPosed 中手动勾选")
+                    message(L10n.f("申请失败：%s。请在 LSPosed 中手动勾选", reason))
                 }
             })
-            message("已向 LSPosed 申请，请在弹出的通知中确认")
+            message(L10n.t("已向 LSPosed 申请，请在弹出的通知中确认"))
         } catch (e: Throwable) {
             Log.w(TAG, "requestScope", e)
-            message("申请失败，请在 LSPosed 中手动勾选作用域")
+            message(L10n.t("申请失败，请在 LSPosed 中手动勾选作用域"))
         }
     }
 
@@ -956,7 +964,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             // The module's own log lines outlive logcat; fetch them first, then append them.
             val checkText = report.value?.toText().orEmpty()
             val logs = StatusQuery.query(app, HookStatus.EXTRA_LOGS)
-            val appendix = "\n== 自查结果\n" + checkText + "\n" + ReportExporter.logsText(logs)
+            val appendix = L10n.t("\n== 自查结果\n") + checkText + "\n" + ReportExporter.logsText(logs)
             mutableExport.value = try {
                 val file = ReportExporter.export(app, packageName, maskIfEnabled(appendix))
                     .let { if (mutableMaskReport.value) maskFile(it) else it }
@@ -980,7 +988,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             try {
                 val text = ReportExporter.logsText(StatusQuery.query(app, HookStatus.EXTRA_LOGS)).trim()
                 mutableLogs.value = if (text.isEmpty()) {
-                    LogsState.Failed("系统框架没有返回日志：模块可能没有在该进程加载")
+                    LogsState.Failed(L10n.t("系统框架没有返回日志：模块可能没有在该进程加载"))
                 } else {
                     LogsState.Loaded(text)
                 }
@@ -1000,7 +1008,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     override fun copyToClipboard(text: String) {
         val clipboard = app.getSystemService(ClipboardManager::class.java)
         clipboard?.setPrimaryClip(ClipData.newPlainText("FCMFix", text))
-        message("已复制")
+        message(L10n.t("已复制"))
     }
 
     fun saveReport(uri: Uri?) {
@@ -1009,14 +1017,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         viewModelScope.launch {
             val error = withContext(Dispatchers.IO) {
                 try {
-                    val out = app.contentResolver.openOutputStream(uri) ?: throw IOException("无法写入")
+                    val out = app.contentResolver.openOutputStream(uri) ?: throw IOException(L10n.t("无法写入"))
                     out.use { output -> report.inputStream().use { it.copyTo(output) } }
                     null
                 } catch (e: IOException) {
                     e.message ?: e.toString()
                 }
             }
-            message(if (error == null) "已保存" else "保存失败：$error")
+            message(if (error == null) L10n.t("已保存") else L10n.f("保存失败：%s", error))
         }
     }
 

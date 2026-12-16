@@ -3,6 +3,7 @@ package com.uuapi.fcmfix.ui.model
 import android.os.Bundle
 import com.uuapi.fcmfix.util.HookStatus
 import com.uuapi.fcmfix.util.SelfCheck
+import com.uuapi.fcmfix.util.L10n
 
 /** One hook group's hit count and the wall time it last fired. */
 data class HookHit(val count: Int, val lastWall: Long)
@@ -72,6 +73,8 @@ data class StatusSnapshot(
     val notifVolumeMax: Int = SelfCheck.UNKNOWN,
     val notifMuted: Boolean = false,
     val settings: List<String>? = null,
+    /** Per-user lines for secondary users / MultiApp clones. */
+    val multiUser: List<String> = emptyList(),
     val fcmState: Int = SelfCheck.UNKNOWN,
     val fcmRemote: String? = null,
     val fcmStall: String? = null,
@@ -107,9 +110,9 @@ data class StatusSnapshot(
          * its four groups become visible instead of being parsed nowhere.
          */
         val PROCESSES = listOf(
-            "android" to "系统框架",
-            "com.miui.powerkeeper" to "电量与性能",
-            "com.oplus.battery" to "电池",
+            "android" to L10n.t("系统框架"),
+            "com.miui.powerkeeper" to L10n.t("电量与性能"),
+            "com.oplus.battery" to L10n.t("电池"),
         )
 
         fun from(status: Bundle): StatusSnapshot {
@@ -149,6 +152,7 @@ data class StatusSnapshot(
                 notifVolumeMax = status.getInt(SelfCheck.KEY_NOTIF_VOLUME_MAX, SelfCheck.UNKNOWN),
                 notifMuted = status.getBoolean(SelfCheck.KEY_NOTIF_MUTED, false),
                 settings = status.getStringArrayList(SelfCheck.KEY_SETTINGS),
+                multiUser = status.getStringArrayList(SelfCheck.KEY_MULTI_USER)?.toList().orEmpty(),
                 fcmState = status.getInt(SelfCheck.KEY_FCM_STATE, SelfCheck.UNKNOWN),
                 fcmRemote = status.getString(SelfCheck.KEY_FCM_REMOTE),
                 fcmStall = status.getString(SelfCheck.KEY_FCM_STALL),

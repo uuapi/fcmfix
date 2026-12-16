@@ -1,6 +1,7 @@
 package com.uuapi.fcmfix.ui.data
 
 import android.content.Context
+import com.uuapi.fcmfix.util.L10n
 
 /**
  * The last status the app saw, cached for the quick settings tile. The tile cannot run the
@@ -21,7 +22,7 @@ object TileStore {
     fun read(context: Context): Pair<Int, String> {
         val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         return prefs.getInt(KEY_STATE, UNAVAILABLE) to
-            (prefs.getString(KEY_LABEL, null) ?: "未接通")
+            (prefs.getString(KEY_LABEL, null) ?: L10n.t("未接通"))
     }
 
     /** Writes only when something changed, so a re-publish does not wake the tile for nothing. */

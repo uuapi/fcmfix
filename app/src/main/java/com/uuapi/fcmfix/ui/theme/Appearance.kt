@@ -1,6 +1,7 @@
 package com.uuapi.fcmfix.ui.theme
 
 import androidx.compose.runtime.Immutable
+import com.uuapi.fcmfix.util.L10n
 
 /**
  * FCMFix keeps its FinaSU-specific home layout and glass switches alongside the shared UiKit
@@ -22,11 +23,11 @@ val KeyColors: com.uuapi.uikit.theme.KeyColors get() = com.uuapi.uikit.theme.Key
  * public names are FinaSU's English UI names and stay untranslated.
  */
 enum class HomeLayout(val key: String, val label: String, val description: String) {
-    CIRCLE("circle", "CircleUI", "状态环 + 横向指标对，先看总体结论"),
-    GRID("grid", "GridUI", "左右双列：状态卡与计数卡并排"),
-    FOCUS("focus", "FocusUI", "四块信息瓦片，宽屏自动排成 2×2"),
-    DASHBOARD("dashboard", "DashboardUI", "宽幅横幅 + 2×2 指标瓦片总览"),
-    STATS("stats", "StatsUI", "大字号计数与分组进度条，用数字说话");
+    CIRCLE("circle", "CircleUI", L10n.t("状态环 + 横向指标对，先看总体结论")),
+    GRID("grid", "GridUI", L10n.t("左右双列：状态卡与计数卡并排")),
+    FOCUS("focus", "FocusUI", L10n.t("四块信息瓦片，宽屏自动排成 2×2")),
+    DASHBOARD("dashboard", "DashboardUI", L10n.t("宽幅横幅 + 2×2 指标瓦片总览")),
+    STATS("stats", "StatsUI", L10n.t("大字号计数与分组进度条，用数字说话"));
 
     companion object {
         fun from(key: String?): HomeLayout = entries.firstOrNull { it.key == key } ?: CIRCLE

@@ -64,6 +64,7 @@ import com.uuapi.fcmfix.util.SelfCheck.Level
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.uuapi.fcmfix.util.L10n
 
 /**
  * The five selectable home layouts modelled on FinaSU: Circle, Grid, Focus, Dashboard and Stats.
@@ -102,7 +103,7 @@ fun homeData(report: com.uuapi.fcmfix.ui.model.StatusReport?): HomeData {
     val tiles = report.summaryTiles()
     val blocks = blocks(report.rows(Page.OVERVIEW))
     val sections = ArrayList<SectionStats>()
-    var sectionTitle = "检查项"
+    var sectionTitle = L10n.t("检查项")
     var ok = 0
     var total = 0
     var worst = Level.OK
@@ -224,7 +225,7 @@ fun HomeHeroCard(
                 Spacer(Modifier.width(18.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        summary?.title ?: "正在检查…",
+                        summary?.title ?: L10n.t("正在检查…"),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -537,8 +538,8 @@ fun RefreshStamp(at: Long, refreshing: Boolean = false) {
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            if (refreshing) "正在重新检测…"
-            else "上次检测 ${freshnessText(at)} $time · 每 60 秒自动检测，点「重新检测」立即更新",
+            if (refreshing) L10n.t("正在重新检测…")
+            else L10n.f("上次检测 %s %s · 每 60 秒自动检测，点「重新检测」立即更新", freshnessText(at), time),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -550,7 +551,7 @@ fun FeedbackCard(onCopy: () -> Unit, onExport: () -> Unit, onLogs: () -> Unit) {
     var sheet by remember { mutableStateOf(false) }
     GroupCard {
         Text(
-            "反馈问题时请附上自查结果。有 Root 时可以导出完整报告，其中还有系统日志。",
+            L10n.t("反馈问题时请附上自查结果。有 Root 时可以导出完整报告，其中还有系统日志。"),
             Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -560,13 +561,13 @@ fun FeedbackCard(onCopy: () -> Unit, onExport: () -> Unit, onLogs: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             StyleButton(
-                text = "复制结果",
+                text = L10n.t("复制结果"),
                 onClick = onCopy,
                 modifier = Modifier.weight(1f),
                 icon = R.drawable.ic_copy,
             )
             StyleButton(
-                text = "导出完整报告",
+                text = L10n.t("导出完整报告"),
                 onClick = onExport,
                 modifier = Modifier.weight(1f),
                 primary = true,
@@ -576,7 +577,7 @@ fun FeedbackCard(onCopy: () -> Unit, onExport: () -> Unit, onLogs: () -> Unit) {
         // One entry into the shared feedback action sheet instead of a third stacked button; the
         // module log ring still works without Root and survives logcat's buffer.
         StyleButton(
-            text = "更多操作：日志与分享…",
+            text = L10n.t("更多操作：日志与分享…"),
             onClick = { sheet = true },
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             icon = R.drawable.ic_code,
@@ -622,7 +623,7 @@ private fun LazyListScope.checkSections(
         }
     }
     if (trailingFeedback && showFeedback) {
-        item(key = "feedback-header") { SectionHeader("反馈问题") }
+        item(key = "feedback-header") { SectionHeader(L10n.t("反馈问题")) }
         item(key = "feedback-card") {
             FeedbackCard(onCopy = nav.copy, onExport = actions::startExport, onLogs = actions::openLogs)
         }
@@ -814,7 +815,7 @@ private fun GridStatusCard(summary: Summary?, loading: Boolean, modifier: Modifi
                     }
                 }
             } else {
-                Text("正在检查…", style = MaterialTheme.typography.titleMedium)
+                Text(L10n.t("正在检查…"), style = MaterialTheme.typography.titleMedium)
             }
         }
     }
@@ -892,7 +893,7 @@ private fun FocusStatusTile(data: HomeData, modifier: Modifier = Modifier) {
     val summary = data.summary
     val level = summary?.level ?: Level.UNKNOWN
     TileCard(
-        title = "状态",
+        title = L10n.t("状态"),
         icon = levelIcon(level),
         iconTint = levelColor(level),
         modifier = modifier,
@@ -902,7 +903,7 @@ private fun FocusStatusTile(data: HomeData, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    summary?.title ?: "正在检查…",
+                    summary?.title ?: L10n.t("正在检查…"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
@@ -921,11 +922,11 @@ private fun FocusStatusTile(data: HomeData, modifier: Modifier = Modifier) {
             }
         }
         Spacer(Modifier.height(12.dp))
-        FactRow("通过检查", if (data.totalChecks == 0) "—" else "${data.okCount} / ${data.totalChecks}")
+        FactRow(L10n.t("通过检查"), if (data.totalChecks == 0) "—" else "${data.okCount} / ${data.totalChecks}")
         Spacer(Modifier.height(8.dp))
         FactRow(
-            "需要处理",
-            if (summary == null) "—" else "${data.problemCount} 项",
+            L10n.t("需要处理"),
+            if (summary == null) "—" else L10n.f("%s 项", data.problemCount),
             valueColor = if (data.problemCount > 0) levelColor(data.worst) else MaterialTheme.colorScheme.onSurface,
         )
     }
@@ -935,7 +936,7 @@ private fun FocusStatusTile(data: HomeData, modifier: Modifier = Modifier) {
 private fun FocusConnectionTile(data: HomeData, modifier: Modifier = Modifier) {
     val fcm = data.tile(0)
     val apps = data.tile(1)
-    TileCard(title = "连接与应用", icon = R.drawable.ic_nav_status, modifier = modifier) {
+    TileCard(title = L10n.t("连接与应用"), icon = R.drawable.ic_nav_status, modifier = modifier) {
         if (fcm != null) {
             FactRow(fcm.label, fcm.value, valueColor = levelColor(fcm.level))
             fcm.detail?.let {
@@ -960,7 +961,7 @@ private fun FocusConnectionTile(data: HomeData, modifier: Modifier = Modifier) {
 private fun FocusFactsTile(data: HomeData, modifier: Modifier = Modifier) {
     val hook = data.tile(2)
     val sync = data.tile(3)
-    TileCard(title = "系统框架", icon = R.drawable.ic_guide, modifier = modifier) {
+    TileCard(title = L10n.t("系统框架"), icon = R.drawable.ic_guide, modifier = modifier) {
         if (hook != null) {
             FactRow(hook.label, hook.value, valueColor = levelColor(hook.level))
             hook.detail?.let {
@@ -984,23 +985,23 @@ private fun FocusFactsTile(data: HomeData, modifier: Modifier = Modifier) {
 @Composable
 private fun FocusActionTile(actions: AppActions, nav: Navigation, modifier: Modifier = Modifier) {
     var sheet by remember { mutableStateOf(false) }
-    TileCard(title = "反馈与日志", icon = R.drawable.ic_report, modifier = modifier) {
+    TileCard(title = L10n.t("反馈与日志"), icon = R.drawable.ic_report, modifier = modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             StyleButton(
-                text = "复制结果",
+                text = L10n.t("复制结果"),
                 onClick = nav.copy,
                 modifier = Modifier.fillMaxWidth(),
                 icon = R.drawable.ic_copy,
             )
             StyleButton(
-                text = "导出完整报告",
+                text = L10n.t("导出完整报告"),
                 onClick = actions::startExport,
                 modifier = Modifier.fillMaxWidth(),
                 primary = true,
                 icon = R.drawable.ic_report,
             )
             StyleButton(
-                text = "日志与分享…",
+                text = L10n.t("日志与分享…"),
                 onClick = { sheet = true },
                 modifier = Modifier.fillMaxWidth(),
                 icon = R.drawable.ic_code,
@@ -1091,43 +1092,43 @@ fun StatsHomeContent(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (display.showMetrics && events.isNotEmpty()) TileCard(title = "事件趋势", icon = R.drawable.ic_dashboard) {
+                if (display.showMetrics && events.isNotEmpty()) TileCard(title = L10n.t("事件趋势"), icon = R.drawable.ic_dashboard) {
                     WaveChart(
-                        label = "按小时分布 · 全部记录",
-                        value = "${events.size} 条",
+                        label = L10n.t("按小时分布 · 全部记录"),
+                        value = L10n.f("%s 条", events.size),
                         samples = trend,
                         color = MaterialTheme.colorScheme.primary,
                         height = 64.dp,
                     )
                 }
-                if (display.showMetrics) TileCard(title = "计数", icon = R.drawable.ic_report) {
+                if (display.showMetrics) TileCard(title = L10n.t("计数"), icon = R.drawable.ic_report) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         val apps = data.tile(1)
                         StatFigure(
-                            label = apps?.label ?: "放行应用",
+                            label = apps?.label ?: L10n.t("放行应用"),
                             value = apps?.value ?: "—",
                             color = if (apps != null) levelColor(apps.level) else MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f),
                         )
                         StatFigure(
-                            label = "通过检查",
+                            label = L10n.t("通过检查"),
                             value = if (data.totalChecks == 0) "—" else "${data.okCount} / ${data.totalChecks}",
                             color = levelColor(data.worst),
                             modifier = Modifier.weight(1f),
                         )
                     }
                 }
-                if (display.showChecks) TileCard(title = "检查指标", icon = R.drawable.ic_guide) {
+                if (display.showChecks) TileCard(title = L10n.t("检查指标"), icon = R.drawable.ic_guide) {
                     if (data.sections.isEmpty()) {
                         Text(
-                            "暂无可统计的检查项",
+                            L10n.t("暂无可统计的检查项"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
                         if (data.totalChecks > 0) {
                             MetricBarRow(
-                                label = "总体通过率",
+                                label = L10n.t("总体通过率"),
                                 value = "${data.okCount} / ${data.totalChecks}",
                                 progress = data.passRatio,
                                 color = if (data.worst == Level.OK) MaterialTheme.colorScheme.primary else levelColor(data.worst),
@@ -1145,7 +1146,7 @@ fun StatsHomeContent(
                         }
                     }
                 }
-                if (display.showMetrics) TileCard(title = "状态摘要", icon = R.drawable.ic_level_info) {
+                if (display.showMetrics) TileCard(title = L10n.t("状态摘要"), icon = R.drawable.ic_level_info) {
                     data.tiles.forEachIndexed { index, tile ->
                         if (index > 0) {
                             Spacer(Modifier.height(10.dp))

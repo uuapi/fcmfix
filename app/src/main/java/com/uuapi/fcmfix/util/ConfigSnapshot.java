@@ -25,6 +25,8 @@ public final class ConfigSnapshot {
      * un-stops it. Clearing that state is not a preference anyone holds — it is undoing damage.
      */
     public static final String AUTO_UNSTOP_GMS = "autoUnstopGms";
+    /** Optional: notify the user when an FCM broadcast comes back without the target responding. */
+    public static final String NO_RESPONSE_NOTIFICATION = "noResponseNotification";
 
     /** Apps the user ticked by hand. */
     public final Set<String> allowList;
@@ -43,7 +45,7 @@ public final class ConfigSnapshot {
         notifyJournal = packageSet(values, NOTIFY_JOURNAL);
         Map<String, Boolean> flags = new HashMap<>();
         for (String key : new String[]{"disableAutoCleanNotification", AUTO_ALLOW_FCM,
-                ADAPTIVE_WIFI_HEARTBEAT, AUTO_UNSTOP_GMS}) {
+                ADAPTIVE_WIFI_HEARTBEAT, AUTO_UNSTOP_GMS, NO_RESPONSE_NOTIFICATION}) {
             Object value = values.get(key);
             if (value != null && !(value instanceof Boolean)) throw new IllegalArgumentException("Invalid " + key);
             flags.put(key, Boolean.TRUE.equals(value));
@@ -60,6 +62,10 @@ public final class ConfigSnapshot {
      * through {@link #options} would return false for every key the app has not written yet, so the
      * default has to come from the absence of the key itself.
      */
+    public boolean noResponseNotification() {
+        return options.get(NO_RESPONSE_NOTIFICATION);
+    }
+
     public boolean optionOr(String key, boolean fallback) {
         Object value = raw == null ? null : raw.get(key);
         return value == null ? fallback : Boolean.TRUE.equals(value);
@@ -70,6 +76,9 @@ public final class ConfigSnapshot {
         int flags = 0;
         if (Boolean.TRUE.equals(options.get("disableAutoCleanNotification"))) {
             flags |= SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS;
+        }
+        if (Boolean.TRUE.equals(options.get(ADAPTIVE_WIFI_HEARTBEAT))) {
+            flags |= SelfCheck.CONFIG_FLAG_ADAPTIVE_WIFI_HEARTBEAT;
         }
         return flags;
     }

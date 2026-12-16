@@ -29,7 +29,7 @@ public final class ReportMask {
         Map<String, String> tokens = new LinkedHashMap<>();
         int index = 1;
         for (String name : names) {
-            tokens.put(name, "应用" + index++);
+            tokens.put(name, L10n.f("应用%s", index++));
         }
 
         String result = text;

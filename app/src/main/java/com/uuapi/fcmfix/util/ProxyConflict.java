@@ -87,13 +87,13 @@ public final class ProxyConflict {
                                   boolean vpnTransport, boolean httpProxy, boolean rootProxyModule) {
         String iface = tunInterface(interfaces);
         if (vpnTransport || iface != null) {
-            if (rootProxyModule) return new Result(true, "Surfing/Clash 模块（TUN 隧道）");
+            if (rootProxyModule) return new Result(true, L10n.t("Surfing/Clash 模块（TUN 隧道）"));
             String client = clientName(packages);
-            if (client != null) return new Result(true, client + "（TUN 隧道）");
-            if (iface != null) return new Result(true, "TUN 代理（" + iface + "）");
-            return new Result(true, "VPN 网络");
+            if (client != null) return new Result(true, client + L10n.t("（TUN 隧道）"));
+            if (iface != null) return new Result(true, L10n.t("TUN 代理（") + iface + "）");
+            return new Result(true, L10n.t("VPN 网络"));
         }
-        if (httpProxy) return new Result(true, "系统 HTTP 代理");
+        if (httpProxy) return new Result(true, L10n.t("系统 HTTP 代理"));
         return new Result(false, null);
     }
 

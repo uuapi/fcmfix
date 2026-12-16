@@ -15,6 +15,9 @@ import java.util.Set;
  * autoAllow=true
  * autoEnableNotify=false
  * keepNotifications=true
+ * adaptiveWifiHeartbeat=false
+ * autoUnstopGms=true
+ * noResponseNotification=false
  * hostsUrl=https://example/hosts
  * allow=com.example.app
  * </pre>
@@ -35,26 +38,37 @@ public final class ConfigBackup {
         public final boolean autoAllow;
         public final boolean autoEnableNotify;
         public final boolean keepNotifications;
+        public final boolean adaptiveWifiHeartbeat;
+        public final boolean autoUnstopGms;
+        public final boolean noResponseNotification;
         /** Null when the file has no hosts data source. */
         public final String hostsUrl;
 
         Restore(boolean autoAllow, boolean autoEnableNotify, boolean keepNotifications,
-                String hostsUrl) {
+                boolean adaptiveWifiHeartbeat, boolean autoUnstopGms,
+                boolean noResponseNotification, String hostsUrl) {
             this.autoAllow = autoAllow;
             this.autoEnableNotify = autoEnableNotify;
             this.keepNotifications = keepNotifications;
+            this.adaptiveWifiHeartbeat = adaptiveWifiHeartbeat;
+            this.autoUnstopGms = autoUnstopGms;
+            this.noResponseNotification = noResponseNotification;
             this.hostsUrl = hostsUrl;
         }
     }
 
     public static String render(boolean autoAllow, boolean autoEnableNotify, boolean keepNotifications,
-                                String hostsUrl, Collection<String> allowList,
-                                Collection<String> excludeList) {
+                                boolean adaptiveWifiHeartbeat, boolean autoUnstopGms,
+                                boolean noResponseNotification, String hostsUrl,
+                                Collection<String> allowList, Collection<String> excludeList) {
         StringBuilder out = new StringBuilder();
         out.append(HEADER).append('\n');
         out.append("autoAllow=").append(autoAllow).append('\n');
         out.append("autoEnableNotify=").append(autoEnableNotify).append('\n');
         out.append("keepNotifications=").append(keepNotifications).append('\n');
+        out.append("adaptiveWifiHeartbeat=").append(adaptiveWifiHeartbeat).append('\n');
+        out.append("autoUnstopGms=").append(autoUnstopGms).append('\n');
+        out.append("noResponseNotification=").append(noResponseNotification).append('\n');
         if (hostsUrl != null && !hostsUrl.trim().isEmpty()) {
             out.append("hostsUrl=").append(hostsUrl.trim()).append('\n');
         }
@@ -75,6 +89,9 @@ public final class ConfigBackup {
         boolean autoAllow = false;
         boolean autoEnableNotify = false;
         boolean keepNotifications = false;
+        boolean adaptiveWifiHeartbeat = false;
+        boolean autoUnstopGms = true;
+        boolean noResponseNotification = false;
         String hostsUrl = null;
         List<String> allow = new ArrayList<>();
         List<String> exclude = new ArrayList<>();
@@ -94,6 +111,9 @@ public final class ConfigBackup {
                 case "autoAllow": autoAllow = parseBool(value); break;
                 case "autoEnableNotify": autoEnableNotify = parseBool(value); break;
                 case "keepNotifications": keepNotifications = parseBool(value); break;
+                case "adaptiveWifiHeartbeat": adaptiveWifiHeartbeat = parseBool(value); break;
+                case "autoUnstopGms": autoUnstopGms = parseBool(value); break;
+                case "noResponseNotification": noResponseNotification = parseBool(value); break;
                 // Older backups may still carry noActiveCompat=…; unknown keys are ignored.
                 case "hostsUrl": hostsUrl = value.isEmpty() ? null : value; break;
                 case "allow": if (isPackageName(value)) allow.add(value); break;
@@ -102,7 +122,8 @@ public final class ConfigBackup {
             }
         }
         if (!seenHeader) return null;
-        Restore restore = new Restore(autoAllow, autoEnableNotify, keepNotifications, hostsUrl);
+        Restore restore = new Restore(autoAllow, autoEnableNotify, keepNotifications,
+                adaptiveWifiHeartbeat, autoUnstopGms, noResponseNotification, hostsUrl);
         for (String pkg : allow) {
             if (restore.allowList.size() >= MAX_ENTRIES) break;
             restore.allowList.add(pkg);

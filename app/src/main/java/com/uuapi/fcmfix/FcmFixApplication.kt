@@ -3,6 +3,8 @@ package com.uuapi.fcmfix
 import android.app.Application
 import com.itos.coui.material3.CouiMaterial3Style
 import com.itos.coui.theme.Coui
+import com.uuapi.fcmfix.util.L10n
+import java.util.Locale
 
 /**
  * Initialises COUI-Kit once, before any Compose UI is created.
@@ -14,6 +16,7 @@ import com.itos.coui.theme.Coui
 class FcmFixApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        L10n.useLocale(Locale.getDefault())
         Coui.initialize(defaultStyle = CouiMaterial3Style())
     }
 }

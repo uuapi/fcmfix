@@ -48,19 +48,19 @@ public final class StandbyPolicy {
     public static String describe(int bucket) {
         switch (bucket) {
             case 5:
-                return "豁免（5）";
+                return L10n.t("豁免（5）");
             case ACTIVE:
-                return "活跃（10）";
+                return L10n.t("活跃（10）");
             case 20:
-                return "工作集（20）";
+                return L10n.t("工作集（20）");
             case 30:
-                return "常用（30）";
+                return L10n.t("常用（30）");
             case 40:
-                return "极少使用（40）";
+                return L10n.t("极少使用（40）");
             case 45:
-                return "受限（45）";
+                return L10n.t("受限（45）");
             case 50:
-                return "从不（50）";
+                return L10n.t("从不（50）");
             default:
                 return String.valueOf(bucket);
         }

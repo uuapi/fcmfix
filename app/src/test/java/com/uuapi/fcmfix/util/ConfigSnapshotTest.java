@@ -92,6 +92,18 @@ public class ConfigSnapshotTest {
     }
 
     @Test
+    public void flagsCoverKeepNotificationsAndAdaptiveHeartbeat() {
+        Map<String, Object> map = values(Set.of(), Set.of(), false);
+        map.put("disableAutoCleanNotification", true);
+        map.put(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, true);
+        map.put(ConfigSnapshot.NO_RESPONSE_NOTIFICATION, true);
+        ConfigSnapshot snapshot = new ConfigSnapshot(map);
+        assertTrue(snapshot.noResponseNotification());
+        assertEquals(SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS
+                | SelfCheck.CONFIG_FLAG_ADAPTIVE_WIFI_HEARTBEAT, snapshot.flags());
+    }
+
+    @Test
     public void missingKeysFallBackToEmptyAndOff() {
         ConfigSnapshot snapshot = new ConfigSnapshot(Collections.emptyMap());
         assertTrue(snapshot.allowList.isEmpty());

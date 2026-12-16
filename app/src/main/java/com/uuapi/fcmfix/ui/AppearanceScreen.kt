@@ -55,6 +55,7 @@ import com.uuapi.uikit.theme.KeyColor
 import com.uuapi.uikit.theme.KeyColors
 import com.uuapi.uikit.theme.PaletteStyleOption
 import com.uuapi.uikit.theme.UiStyle
+import com.uuapi.fcmfix.util.L10n
 
 /**
  * Appearance page following FinaSU's settings language: each axis is one dropdown row (title,
@@ -74,10 +75,10 @@ fun AppearanceScreen(
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         topBar = {
             TopAppBar(
-                title = { Text("外观与配色") },
+                title = { Text(L10n.t("外观与配色")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "返回")
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = L10n.t("返回"))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -85,11 +86,11 @@ fun AppearanceScreen(
         },
     ) { padding ->
         PageColumn(Modifier.padding(padding).fillMaxSize()) {
-            item { SectionHeader("皮肤与首页") }
+            item { SectionHeader(L10n.t("皮肤与首页")) }
             item {
                 GroupCard {
                     DropdownRow(
-                        title = "皮肤",
+                        title = L10n.t("皮肤"),
                         value = appearance.uiStyle.label,
                         summary = appearance.uiStyle.description,
                         icon = R.drawable.ic_palette,
@@ -99,7 +100,7 @@ fun AppearanceScreen(
                     )
                     RowDivider()
                     DropdownRow(
-                        title = "首页布局",
+                        title = L10n.t("首页布局"),
                         value = appearance.homeLayout.label,
                         summary = appearance.homeLayout.description,
                         leading = {
@@ -117,42 +118,42 @@ fun AppearanceScreen(
                 }
             }
 
-            item { SectionHeader("首页内容（所有布局共用）") }
+            item { SectionHeader(L10n.t("首页内容（所有布局共用）")) }
             item {
                 val display = appearance.homeDisplay
                 GroupCard {
                     AppearanceSwitchRow(
-                        R.drawable.ic_dashboard, "指标与连接概览",
-                        "显示首页的计数瓦片、连接与系统框架概览；关闭后保留结论卡与检查详情",
+                        R.drawable.ic_dashboard, L10n.t("指标与连接概览"),
+                        L10n.t("显示首页的计数瓦片、连接与系统框架概览；关闭后保留结论卡与检查详情"),
                         display.showMetrics,
                     ) { actions.setHomeDisplay(display.copy(showMetrics = it)) }
                     RowDivider()
                     AppearanceSwitchRow(
-                        R.drawable.ic_guide, "分组检查详情",
-                        "显示模块 / Hook / 配置同步等分组检查项；关闭后首页更简洁",
+                        R.drawable.ic_guide, L10n.t("分组检查详情"),
+                        L10n.t("显示模块 / Hook / 配置同步等分组检查项；关闭后首页更简洁"),
                         display.showChecks,
                     ) { actions.setHomeDisplay(display.copy(showChecks = it)) }
                     RowDivider()
                     AppearanceSwitchRow(
-                        R.drawable.ic_refresh, "检测时间说明",
-                        "显示上次检测时间与每 60 秒自动检测的说明",
+                        R.drawable.ic_refresh, L10n.t("检测时间说明"),
+                        L10n.t("显示上次检测时间与每 60 秒自动检测的说明"),
                         display.showStamp,
                     ) { actions.setHomeDisplay(display.copy(showStamp = it)) }
                     RowDivider()
                     AppearanceSwitchRow(
-                        R.drawable.ic_report, "反馈与日志入口",
-                        "显示复制结果、导出完整报告与查看模块日志入口",
+                        R.drawable.ic_report, L10n.t("反馈与日志入口"),
+                        L10n.t("显示复制结果、导出完整报告与查看模块日志入口"),
                         display.showFeedback,
                     ) { actions.setHomeDisplay(display.copy(showFeedback = it)) }
                 }
             }
-            item { NoteText("结论卡始终保留；以上开关对 CircleUI / GridUI / FocusUI / DashboardUI / StatsUI 同时生效。") }
+            item { NoteText(L10n.t("结论卡始终保留；以上开关对 CircleUI / GridUI / FocusUI / DashboardUI / StatsUI 同时生效。")) }
 
-            item { SectionHeader("配色方案") }
+            item { SectionHeader(L10n.t("配色方案")) }
             item {
                 GroupCard {
                     DropdownRow(
-                        title = "配色模式",
+                        title = L10n.t("配色模式"),
                         value = appearance.colorMode.label,
                         summary = colorModeSummary(appearance.colorMode),
                         icon = R.drawable.ic_brightness,
@@ -163,13 +164,13 @@ fun AppearanceScreen(
                     RowDivider()
                     ListRow(
                         leading = { StyleRowIcon(R.drawable.ic_palette) },
-                        headline = { RowTitle("主色") },
+                        headline = { RowTitle(L10n.t("主色")) },
                         supporting = {
                             RowSummary(
                                 if (appearance.colorMode.monet) {
-                                    "当前为壁纸取色模式，主色仅在非壁纸模式（跟随系统 / 浅色 / 深色 / AMOLED 纯黑）下生效"
+                                    L10n.t("当前为壁纸取色模式，主色仅在非壁纸模式（跟随系统 / 浅色 / 深色 / AMOLED 纯黑）下生效")
                                 } else {
-                                    "当前主色：${KeyColors.all.firstOrNull { it.argb == appearance.keyColor }?.label ?: "自定义"}"
+                                    L10n.f("当前主色：%s", KeyColors.all.firstOrNull { it.argb == appearance.keyColor }?.label ?: L10n.t("自定义"))
                                 }
                             )
                         },
@@ -192,7 +193,7 @@ fun AppearanceScreen(
                     }
                     RowDivider()
                     DropdownRow(
-                        title = "调色板样式",
+                        title = L10n.t("调色板样式"),
                         value = appearance.paletteStyle.label,
                         summary = appearance.paletteStyle.description,
                         leading = { StyleRowIcon(R.drawable.ic_palette) },
@@ -202,7 +203,7 @@ fun AppearanceScreen(
                     )
                     RowDivider()
                     DropdownRow(
-                        title = "颜色规格",
+                        title = L10n.t("颜色规格"),
                         value = appearance.colorSpec.label,
                         summary = colorSpecSummary(appearance.colorSpec, appearance.paletteStyle),
                         options = ColorSpecOption.entries.map { it.label },
@@ -211,9 +212,9 @@ fun AppearanceScreen(
                     )
                     RowDivider()
                     DropdownRow(
-                        title = "对比度",
+                        title = L10n.t("对比度"),
                         value = appearance.contrast.label,
-                        summary = "对比度越高，文字与控件的明暗差越大，适合强光或视力不佳时使用",
+                        summary = L10n.t("对比度越高，文字与控件的明暗差越大，适合强光或视力不佳时使用"),
                         options = ContrastOption.entries.map { it.label },
                         selectedIndex = appearance.contrast.ordinal,
                         onSelect = { actions.setContrast(ContrastOption.entries[it]) },
@@ -221,18 +222,18 @@ fun AppearanceScreen(
                 }
             }
 
-            item { SectionHeader("悬浮底栏（页面上滑自动隐藏）") }
+            item { SectionHeader(L10n.t("悬浮底栏（页面上滑自动隐藏）")) }
             item {
                 GroupCard {
                     ListRow(
                         leading = { StyleRowIcon(R.drawable.ic_palette) },
-                        headline = { RowTitle("磨砂玻璃底栏") },
+                        headline = { RowTitle(L10n.t("磨砂玻璃底栏")) },
                         supporting = {
                             RowSummary(
                                 if (appearance.glassBar) {
-                                    "已切换为磨砂玻璃：实时模糊与玻璃膜（Android 13+），低版本使用半透明磨砂膜"
+                                    L10n.t("已切换为磨砂玻璃：实时模糊与玻璃膜（Android 13+），低版本使用半透明磨砂膜")
                                 } else {
-                                    "默认是与 FinaSU 一致的干净实底胶囊：无遮罩、无阴影；打开后切换为磨砂玻璃"
+                                    L10n.t("默认是与 FinaSU 一致的干净实底胶囊：无遮罩、无阴影；打开后切换为磨砂玻璃")
                                 }
                             )
                         },
@@ -247,16 +248,16 @@ fun AppearanceScreen(
                 }
             }
             item {
-                NoteText("底栏是干净的悬浮胶囊，页面上滑时自动隐藏，向下滑、回到顶部或切换页签时重新出现。")
+                NoteText(L10n.t("底栏是干净的悬浮胶囊，页面上滑时自动隐藏，向下滑、回到顶部或切换页签时重新出现。"))
             }
 
-            item { SectionHeader("其他") }
+            item { SectionHeader(L10n.t("其他")) }
             item {
                 GroupCard {
                     ListRow(
                         leading = { StyleRowIcon(R.drawable.ic_refresh) },
-                        headline = { RowTitle("恢复默认外观") },
-                        supporting = { RowSummary("皮肤、首页布局、配色与底栏全部回到初始值") },
+                        headline = { RowTitle(L10n.t("恢复默认外观")) },
+                        supporting = { RowSummary(L10n.t("皮肤、首页布局、配色与底栏全部回到初始值")) },
                         onClick = actions::resetAppearance,
                     )
                 }
@@ -315,18 +316,18 @@ private fun AppearanceSwitchRow(
 }
 
 private fun colorModeSummary(mode: ColorMode): String = when (mode) {
-    ColorMode.SYSTEM -> "跟随系统深浅色，用主色种子生成配色"
-    ColorMode.LIGHT -> "始终浅色，用主色种子生成配色"
-    ColorMode.DARK -> "始终深色，用主色种子生成配色"
-    ColorMode.MONET_SYSTEM -> "从系统壁纸取色并跟随系统深浅色"
-    ColorMode.MONET_LIGHT -> "从系统壁纸取色，始终浅色"
-    ColorMode.MONET_DARK -> "从系统壁纸取色，始终深色"
-    ColorMode.DARK_AMOLED -> "始终深色，中性表面压到纯黑（适合 OLED）"
+    ColorMode.SYSTEM -> L10n.t("跟随系统深浅色，用主色种子生成配色")
+    ColorMode.LIGHT -> L10n.t("始终浅色，用主色种子生成配色")
+    ColorMode.DARK -> L10n.t("始终深色，用主色种子生成配色")
+    ColorMode.MONET_SYSTEM -> L10n.t("从系统壁纸取色并跟随系统深浅色")
+    ColorMode.MONET_LIGHT -> L10n.t("从系统壁纸取色，始终浅色")
+    ColorMode.MONET_DARK -> L10n.t("从系统壁纸取色，始终深色")
+    ColorMode.DARK_AMOLED -> L10n.t("始终深色，中性表面压到纯黑（适合 OLED）")
 }
 
 private fun colorSpecSummary(spec: ColorSpecOption, style: PaletteStyleOption): String =
     if (spec == ColorSpecOption.SPEC_2025 && !style.supportsSpec2025) {
-        "M3e 2025 仅支持 TonalSpot / Neutral / Vibrant / Expressive；当前样式会自动回退到 MD3 2021"
+        L10n.t("M3e 2025 仅支持 TonalSpot / Neutral / Vibrant / Expressive；当前样式会自动回退到 MD3 2021")
     } else {
         spec.description
     }

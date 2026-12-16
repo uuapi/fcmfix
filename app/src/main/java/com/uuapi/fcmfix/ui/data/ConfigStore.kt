@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Build
 import com.uuapi.fcmfix.util.ConfigSnapshot
 import io.github.libxposed.service.XposedService
+import com.uuapi.fcmfix.util.L10n
 
 /** The options in LSPosed's remote preferences; system_server reads them through ConfigSnapshot. */
 data class ModuleConfig(
@@ -21,6 +22,8 @@ data class ModuleConfig(
     val adaptiveWifiHeartbeat: Boolean = false,
     /** On by default: a force-stopped GMS receives nothing, so clearing that state is a repair. */
     val autoUnstopGms: Boolean = true,
+    /** Optional: notify when an allowed app's FCM broadcast returns without handling it. */
+    val noResponseNotification: Boolean = false,
 ) {
     /** Same rule as ConfigSnapshot.allows in system_server. */
     fun allows(packageName: String, includeFcm: Boolean): Boolean =
@@ -64,6 +67,7 @@ object ConfigStore {
             keepNotifications = pref.getBoolean("disableAutoCleanNotification", false),
             adaptiveWifiHeartbeat = pref.getBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, false),
             autoUnstopGms = pref.getBoolean(ConfigSnapshot.AUTO_UNSTOP_GMS, true),
+            noResponseNotification = pref.getBoolean(ConfigSnapshot.NO_RESPONSE_NOTIFICATION, false),
         )
     }
 
@@ -80,8 +84,9 @@ object ConfigStore {
             .putBoolean("disableAutoCleanNotification", config.keepNotifications)
             .putBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, config.adaptiveWifiHeartbeat)
             .putBoolean(ConfigSnapshot.AUTO_UNSTOP_GMS, config.autoUnstopGms)
+            .putBoolean(ConfigSnapshot.NO_RESPONSE_NOTIFICATION, config.noResponseNotification)
             .commit()
-        check(saved) { "配置写入失败" }
+        check(saved) { L10n.t("配置写入失败") }
         if (Build.VERSION.SDK_INT < 34) return false
         return requestReload(context)
     }

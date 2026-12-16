@@ -14,6 +14,7 @@ import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.model.Row
 import com.uuapi.fcmfix.ui.model.RowKind
 import com.uuapi.fcmfix.ui.theme.HomeLayout
+import com.uuapi.fcmfix.util.L10n
 
 /** A page's rows as cards: each section's checks share one card; notes stand alone. */
 sealed interface Block {
@@ -57,9 +58,9 @@ fun StatusTab(
 ) {
     val subtitle = when {
         state.report == null || state.connection == com.uuapi.fcmfix.ui.data.ModuleConnection.State.Connecting ->
-            "正在连接系统框架并检测…"
-        state.refreshing -> "正在重新检测…"
-        else -> "上次检测 ${freshnessText(state.lastRefresh)} · 每 60 秒自动更新"
+            L10n.t("正在连接系统框架并检测…")
+        state.refreshing -> L10n.t("正在重新检测…")
+        else -> L10n.f("上次检测 %s · 每 60 秒自动更新", freshnessText(state.lastRefresh))
     }
     TabScaffold(
         title = { TopBarTitle("FCMFix", subtitle) },

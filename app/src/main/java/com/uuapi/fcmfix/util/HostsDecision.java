@@ -49,46 +49,46 @@ public final class HostsDecision {
                                          boolean hostsTakenByAnother, String hostsOwnerLabel,
                                          boolean hostsMounted) {
         if (hostsTakenByAnother) {
-            String who = hostsOwnerLabel == null ? "其它模块" : hostsOwnerLabel;
-            String hood = hostsOwnerLabel == null ? "bindhost 一类的 hosts 模块" : who;
+            String who = hostsOwnerLabel == null ? L10n.t("其它模块") : hostsOwnerLabel;
+            String hood = hostsOwnerLabel == null ? L10n.t("bindhost 一类的 hosts 模块") : who;
             return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,
-                    "hosts 已被" + who + "接管",
-                    hood + "与本模块都 bind mount /system/etc/hosts，只有后挂的那个生效，"
-                            + "而且每次开机谁后挂是随机的（" + who + "已"
-                            + (hostsMounted ? "在挂载" : "随模块启用") + "）。"
-                            + "本模块的 hosts 不会生效；请把 mtalk 条目加进" + who + "的列表，或先停用它再启用这里"));
+                    L10n.t("hosts 已被") + who + L10n.t("接管"),
+                    hood + L10n.t("与本模块都 bind mount /system/etc/hosts，只有后挂的那个生效，")
+                            + L10n.t("而且每次开机谁后挂是随机的（") + who + L10n.t("已")
+                            + (hostsMounted ? L10n.t("在挂载") : L10n.t("随模块启用")) + "）。"
+                            + L10n.t("本模块的 hosts 不会生效；请把 mtalk 条目加进") + who + L10n.t("的列表，或先停用它再启用这里")));
         }
         if (proxyActive) {
-            String who = proxyLabel == null ? "代理/VPN" : proxyLabel;
+            String who = proxyLabel == null ? L10n.t("代理/VPN") : proxyLabel;
             boolean surfing = who.contains("Surfing") || who.contains("Clash");
             return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,
-                    who + " 正在接管，无需启用",
-                    "FCM 流量已经走 " + who + " 自己的规则，固定 mtalk 地址不会生效（fake-ip 下地址本来就是合成的）；"
+                    who + L10n.t(" 正在接管，无需启用"),
+                    L10n.t("FCM 流量已经走 ") + who + L10n.t(" 自己的规则，固定 mtalk 地址不会生效（fake-ip 下地址本来就是合成的）；")
                             + (surfing
-                                ? "Surfing/Clash 自带 GoogleFCM 规则组，把 mtalk.google.com 指到能用的节点即可"
-                                : "如果推送仍不通，请在 " + who + " 里给 mtalk.google.com 配代理规则")));
+                                ? L10n.t("Surfing/Clash 自带 GoogleFCM 规则组，把 mtalk.google.com 指到能用的节点即可")
+                                : L10n.t("如果推送仍不通，请在 ") + who + L10n.t(" 里给 mtalk.google.com 配代理规则"))));
         }
         if (dns == SelfCheck.DNS_FAKE_IP) {
             return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,
-                    "代理已接管 DNS（fake-ip）",
-                    "检测到 TUN 代理在接管解析，hosts 不会生效；请在代理里为 mtalk.google.com 配置 FCM 代理组"));
+                    L10n.t("代理已接管 DNS（fake-ip）"),
+                    L10n.t("检测到 TUN 代理在接管解析，hosts 不会生效；请在代理里为 mtalk.google.com 配置 FCM 代理组")));
         }
         if (dns == SelfCheck.DNS_POLLUTED) {
             return new HostsDecision(true, new SelfCheck.Verdict(SelfCheck.Level.WARN,
-                    "DNS 被污染，建议启用",
-                    "mtalk.google.com 解析不到 Google 地址；启用 hosts 可直接固定可用 IP"));
+                    L10n.t("DNS 被污染，建议启用"),
+                    L10n.t("mtalk.google.com 解析不到 Google 地址；启用 hosts 可直接固定可用 IP")));
         }
         if (direct == 1) {
             return new HostsDecision(true, new SelfCheck.Verdict(SelfCheck.Level.INFO,
-                    "直连可用，无需启用",
-                    "当前网络直连 FCM 5228 正常；只有直连变慢或失败时才需要 hosts"));
+                    L10n.t("直连可用，无需启用"),
+                    L10n.t("当前网络直连 FCM 5228 正常；只有直连变慢或失败时才需要 hosts")));
         }
         if (direct == 0) {
             return new HostsDecision(true, new SelfCheck.Verdict(SelfCheck.Level.WARN,
-                    "直连不通，建议启用",
-                    "当前网络连不上 FCM 5228；启用 hosts 可尝试固定可用 IP，仍不通则需要代理"));
+                    L10n.t("直连不通，建议启用"),
+                    L10n.t("当前网络连不上 FCM 5228；启用 hosts 可尝试固定可用 IP，仍不通则需要代理")));
         }
         return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.UNKNOWN,
-                "未检测", "先执行一次检测"));
+                L10n.t("未检测"), L10n.t("先执行一次检测")));
     }
 }

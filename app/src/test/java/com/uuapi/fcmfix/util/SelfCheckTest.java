@@ -159,6 +159,8 @@ public class SelfCheckTest {
         assertEquals(SelfCheck.Level.WARN, SelfCheck.configSync(true, 0, true, 0, true,
                 SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS, 0).level);
         assertEquals(SelfCheck.Level.OK, SelfCheck.configSync(true, 0, true, 0, true, 1, 1).level);
+        assertEquals(SelfCheck.Level.WARN, SelfCheck.configSync(true, 0, true, 0, true,
+                SelfCheck.CONFIG_FLAG_ADAPTIVE_WIFI_HEARTBEAT, 0).level);
     }
 
     @Test

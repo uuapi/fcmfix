@@ -1,6 +1,7 @@
 package com.uuapi.fcmfix.ui.data
 
 import java.util.concurrent.TimeUnit
+import com.uuapi.fcmfix.util.L10n
 
 /**
  * Runs shell commands as root. The module already requires LSPosed (and therefore a rooted
@@ -35,7 +36,7 @@ object RootShell {
             if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 process.destroyForcibly()
                 reader.join(1000)
-                return Result(false, "su 超时（${TIMEOUT_SECONDS} 秒未返回）")
+                return Result(false, L10n.f("su 超时（%s 秒未返回）", TIMEOUT_SECONDS))
             }
             reader.join(2000)
             Result(process.exitValue() == 0, output.toString().trim())

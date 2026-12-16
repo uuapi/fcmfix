@@ -1,6 +1,7 @@
 package com.uuapi.fcmfix.ui.data
 
 import com.uuapi.fcmfix.util.StandbyPolicy
+import com.uuapi.fcmfix.util.L10n
 
 /**
  * Pulls demoted apps back to the active standby bucket through the shell.
@@ -54,10 +55,10 @@ object StandbyFix {
             if (!StandbyPolicy.needsPin(bucket)) null else Target(name, bucket)
         }
         if (demoted.isEmpty()) {
-            return Result(ok = true, output = "没有处于受限分组的应用")
+            return Result(ok = true, output = L10n.t("没有处于受限分组的应用"))
         }
         if (!RootShell.available()) {
-            return Result(ok = false, demoted = demoted, output = "需要 Root：没有可用的 su")
+            return Result(ok = false, demoted = demoted, output = L10n.t("需要 Root：没有可用的 su"))
         }
         val script = demoted.joinToString("\n") { "am set-standby-bucket ${it.packageName} active" }
         val result = RootShell.run(script)
@@ -84,10 +85,10 @@ object StandbyFix {
         if (result.demoted.isEmpty()) return result.output
         val before = result.demoted.joinToString("、") { it.packageName + " " + it.label }
         return when {
-            result.failed.isEmpty() -> "已固定 ${result.pinned.size} 个应用（$before）→ 活跃（10）"
+            result.failed.isEmpty() -> L10n.f("已固定 %s 个应用（%s）→ 活跃（10）", result.pinned.size, before)
             result.pinned.isEmpty() ->
-                "固定失败：${result.output.ifBlank { "命令没有生效" }}（原状态：$before）"
-            else -> "部分生效：${result.pinned.size} 个已固定，${result.failed.size} 个仍是受限" +
+                L10n.f("固定失败：%s（原状态：%s）", result.output.ifBlank { L10n.t("命令没有生效") }, before)
+            else -> L10n.f("部分生效：%s 个已固定，%s 个仍是受限", result.pinned.size, result.failed.size) +
                 "（${result.failed.joinToString("、")}）"
         }
     }

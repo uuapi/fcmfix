@@ -5,6 +5,7 @@ import com.uuapi.fcmfix.util.HostsFile
 import com.uuapi.fcmfix.util.HostsUrl
 import java.net.HttpURLConnection
 import java.net.URL
+import com.uuapi.fcmfix.util.L10n
 
 /**
  * Applies an FCM hosts list as a bind mount over /system/etc/hosts and keeps it across reboots
@@ -90,7 +91,7 @@ object HostsManager {
 
     /** Downloads and validates a list; throws when the source is unreachable or empty. */
     fun download(url: String): List<HostsFile.Entry> {
-        if (!HostsUrl.isValid(url)) throw IllegalArgumentException("数据源地址无效：必须是 https")
+        if (!HostsUrl.isValid(url)) throw IllegalArgumentException(L10n.t("数据源地址无效：必须是 https"))
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 15_000
@@ -112,7 +113,7 @@ object HostsManager {
                 builder.toString()
             }
             val entries = HostsFile.parse(body)
-            if (entries.isEmpty()) throw IllegalStateException("列表里没有可用的 FCM 条目")
+            if (entries.isEmpty()) throw IllegalStateException(L10n.t("列表里没有可用的 FCM 条目"))
             return entries
         } finally {
             connection.disconnect()

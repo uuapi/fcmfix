@@ -44,6 +44,8 @@ public final class SelfCheck {
     public static final String KEY_SETTINGS = "check.settings";
     /** Packages system_server lets through, each with an APP_PREFIX + package Bundle. */
     public static final String KEY_APPS = "check.apps";
+    /** Per-user lines for secondary users / ColorOS MultiApp clones. */
+    public static final String KEY_MULTI_USER = "check.multiUser";
     /** GMS's FCM socket as system_server saw it: FCM_* state, remote, first-seen time. */
     public static final String KEY_FCM_STATE = "check.fcmState";
     public static final String KEY_FCM_REMOTE = "check.fcmRemote";
@@ -63,19 +65,19 @@ public final class SelfCheck {
     /** Push lines, oldest first, kept apart so a busy chat cannot push the night out of KEY_EVENTS. */
     public static final String KEY_PUSH_EVENTS = "check.pushEvents";
     /** Timeline texts start with these; the app colours and filters lines by them. */
-    public static final String EVENT_PUSH = "推送 → ";
-    public static final String EVENT_FCM_UP = "FCM 已连接";
-    public static final String EVENT_FCM_RECONNECT = "FCM 重连";
-    public static final String EVENT_FCM_RESTORED = "FCM 恢复连接";
-    public static final String EVENT_FCM_DOWN = "FCM 断线";
-    public static final String EVENT_FCM_STALL = "FCM 无响应";
+    public static final String EVENT_PUSH = L10n.t("推送 → ");
+    public static final String EVENT_FCM_UP = L10n.t("FCM 已连接");
+    public static final String EVENT_FCM_RECONNECT = L10n.t("FCM 重连");
+    public static final String EVENT_FCM_RESTORED = L10n.t("FCM 恢复连接");
+    public static final String EVENT_FCM_DOWN = L10n.t("FCM 断线");
+    public static final String EVENT_FCM_STALL = L10n.t("FCM 无响应");
     /** GMS is connected through a path sock_diag cannot classify (eBPF proxy, port 443). */
-    public static final String EVENT_FCM_UNOBSERVABLE = "FCM 连接无法识别";
-    public static final String EVENT_NETWORK = "网络";
-    public static final String EVENT_SCREEN_ON = "亮屏";
-    public static final String EVENT_SCREEN_OFF = "熄屏";
-    public static final String EVENT_DOZE_ENTER = "进入深度 Doze";
-    public static final String EVENT_DOZE_EXIT = "退出深度 Doze";
+    public static final String EVENT_FCM_UNOBSERVABLE = L10n.t("FCM 连接无法识别");
+    public static final String EVENT_NETWORK = L10n.t("网络");
+    public static final String EVENT_SCREEN_ON = L10n.t("亮屏");
+    public static final String EVENT_SCREEN_OFF = L10n.t("熄屏");
+    public static final String EVENT_DOZE_ENTER = L10n.t("进入深度 Doze");
+    public static final String EVENT_DOZE_EXIT = L10n.t("退出深度 Doze");
 
     public enum EventKind { FCM_UP, FCM_RECONNECT, FCM_DOWN, NETWORK, SCREEN, DOZE, PUSH, OTHER }
 
@@ -124,33 +126,33 @@ public final class SelfCheck {
 
     /** Oplus networking_control policy: a bitmask of 1 no mobile, 2 no Wi-Fi, 4 reject all. */
     public static Verdict gmsPolicy(int policy) {
-        if (policy < 0) return new Verdict(Level.UNKNOWN, "无法查询", "当前固件可能没有该服务，可导出完整报告查看");
-        if (policy == 0) return new Verdict(Level.OK, "不限制", null);
-        String text = (policy & 4) != 0 ? "全部禁止"
-                : (policy & 3) == 3 ? "禁止 Wi‑Fi 和移动数据"
-                : (policy & 2) != 0 ? "禁止 Wi‑Fi" : "禁止移动数据";
+        if (policy < 0) return new Verdict(Level.UNKNOWN, L10n.t("无法查询"), L10n.t("当前固件可能没有该服务，可导出完整报告查看"));
+        if (policy == 0) return new Verdict(Level.OK, L10n.t("不限制"), null);
+        String text = (policy & 4) != 0 ? L10n.t("全部禁止")
+                : (policy & 3) == 3 ? L10n.t("禁止 Wi‑Fi 和移动数据")
+                : (policy & 2) != 0 ? L10n.t("禁止 Wi‑Fi") : L10n.t("禁止移动数据");
         return new Verdict(Level.FAIL, text + "（" + policy + "）",
-                "在系统电池/流量设置中恢复 GMS 的联网权限；国内网络还需自行保证 GMS 可达 Google 服务器");
+                L10n.t("在系统电池/流量设置中恢复 GMS 的联网权限；国内网络还需自行保证 GMS 可达 Google 服务器"));
     }
 
     public static String bucketName(int bucket) {
         switch (bucket) {
-            case 5: return "豁免";
-            case 10: return "活跃";
-            case 20: return "工作集";
-            case 30: return "常用";
-            case 40: return "极少使用";
-            case 45: return "受限";
-            case 50: return "从不";
+            case 5: return L10n.t("豁免");
+            case 10: return L10n.t("活跃");
+            case 20: return L10n.t("工作集");
+            case 30: return L10n.t("常用");
+            case 40: return L10n.t("极少使用");
+            case 45: return L10n.t("受限");
+            case 50: return L10n.t("从不");
             default: return String.valueOf(bucket);
         }
     }
 
     public static Verdict gmsBucket(int bucket) {
-        if (bucket < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
+        if (bucket < 0) return new Verdict(Level.UNKNOWN, L10n.t("无法查询"), null);
         String text = bucketName(bucket) + "（" + bucket + "）";
         if (bucket <= 30) return new Verdict(Level.OK, text, null);
-        return new Verdict(Level.FAIL, text, "GMS 被系统降级，后台联网和任务会被推迟。重启后再看，仍是这样请导出报告反馈");
+        return new Verdict(Level.FAIL, text, L10n.t("GMS 被系统降级，后台联网和任务会被推迟。重启后再看，仍是这样请导出报告反馈"));
     }
 
     /**
@@ -160,9 +162,9 @@ public final class SelfCheck {
      */
     public static Verdict gmsStopped(int state) {
         if (state != 1) return null;
-        return new Verdict(Level.FAIL, "GMS 处于「已停止」状态",
-                "被强制停止的应用收不到任何广播，推送在这一步就断了；"
-                        + "点一次「修复」即可解除（本模块也会在开机后自动解除）");
+        return new Verdict(Level.FAIL, L10n.t("GMS 处于「已停止」状态"),
+                L10n.t("被强制停止的应用收不到任何广播，推送在这一步就断了；")
+                        + L10n.t("点一次「修复」即可解除（本模块也会在开机后自动解除）"));
     }
 
     /**
@@ -172,13 +174,13 @@ public final class SelfCheck {
     public static Verdict wifiHeartbeat(int enabled, int tier, long lastClampWall, long now) {
         if (enabled != 1) return null;
         if (tier <= 0) {
-            return new Verdict(Level.INFO, "已启用，尚未收紧",
-                    "只有连续确认连接被静默老化才会收紧心跳；当前网络没这个问题时它不动作");
+            return new Verdict(Level.INFO, L10n.t("已启用，尚未收紧"),
+                    L10n.t("只有连续确认连接被静默老化才会收紧心跳；当前网络没这个问题时它不动作"));
         }
         String when = lastClampWall > 0 && now >= lastClampWall
-                ? "，最近一次 " + duration(now - lastClampWall) + "前" : "";
-        return new Verdict(Level.INFO, "已收紧到 " + WifiHeartbeatPolicy.describeTier(tier) + when,
-                "这是修复生效的标志：本 Wi-Fi 会话里连接被静默老化过，模块把心跳窗口压短了；换 Wi-Fi 或关闭开关会重新学习");
+                ? L10n.t("，最近一次 ") + duration(now - lastClampWall) + L10n.t("前") : "";
+        return new Verdict(Level.INFO, L10n.t("已收紧到 ") + WifiHeartbeatPolicy.describeTier(tier) + when,
+                L10n.t("这是修复生效的标志：本 Wi-Fi 会话里连接被静默老化过，模块把心跳窗口压短了；换 Wi-Fi 或关闭开关会重新学习"));
     }
 
     /**
@@ -189,22 +191,22 @@ public final class SelfCheck {
      */
     public static Verdict legacyModule(int state) {
         if (state != 1) return null;
-        return new Verdict(Level.WARN, "检测到旧版模块 com.uuapi.fcmfix",
-                "同一批 hook 会被两个模块各装一遍，且配置互不相通。请先在旧版里导出配置、取消它的 LSPosed "
-                        + "作用域，然后卸载旧版；再回到这里导入配置并重启手机");
+        return new Verdict(Level.WARN, L10n.t("检测到旧版模块 com.uuapi.fcmfix"),
+                L10n.t("同一批 hook 会被两个模块各装一遍，且配置互不相通。请先在旧版里导出配置、取消它的 LSPosed ")
+                        + L10n.t("作用域，然后卸载旧版；再回到这里导入配置并重启手机"));
     }
 
     /** Disabled is a different flag from stopped: nothing starts, not even a service bind. */
     public static Verdict gmsDisabled(int state) {
         if (state != 1) return null;
-        return new Verdict(Level.FAIL, "GMS 已被停用（disabled）",
-                "停用的应用不会启动任何组件，推送完全收不到；点一次「修复」即可恢复默认状态（本模块也会在开机后自动解除）");
+        return new Verdict(Level.FAIL, L10n.t("GMS 已被停用（disabled）"),
+                L10n.t("停用的应用不会启动任何组件，推送完全收不到；点一次「修复」即可恢复默认状态（本模块也会在开机后自动解除）"));
     }
 
     public static Verdict gmsDoze(int state) {
-        if (state < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
-        if (state > 0) return new Verdict(Level.OK, "已加入", null);
-        return new Verdict(Level.FAIL, "未加入", "GMS 不在电池优化白名单里，熄屏后长连接可能被限制；可在系统设置的电池优化中忽略 GMS");
+        if (state < 0) return new Verdict(Level.UNKNOWN, L10n.t("无法查询"), null);
+        if (state > 0) return new Verdict(Level.OK, L10n.t("已加入"), null);
+        return new Verdict(Level.FAIL, L10n.t("未加入"), L10n.t("GMS 不在电池优化白名单里，熄屏后长连接可能被限制；可在系统设置的电池优化中忽略 GMS"));
     }
 
     /**
@@ -215,8 +217,8 @@ public final class SelfCheck {
      * @param names    up to three app labels, already joined
      */
     public static Verdict silentPush(int appCount, String names) {
-        return new Verdict(Level.WARN, appCount + " 个应用",
-                "推送已到达但应用没发过通知：" + names + "。检查应用的通知设置或通知渠道");
+        return new Verdict(Level.WARN, appCount + L10n.t(" 个应用"),
+                L10n.t("推送已到达但应用没发过通知：") + names + L10n.t("。检查应用的通知设置或通知渠道"));
     }
 
     /**
@@ -229,19 +231,19 @@ public final class SelfCheck {
      * @param muted     the notification stream is muted
      */
     public static Verdict notificationSound(int ringer, int volume, int maxVolume, boolean muted) {
-        if (ringer < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
+        if (ringer < 0) return new Verdict(Level.UNKNOWN, L10n.t("无法查询"), null);
         if (ringer == 0) {
-            return new Verdict(Level.FAIL, "系统处于静音模式",
-                    "通知会到达但不会响铃或振动；把侧边滑块或快捷开关切到响铃");
+            return new Verdict(Level.FAIL, L10n.t("系统处于静音模式"),
+                    L10n.t("通知会到达但不会响铃或振动；把侧边滑块或快捷开关切到响铃"));
         }
         if (muted || (maxVolume > 0 && volume == 0)) {
-            return new Verdict(Level.FAIL, "通知音量为 0",
-                    "通知流被静音或音量为 0；用音量键调高通知音量（部分 ROM 需先退出静音模式）");
+            return new Verdict(Level.FAIL, L10n.t("通知音量为 0"),
+                    L10n.t("通知流被静音或音量为 0；用音量键调高通知音量（部分 ROM 需先退出静音模式）"));
         }
-        String text = "正常（音量 " + volume + "/" + maxVolume + "）";
+        String text = L10n.t("正常（音量 ") + volume + "/" + maxVolume + "）";
         if (maxVolume > 0 && volume * 8 <= maxVolume) {
-            return new Verdict(Level.WARN, "通知音量偏低（" + volume + "/" + maxVolume + "）",
-                    "音量过低容易漏掉推送提示，建议调高");
+            return new Verdict(Level.WARN, L10n.t("通知音量偏低（") + volume + "/" + maxVolume + "）",
+                    L10n.t("音量过低容易漏掉推送提示，建议调高"));
         }
         return new Verdict(Level.OK, text, null);
     }
@@ -252,10 +254,10 @@ public final class SelfCheck {
      * look, not a claim that something broke.
      */
     public static Verdict otaChanged(boolean changed, String display) {
-        if (!changed) return new Verdict(Level.OK, "未变化", null);
-        return new Verdict(Level.WARN, "系统已升级",
-                "当前版本 " + display + "，hook 签名可能随固件变化；"
-                        + "确认状态页的 hook 组没有失配后可标记为已确认");
+        if (!changed) return new Verdict(Level.OK, L10n.t("未变化"), null);
+        return new Verdict(Level.WARN, L10n.t("系统已升级"),
+                L10n.t("当前版本 ") + display + L10n.t("，hook 签名可能随固件变化；")
+                        + L10n.t("确认状态页的 hook 组没有失配后可标记为已确认"));
     }
 
     /** dns: 0 resolved to Google, 1 proxy fake-ip, 2 polluted or unresolvable. */    public static final int DNS_GOOGLE = 0;
@@ -277,34 +279,34 @@ public final class SelfCheck {
      * @param proxied the probes were tunnelled through the configured HTTP proxy
      */
     public static Verdict reachability(int fcm, int auth, int fis, int dns, boolean proxied) {
-        if (fcm < 0 && auth < 0 && fis < 0) return new Verdict(Level.UNKNOWN, "未检测", null);
+        if (fcm < 0 && auth < 0 && fis < 0) return new Verdict(Level.UNKNOWN, L10n.t("未检测"), null);
         if (proxied) {
             if (fcm == 1 && auth == 1 && fis == 1) {
-                return new Verdict(Level.OK, "由代理接管（可用）",
-                        "已通过系统 HTTP 代理验证 FCM 与 Google HTTPS 可达");
+                return new Verdict(Level.OK, L10n.t("由代理接管（可用）"),
+                        L10n.t("已通过系统 HTTP 代理验证 FCM 与 Google HTTPS 可达"));
             }
-            return new Verdict(Level.FAIL, "代理不可用",
-                    "系统代理已配置，但通过它连不上 FCM 或 Google HTTPS；检查代理是否在运行、规则是否覆盖 "
-                            + "mtalk.google.com 与 googleapis.com");
+            return new Verdict(Level.FAIL, L10n.t("代理不可用"),
+                    L10n.t("系统代理已配置，但通过它连不上 FCM 或 Google HTTPS；检查代理是否在运行、规则是否覆盖 ")
+                            + L10n.t("mtalk.google.com 与 googleapis.com"));
         }
         if (dns == DNS_POLLUTED) {
-            return new Verdict(Level.FAIL, "DNS 不可用或已被污染",
-                    "mtalk.google.com 解析到了本机或非 Google 地址，FCM 无法注册；请检查 DNS，或改用代理");
+            return new Verdict(Level.FAIL, L10n.t("DNS 不可用或已被污染"),
+                    L10n.t("mtalk.google.com 解析到了本机或非 Google 地址，FCM 无法注册；请检查 DNS，或改用代理"));
         }
         if (dns == DNS_FAKE_IP) {
-            return new Verdict(Level.INFO, "由代理接管（fake-ip）",
-                    "代理正在接管 Google 流量；只要代理本身可用，FCM 会走代理");
+            return new Verdict(Level.INFO, L10n.t("由代理接管（fake-ip）"),
+                    L10n.t("代理正在接管 Google 流量；只要代理本身可用，FCM 会走代理"));
         }
         if (fcm == 0) {
-            return new Verdict(Level.FAIL, "FCM 5228 不可达",
-                    "GMS 连不上 FCM 服务器：检查 5228–5230 是否被封，或改用代理");
+            return new Verdict(Level.FAIL, L10n.t("FCM 5228 不可达"),
+                    L10n.t("GMS 连不上 FCM 服务器：检查 5228–5230 是否被封，或改用代理"));
         }
         if (auth == 0 || fis == 0) {
-            return new Verdict(Level.FAIL, "Google HTTPS 不可达",
-                    "5228 能连但 443 不通：GMS 拿不到 Firebase token，推送不会下发。"
-                            + "请让代理覆盖 accounts.google.com 与 firebaseinstallations.googleapis.com");
+            return new Verdict(Level.FAIL, L10n.t("Google HTTPS 不可达"),
+                    L10n.t("5228 能连但 443 不通：GMS 拿不到 Firebase token，推送不会下发。")
+                            + L10n.t("请让代理覆盖 accounts.google.com 与 firebaseinstallations.googleapis.com"));
         }
-        return new Verdict(Level.OK, "Google 服务可达", null);
+        return new Verdict(Level.OK, L10n.t("Google 服务可达"), null);
     }
 
     public static Verdict configSync(boolean remoteLoaded, int remoteManual, boolean remoteAuto,
@@ -314,18 +316,19 @@ public final class SelfCheck {
 
     /** Bit flags of the switches that are not covered by the manual count or auto-allow. */
     public static final int CONFIG_FLAG_KEEP_NOTIFICATIONS = 1;
+    public static final int CONFIG_FLAG_ADAPTIVE_WIFI_HEARTBEAT = 2;
 
     public static Verdict configSync(boolean remoteLoaded, int remoteManual, boolean remoteAuto,
                                      int localManual, boolean localAuto,
                                      int remoteFlags, int localFlags) {
         if (!remoteLoaded) {
-            return new Verdict(Level.FAIL, "系统框架没有读到配置", "请在 FCMFix 中重新勾选一次应用，或重启手机");
+            return new Verdict(Level.FAIL, L10n.t("系统框架没有读到配置"), L10n.t("请在 FCMFix 中重新勾选一次应用，或重启手机"));
         }
         if (remoteManual != localManual || remoteAuto != localAuto || remoteFlags != localFlags) {
-            return new Verdict(Level.WARN, "系统框架的配置和这里不一致",
-                    "模块会自动请求系统框架重新读取；一直不一致请重启手机（Android 14 以下必须重启）");
+            return new Verdict(Level.WARN, L10n.t("系统框架的配置和这里不一致"),
+                    L10n.t("模块会自动请求系统框架重新读取；一直不一致请重启手机（Android 14 以下必须重启）"));
         }
-        return new Verdict(Level.OK, "已同步", null);
+        return new Verdict(Level.OK, L10n.t("已同步"), null);
     }
 
     public static Verdict appNotify(int notify, int blockedChannels) {
@@ -338,23 +341,23 @@ public final class SelfCheck {
      */
     public static Verdict appNotify(int notify, int blockedChannels, boolean auto) {
         if (notify == 0 && auto) {
-            return new Verdict(Level.INFO, "通知已关闭",
-                    "自动放行的应用，需要它的推送时在系统设置中打开通知；不需要可在“应用”页关闭放行");
+            return new Verdict(Level.INFO, L10n.t("通知已关闭"),
+                    L10n.t("自动放行的应用，需要它的推送时在系统设置中打开通知；不需要可在“应用”页关闭放行"));
         }
-        if (notify == 0) return new Verdict(Level.FAIL, "通知已关闭", "推送到达后无法弹出通知；点进来可一键开启");
-        if (notify < 0) return new Verdict(Level.UNKNOWN, "通知状态未知", null);
+        if (notify == 0) return new Verdict(Level.FAIL, L10n.t("通知已关闭"), L10n.t("推送到达后无法弹出通知；点进来可一键开启"));
+        if (notify < 0) return new Verdict(Level.UNKNOWN, L10n.t("通知状态未知"), null);
         if (blockedChannels > 0) {
-            return new Verdict(Level.WARN, blockedChannels + " 个通知类别已关闭",
-                    "这些类别里的消息不会弹出，可在该应用的通知设置中检查");
+            return new Verdict(Level.WARN, blockedChannels + L10n.t(" 个通知类别已关闭"),
+                    L10n.t("这些类别里的消息不会弹出，可在该应用的通知设置中检查"));
         }
-        return new Verdict(Level.OK, "通知已开启", null);
+        return new Verdict(Level.OK, L10n.t("通知已开启"), null);
     }
 
     public static String duration(long millis) {
         long minutes = Math.max(0, millis) / 60_000;
-        if (minutes < 1) return "不到 1 分钟";
-        if (minutes < 60) return minutes + " 分钟";
-        return (minutes / 60) + " 小时 " + (minutes % 60) + " 分钟";
+        if (minutes < 1) return L10n.t("不到 1 分钟");
+        if (minutes < 60) return minutes + L10n.t(" 分钟");
+        return (minutes / 60) + L10n.t(" 小时 ") + (minutes % 60) + L10n.t(" 分钟");
     }
 
     /**
@@ -370,44 +373,44 @@ public final class SelfCheck {
                                         long longestOutage, long lastSeen, long monitorStart, long now) {
         String history = fcmHistory(reconnects, outages, longestOutage);
         if (state == FCM_CONNECTED && stall != null) {
-            return new Verdict(Level.WARN, "TCP 连接 " + remote + " 还在，但" + stall + "\n" + history,
-                    "GMS 可能并没有连上 FCM，打开 FCM Diagnostics 确认；一直如此可在亮屏时切换一次网络让 GMS 重连");
+            return new Verdict(Level.WARN, L10n.t("TCP 连接 ") + remote + L10n.t(" 还在，但") + stall + "\n" + history,
+                    L10n.t("GMS 可能并没有连上 FCM，打开 FCM Diagnostics 确认；一直如此可在亮屏时切换一次网络让 GMS 重连"));
         }
         if (state == FCM_CONNECTED) {
             String age = since - monitorStart < 120_000
-                    ? "FCMFix 开始监测时已连接，至今 " + duration(now - since)
-                    : "已持续 " + duration(now - since);
-            return new Verdict(Level.OK, "已连接 " + remote + "\n" + age + "\n" + history, null);
+                    ? L10n.t("FCMFix 开始监测时已连接，至今 ") + duration(now - since)
+                    : L10n.t("已持续 ") + duration(now - since);
+            return new Verdict(Level.OK, L10n.t("已连接 ") + remote + "\n" + age + "\n" + history, null);
         }
-        String down = lastSeen > 0 ? "，已断线约 " + duration(now - lastSeen) : "";
+        String down = lastSeen > 0 ? L10n.t("，已断线约 ") + duration(now - lastSeen) : "";
         if (state == FCM_UNOBSERVABLE) {
-            String reason = remote != null ? "检测到本机回环连接 " + remote : "近期仍有推送到达";
+            String reason = remote != null ? L10n.t("检测到本机回环连接 ") + remote : L10n.t("近期仍有推送到达");
             return new Verdict(Level.INFO,
-                    "无法通过系统框架识别 FCM 连接（" + reason + "）\n" + history,
-                    "改写目标地址的透明代理（如 cgroup eBPF）或经代理走 443 端口时，系统框架看不到原始连接；"
-                            + "这不代表断线，请以 FCM Diagnostics 和实际推送为准");
+                    L10n.t("无法通过系统框架识别 FCM 连接（") + reason + "）\n" + history,
+                    L10n.t("改写目标地址的透明代理（如 cgroup eBPF）或经代理走 443 端口时，系统框架看不到原始连接；")
+                            + L10n.t("这不代表断线，请以 FCM Diagnostics 和实际推送为准"));
         }
         if (state == FCM_CONNECTING) {
-            return new Verdict(Level.WARN, "正在连接 " + remote + "，尚未成功" + down + "\n" + history,
-                    "一直停在这里，通常是 5228 端口被封或代理不通");
+            return new Verdict(Level.WARN, L10n.t("正在连接 ") + remote + L10n.t("，尚未成功") + down + "\n" + history,
+                    L10n.t("一直停在这里，通常是 5228 端口被封或代理不通"));
         }
         if (state == FCM_NONE) {
-            return new Verdict(Level.WARN, "GMS 当前没有连接 FCM 服务器（5228–5230 端口，或 443 端口的 mtalk.google.com）"
+            return new Verdict(Level.WARN, L10n.t("GMS 当前没有连接 FCM 服务器（5228–5230 端口，或 443 端口的 mtalk.google.com）")
                             + down + "\n" + history,
-                    "刚亮屏或刚切换网络时可能正在重连，稍后再查；一直如此通常是网络问题。经代理走 443 端口时可能识别不到，以实际收到推送为准");
+                    L10n.t("刚亮屏或刚切换网络时可能正在重连，稍后再查；一直如此通常是网络问题。经代理走 443 端口时可能识别不到，以实际收到推送为准"));
         }
-        return new Verdict(Level.UNKNOWN, "无法检测", null);
+        return new Verdict(Level.UNKNOWN, L10n.t("无法检测"), null);
     }
 
     static String fcmHistory(int reconnects, int outages, long longestOutage) {
-        if (reconnects == 0 && outages == 0) return "开机以来没有断线或重连";
-        StringBuilder text = new StringBuilder("开机以来");
-        if (reconnects > 0) text.append("重连 ").append(reconnects).append(" 次");
+        if (reconnects == 0 && outages == 0) return L10n.t("开机以来没有断线或重连");
+        StringBuilder text = new StringBuilder(L10n.t("开机以来"));
+        if (reconnects > 0) text.append(L10n.t("重连 ")).append(reconnects).append(L10n.t(" 次"));
         if (outages > 0) {
             if (reconnects > 0) text.append("，");
-            text.append("断线 ").append(outages).append(" 次（最长约 ").append(duration(longestOutage)).append("）");
+            text.append(L10n.t("断线 ")).append(outages).append(L10n.t(" 次（最长约 ")).append(duration(longestOutage)).append("）");
         }
-        if (outages == 0) text.append("，采样时未发现无连接；不能排除采样间隔内断线或推送延迟");
+        if (outages == 0) text.append(L10n.t("，采样时未发现无连接；不能排除采样间隔内断线或推送延迟"));
         return text.toString();
     }
 
@@ -430,8 +433,8 @@ public final class SelfCheck {
 
     public static Timeline mergeEvents(List<String> events, List<String> pushes) {
         Timeline timeline = new Timeline();
-        List<String> a = withoutNotes(events, "连接、网络、亮灭屏和 Doze 事件", timeline.notes);
-        List<String> b = withoutNotes(pushes, "推送记录", timeline.notes);
+        List<String> a = withoutNotes(events, L10n.t("连接、网络、亮灭屏和 Doze 事件"), timeline.notes);
+        List<String> b = withoutNotes(pushes, L10n.t("推送记录"), timeline.notes);
         int i = a.size() - 1;
         int j = b.size() - 1;
         while (i >= 0 || j >= 0) {
@@ -454,8 +457,8 @@ public final class SelfCheck {
     /** null when the bucket needs no comment. */
     public static Verdict appBucket(int bucket) {
         if (bucket == 45 || bucket == 50) {
-            return new Verdict(Level.WARN, "待机分组：" + bucketName(bucket),
-                    "系统会严格推迟该应用的后台任务，可能拉取不到消息内容。在应用的耗电设置中允许后台行为");
+            return new Verdict(Level.WARN, L10n.t("待机分组：") + bucketName(bucket),
+                    L10n.t("系统会严格推迟该应用的后台任务，可能拉取不到消息内容。在应用的耗电设置中允许后台行为"));
         }
         return null;
     }

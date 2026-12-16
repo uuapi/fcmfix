@@ -31,10 +31,10 @@ public final class FcmSockets {
      */
     public static String stall(InetDiag.Socket socket) {
         if (socket.unacked > 0 && socket.retransmits >= STUCK_RETRANSMITS) {
-            return "发出的数据没有得到回应（已连续重传 " + socket.retransmits + " 次）";
+            return L10n.f("发出的数据没有得到回应（已连续重传 %s 次）", socket.retransmits);
         }
         if (socket.lastDataRecv >= SILENT_MS) {
-            return "约 " + SelfCheck.duration(socket.lastDataRecv) + "没有收到任何数据（不计休眠时间）";
+            return L10n.f("约 %s 没有收到任何数据（不计休眠时间）", SelfCheck.duration(socket.lastDataRecv));
         }
         return null;
     }

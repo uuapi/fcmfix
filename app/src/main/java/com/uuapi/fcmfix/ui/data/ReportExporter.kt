@@ -14,6 +14,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import com.uuapi.fcmfix.util.L10n
 
 /** Runs the bundled collect-report.sh as root; the script only reads state and logs. */
 object ReportExporter {
@@ -56,19 +57,19 @@ object ReportExporter {
             val head = readHead(report)
             if (!head.startsWith("FCMFix report")) {
                 throw if (head.isBlank()) {
-                    Failure("没有获得 Root 权限", needsRoot = true)
+                    Failure(L10n.t("没有获得 Root 权限"), needsRoot = true)
                 } else {
                     // The script ran but failed: say so instead of blaming root.
-                    Failure("报告脚本执行失败：" + head.lineSequence().first { it.isNotBlank() }.trim())
+                    Failure(L10n.t("报告脚本执行失败：") + head.lineSequence().first { it.isNotBlank() }.trim())
                 }
             }
             FileOutputStream(report, true).use { it.write(appendix.toByteArray()) }
             report
         } catch (e: IOException) {
-            throw Failure("无法执行 su：" + e.message)
+            throw Failure(L10n.t("无法执行 su：") + e.message)
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
-            throw Failure("已中断")
+            throw Failure(L10n.t("已中断"))
         }
     }
 
@@ -76,9 +77,9 @@ object ReportExporter {
     fun logsText(logs: Bundle): String {
         val text = StringBuilder()
         for ((process, label) in StatusSnapshot.PROCESSES) {
-            text.append("\n== FCMFix 模块日志（").append(label).append("，由模块自身保留，不受 logcat 缓冲区限制）\n")
+            text.append(L10n.t("\n== FCMFix 模块日志（")).append(label).append(L10n.t("，由模块自身保留，不受 logcat 缓冲区限制）\n"))
             val lines = logLines(logs, process + HookStatus.LOGS_SUFFIX)
-            if (lines == null) text.append("未响应：模块未在该进程加载\n") else lines.forEach { text.append(it).append('\n') }
+            if (lines == null) text.append(L10n.t("未响应：模块未在该进程加载\n")) else lines.forEach { text.append(it).append('\n') }
         }
         return text.toString()
     }
@@ -89,7 +90,7 @@ object ReportExporter {
             return try {
                 HookStatus.unpack(packed)
             } catch (e: IOException) {
-                listOf("无法解压日志：$e")
+                listOf(L10n.f("无法解压日志：%s", e))
             }
         }
         return logs.getStringArrayList(key)

@@ -86,6 +86,7 @@ import com.uuapi.uikit.theme.styleSurface
 import com.uuapi.fcmfix.util.SelfCheck.Level
 import ui.feice.mochi.list.MochiListCard
 import ui.feice.mochi.list.MochiListDefaults
+import com.uuapi.fcmfix.util.L10n
 
 val LocalIconSource = compositionLocalOf<IconSource> { IconSource.None }
 
@@ -97,11 +98,11 @@ fun relativeTime(time: Long): String = DateUtils.getRelativeTimeSpanString(time)
 
 /** Short freshness label: "刚刚" / "3 分钟前" / "2 小时前". */
 fun freshnessText(time: Long): String {
-    if (time <= 0) return "尚未检测"
+    if (time <= 0) return L10n.t("尚未检测")
     val diff = System.currentTimeMillis() - time
     return when {
-        diff < 60_000 -> "刚刚"
-        diff < 3_600_000 -> "${diff / 60_000} 分钟前"
+        diff < 60_000 -> L10n.t("刚刚")
+        diff < 3_600_000 -> L10n.f("%s 分钟前", diff / 60_000)
         else -> relativeTime(time)
     }
 }
@@ -176,7 +177,7 @@ fun RecheckButton(
             .background(container)
             .clickable(
                 enabled = !refreshing,
-                onClickLabel = "立即向系统框架重新查询并更新页面",
+                onClickLabel = L10n.t("立即向系统框架重新查询并更新页面"),
                 onClick = onClick,
             )
             .padding(horizontal = 12.dp),
@@ -189,7 +190,7 @@ fun RecheckButton(
             Icon(painterResource(R.drawable.ic_refresh), contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
         }
         Text(
-            if (refreshing) "检测中…" else "重新检测",
+            if (refreshing) L10n.t("检测中…") else L10n.t("重新检测"),
             style = MaterialTheme.typography.labelLarge,
             color = content,
             maxLines = 1,
@@ -355,11 +356,11 @@ fun MorphDigits(
 
 /** Short verdict word for a check level, used by [StatusTag]. */
 fun levelTagText(level: Level): String = when (level) {
-    Level.OK -> "正常"
-    Level.WARN -> "注意"
-    Level.FAIL -> "异常"
-    Level.UNKNOWN -> "无法检测"
-    Level.INFO -> "说明"
+    Level.OK -> L10n.t("正常")
+    Level.WARN -> L10n.t("注意")
+    Level.FAIL -> L10n.t("异常")
+    Level.UNKNOWN -> L10n.t("无法检测")
+    Level.INFO -> L10n.t("说明")
 }
 
 /**

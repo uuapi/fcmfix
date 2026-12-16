@@ -73,13 +73,13 @@ public final class WifiHeartbeatPolicy {
     public static String describeTier(int tier) {
         switch (tier) {
             case TIER_MILD:
-                return "mild（周期 180 秒，窗口 30 秒）";
+                return L10n.t("mild（周期 180 秒，窗口 30 秒）");
             case TIER_STANDARD:
-                return "standard（周期 85 秒，窗口 20 秒）";
+                return L10n.t("standard（周期 85 秒，窗口 20 秒）");
             case TIER_STRICT:
-                return "strict（周期 50 秒，窗口 10 秒）";
+                return L10n.t("strict（周期 50 秒，窗口 10 秒）");
             default:
-                return "未收紧";
+                return L10n.t("未收紧");
         }
     }
 

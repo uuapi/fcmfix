@@ -25,6 +25,7 @@ import com.uuapi.fcmfix.util.ConfigSnapshot;
 import com.uuapi.fcmfix.util.DiagnosticLogger;
 import com.uuapi.fcmfix.util.FcmTrust;
 import com.uuapi.fcmfix.util.HookStatus;
+import com.uuapi.fcmfix.util.L10n;
 import com.uuapi.fcmfix.util.OplusAttribution;
 import com.uuapi.fcmfix.util.SelfCheck;
 
@@ -33,12 +34,18 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static android.content.Context.NOTIFICATION_SERVICE;
 
 public abstract class XposedModule {
+    static {
+        // Hooked processes do not run the module app's Application; follow the system locale here.
+        L10n.useLocale(Locale.getDefault());
+    }
+
     private static String selfPackageName = "UNKNOWN";
 
     protected final ClassLoader classLoader;

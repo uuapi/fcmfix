@@ -49,12 +49,8 @@ public class OplusProxyFix extends XposedModule {
 
     public OplusProxyFix(ClassLoader classLoader) {
         super(classLoader);
-        try{
-            this.startHookOplusProxyWakeLock();
-            this.startHookOplusProxyBroadcast();
-        }catch(Throwable e) {
-            printLog("hook error OplusProxy:" + e.getMessage());
-        }
+        runHook("OplusProxyWakeLock", this::startHookOplusProxyWakeLock);
+        runHook("OplusProxyBroadcast shouldProxy", this::startHookOplusProxyBroadcast);
         // The Hans GMS-state getters (registerGmsRestrictObserver, updateGmsRestrict,
         // isGoogleRestricInfoOn) are owned by OplusGoogleServiceFix, which installs them as proper
         // runHook groups. Hooking them here as well was worse than redundant: with two callbacks on
@@ -121,6 +117,16 @@ public class OplusProxyFix extends XposedModule {
 
     private void startHookOplusProxyWakeLock() throws Exception {
         Class<?> oplusWakelockClass = XposedHelpers.findClass("com.android.server.power.OplusProxyWakeLock", classLoader);
+        boolean hasUnfreeze = false;
+        for (Method method : oplusWakelockClass.getDeclaredMethods()) {
+            if ("unfreezeIfNeed".equals(method.getName())) {
+                hasUnfreeze = true;
+                break;
+            }
+        }
+        if (!hasUnfreeze) {
+            throw new NoSuchMethodError(oplusWakelockClass.getName() + "#unfreezeIfNeed");
+        }
 
         // Hook every constructor: with no preferred parameter types the best-match search always
         // lands on the last declared overload, so if the framework instantiates the wake lock

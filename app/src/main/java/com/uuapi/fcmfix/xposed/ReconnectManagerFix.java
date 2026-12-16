@@ -1,5 +1,7 @@
 package com.uuapi.fcmfix.xposed;
 
+import com.uuapi.fcmfix.util.L10n;
+
 import android.annotation.SuppressLint;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
@@ -281,7 +283,7 @@ public class ReconnectManagerFix extends XposedModule {
                                             editor.apply();
                                             isFinish[0] = true;
                                             printLog("更新hook位置成功", true);
-                                            sendNotification("自动更新配置文件成功");
+                                            sendNotification(L10n.t("自动更新配置文件成功"));
                                             startHook();
                                             return;
                                         }
@@ -297,7 +299,7 @@ public class ReconnectManagerFix extends XposedModule {
         }catch (Throwable e){
             editor.putBoolean("enable", false);
             printLog("自动寻找hook点失败"+e.getMessage(), true);
-            this.sendNotification("自动更新配置文件失败", "未能找到hook点，已禁用重连修复和固定心跳功能。");
+            this.sendNotification(L10n.t("自动更新配置文件失败"), L10n.t("未能找到hook点，已禁用重连修复和固定心跳功能。"));
             e.printStackTrace();
         }
         editor.apply();
@@ -321,7 +323,7 @@ public class ReconnectManagerFix extends XposedModule {
                 linearLayout2.addView(reConnectButton);
 
                 Button openFcmFixButton = new Button((ContextWrapper)param.thisObject);
-                openFcmFixButton.setText("打开FCMFIX");
+                openFcmFixButton.setText(L10n.t("打开 FCMFix"));
                 openFcmFixButton.setOnClickListener(view -> {
                     Intent intent = new Intent(Intent.ACTION_VIEW);
                     intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

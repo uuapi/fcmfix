@@ -1,6 +1,10 @@
 package com.uuapi.fcmfix.xposed;
 
+import com.uuapi.fcmfix.util.L10n;
+
+import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Build;
 
 import java.lang.reflect.Method;
@@ -20,6 +24,69 @@ public class BroadcastFix extends XposedModule {
         }catch (Throwable e) {
             printLog("hook error broadcastIntentLocked:" + e.getMessage());
         }
+        OplusHooks.runHook("Broadcast result watcher", this::startHookScheduleResultTo);
+    }
+
+    /** Optional user-facing alert when an allowed target did not handle an FCM broadcast. */
+    private void startHookScheduleResultTo() throws Throwable {
+        Class<?> clazz;
+        try {
+            clazz = XposedHelpers.findClass("com.android.server.am.BroadcastQueueModernImpl", classLoader);
+        } catch (Throwable modernMissing) {
+            try {
+                clazz = XposedHelpers.findClass("com.android.server.am.BroadcastQueue", classLoader);
+            } catch (Throwable legacyMissing) {
+                throw new OplusHooks.NotApplicable("no BroadcastQueue result hook on this firmware");
+            }
+        }
+        Method method = XposedUtils.findMethod(clazz, "scheduleResultTo", 1);
+        if (method == null) {
+            throw new NoSuchMethodError(clazz.getName() + "#scheduleResultTo(int)");
+        }
+        XposedBridge.hookMethod(method, new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                try {
+                    if (!isBootComplete || param.args.length == 0 || param.args[0] == null) return;
+                    com.uuapi.fcmfix.util.ConfigSnapshot cfg = currentConfig();
+                    if (cfg == null || !cfg.noResponseNotification()) return;
+                    Object record = param.args[0];
+                    if (XposedHelpers.getObjectField(record, "resultTo") == null) return;
+                    Object rawCode = XposedHelpers.getObjectField(record, "resultCode");
+                    if (!(rawCode instanceof Integer) || ((Integer) rawCode) == -1) return;
+                    Object rawIntent = XposedHelpers.getObjectField(record, "intent");
+                    if (!(rawIntent instanceof Intent)) return;
+                    Intent intent = (Intent) rawIntent;
+                    String pkg = OplusHooks.getIntentTarget(intent);
+                    if (pkg == null || pkg.isEmpty() || MODULE_PACKAGE_NAME.equals(pkg)) return;
+                    if (!targetIsAllow(pkg)) return;
+                    notifyNoResponse(pkg);
+                } catch (Throwable e) {
+                    logOnce("no-response notification failed: " + e);
+                }
+            }
+        });
+    }
+
+    private void notifyNoResponse(String pkg) {
+        String label = pkg;
+        try {
+            PackageManager pm = context.getPackageManager();
+            CharSequence value = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0));
+            if (value != null && value.length() > 0) label = value.toString();
+        } catch (Throwable ignored) {
+        }
+        PendingIntent pending = null;
+        try {
+            Intent launch = context.getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                pending = PendingIntent.getActivity(context, 0, launch,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            }
+        } catch (Throwable ignored) {
+        }
+        sendNotification(L10n.t("FCM 未响应"), L10n.f("%s 收到 FCM 但没有处理，点击打开应用", label), pending);
     }
 
     protected void startHookBroadcastIntentLocked(){

@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2012%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-UiKit%20%2B%20Compose-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-163%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-168%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-31-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
@@ -54,7 +54,7 @@
 | 步骤 | 操作 | 完成标志 |
 |---|---|---|
 | 1 | LSPosed 中启用模块，作用域勾选 **系统框架**（可选 **电池**） | 状态页「模块」显示 **已激活** |
-| 2 | 重启手机 | 状态页「系统框架 Hook」显示 **26 项生效**（开启自适应 Wi-Fi 心跳后同样计入，两组默认安装但不动作） |
+| 2 | 重启手机 | 状态页「系统框架 Hook」显示 **29 项生效**（开启自适应 Wi-Fi 心跳后同样计入，两组默认安装但不动作） |
 | 3 | 应用页放行需要的应用，或设置里打开 **自动放行** | 状态页「放行应用」大于 0 |
 
 之后状态页顶部的结论卡会告诉你**还差什么**——没有推送时，它会指出是连接、DNS、通知声音还是应用自身的问题。
@@ -69,9 +69,9 @@
 
 | 增量 | 内容 |
 |---|---|
-| **Hook 扩展** | 移植 ColorOS 版的 **7 组 oplus 启动闸门旁路**（上游只旁路 1 个旧路径），覆盖 ColorOS/OxygenOS 16 迁移后的全部拦截位置；同时移植其 **GMS 侧修复**（联网策略、Doze 白名单、电池封网）与 **Hans 冻结窗口**（场景冻结 / cgroup 快速冻结 / 后台任务 / Osense 场景代理）。system_server 内共 **26 组** hook（含自适应 Wi-Fi 心跳的两组，默认关闭时只做判定不做调整），另有 4 组运行在 `com.oplus.battery`；对设备有持久影响的动作（通知开关、解除 GMS 停止、hosts 挂载清理）集中在 `DeviceRestore`，便于逐个审查 |
+| **Hook 扩展** | 移植 ColorOS 版的 **7 组 oplus 启动闸门旁路**（上游只旁路 1 个旧路径），覆盖 ColorOS/OxygenOS 16 迁移后的全部拦截位置；同时移植其 **GMS 侧修复**（联网策略、Doze 白名单、电池封网）与 **Hans 冻结窗口**（场景冻结 / cgroup 快速冻结 / 后台任务 / Osense 场景代理）。system_server 内共 **29 组** hook（含自适应 Wi-Fi 心跳的两组，默认关闭时只做判定不做调整），另有 4 组运行在 `com.oplus.battery`；对设备有持久影响的动作（通知开关、解除 GMS 停止、hosts 挂载清理）集中在 `DeviceRestore`，便于逐个审查 |
 | **诊断体系** | FCM 连接 sock_diag 监测、Google 连通性（代理感知）、通知声音、推送→通知延迟、通知渠道静音、hosts 归属检测、hook 组状态（命中计数 / 回调异常 / 加载版本）、事件时间线、Root 报告导出 |
-| **界面重写** | Jetpack Compose + Material 3（状态 / 应用 / 时间线 / 设置四页），动态取色、宽屏限宽、快捷设置磁贴、隐藏桌面图标 |
+| **界面重写** | Jetpack Compose + Material 3（状态 / 应用 / 时间线 / 设置四页），动态取色、宽屏限宽、快捷设置磁贴、隐藏桌面图标；中英文界面跟随系统语言（覆盖界面、状态诊断、时间线与通知） |
 
 上游的推送修复逻辑与配置契约（远程配置键 + 热更新广播）**保持原样**。本分支使用独立签名 `CN=uuapi Personal Android Signing`，与官方发布版相互区分、无法互相覆盖安装。
 
@@ -243,16 +243,18 @@ Jetpack Compose + UiKit 0.5.3 打底，参考 FinaSU 的外观体系：**皮肤*
 
 **悬浮底栏（FinaSU 式）**：72dp 胶囊 + 滑动选中指示器（`secondaryContainer` 选中态）。默认是与 FinaSU 一致的**干净实底胶囊**（`surfaceContainerHigh`，无遮罩、无额外玻璃膜、无阴影）；打开「磨砂玻璃」开关后才切换为实时模糊的磨砂面板（Android 13+ 用 Liquid 重霜模糊 + 玻璃膜/顶部高光/镜面光斑/内发光/1px 描边，低版本降级半透明膜），并让指示器轻微膨胀。**页面上滑时底栏自动隐藏，下滑、回到顶部或切换页签时滑回**（与 FinaSU 的 swipe-hide 一致，仅在正文真实滚动时触发）。COUI 皮肤 Android 14+ 在默认（未开磨砂）时继续用真 COUI 悬浮 `NavigationBar`。四套皮肤统一由 `UiKitTheme` 提供 Provider 与色板；`FcmFixTheme` 只把共享外观转为 UiKit 模型，并额外保留 FCMFix 的首页布局与玻璃底栏开关。`Application.onCreate()` 仍调用一次 `Coui.initialize(defaultStyle = CouiMaterial3Style())`，COUI 组件跟随应用的 Material 配色与深浅色。语义状态色独立于主题、**宽屏内容限宽 900dp 居中**、宽屏用左侧导航栏；底部四 Tab（状态 / 应用 / 时间线 / 设置）+ 外观与配色子页 + 应用详情底部弹层。
 
+**中英文界面**：界面文案、状态判定、自查报告、时间线事件与系统通知都通过同一套 `L10n` 文案表跟随系统语言（简体中文 / English），英文模式下 `FcmFix` 的页面、诊断结论和提示与中文一一对应；中文仍是源码文案与单元测试基准，不改变现有行为。
+
 **设置中心（FinaSU 式）**：设置 Tab 首页是 4 列分类网格（外观 / 推送 / 放行 / 兼容 / 网络 / 备份 / 关于），每个分类进入独立子页并带顶部返回箭头，页面底部附「常用」卡片（外观与配色、导出配置、重启系统框架）；长列表不再一屏堆到底。列表行、分类方块与卡片统一为 FinaSU 式按压反馈（按下 0.97 缩放 + 轻微触感，释放回弹），不再铺满大水波纹。应用页与时间线页的空状态升级为「图标 + 标题 + 说明 + 操作按钮」，筛选或搜索变化时自动回到列表顶部。反馈卡与 FocusUI 操作瓦片共用 `ActionBottomSheet`（大号 tonal 图标：复制结果 / 导出报告 / 模块日志）；全新安装首次启动显示可跳过的四页 `FirstRunGuide`（模块启用 → 放行应用 → 个性化），已安装用户升级后不打扰。
 
 **检测与刷新**：状态页与时间线顶栏是带文字的「重新检测」按钮（检测中显示转圈与「检测中…」）——点击后立即向系统框架重查一次，成功会提示「重新检测完成 · 结果已更新于 HH:mm:ss」，未接通模块/正在检测也会明确说明原因；标题下方实时显示「上次检测 刚刚 · 每 60 秒自动更新」，页内说明行还会写明自动检测频率与手动入口，功能是否生效一眼可见（下拉刷新与每 60 秒静默刷新照常保留）。
 
 | 页面 | 内容 |
 |---|---|
-| **状态** | 顶部结论卡 → 模块 / hook 组状态（生效 / 失配 / 不适用，**失配原因逐条列出**）→ 配置同步 → FCM 连接 → Google 连通性 → 通知声音 → 收到推送但没有通知 → GMS 联网策略 / 待机分组 / 电池白名单 → 反馈（复制结果 / 导出完整报告 / 查看模块日志） |
+| **状态** | 顶部结论卡 → 模块 / hook 组状态（生效 / 失配 / 不适用，**失配原因逐条列出**）→ 配置同步 → FCM 连接 → Google 连通性 → 通知声音 → 收到推送但没有通知 → GMS 联网策略 / 待机分组 / 电池白名单 → 分身与多用户（有次要用户或分身时）→ 反馈（复制结果 / 导出完整报告 / 查看模块日志） |
 | **应用** | 标题副行显示「已放行 / 总数 / 含 FCM / 需处理」；搜索 + 筛选 chips（全部 / 包含 FCM / 已放行 / 需要注意，带计数）；**自动放行开关**（放行 + excludeList 排除语义）；通知被关闭时的顶部提醒卡；每行显示 FCM / 自动放行徽标、**语义状态标签**（正常 / 注意 / 异常 / 无法检测）与待处理问题或最近推送；空状态提供清除搜索 / 查看全部 / 重新扫描出口；详情弹层含通知、被静音的渠道、待机分组、推送次数、**平均弹出延迟**、进程状态 |
 | **时间线** | 亮灭屏、深度 Doze、网络切换、FCM 连接变化、推送事件按天分组，顶部按类型**单选筛选**（全部 / FCM 连接 / 网络 / 亮灭屏与 Doze / 推送，带条数），每天标题显示条数；无事件或系统框架未响应时显示带「重新检测 / 查看全部事件」出口的空状态 |
-| **设置** | 底栏第四项，FinaSU 式分类网格 + 子页：**外观**（外观与配色子页 / 隐藏桌面图标）、**推送**（通知保留 / 自动开启通知）、**放行**（全部放行 / 清除全部）、**兼容**（自动解除 GMS 停止 / 自适应 Wi-Fi 心跳 / 固定待机分组 / 撤销已开通知 / 重启系统框架）、**网络**（FCM Hosts）、**备份**（导出 / 导入配置 / 打码包名）、**关于**（版本 / 系统版本确认 / 项目主页）；首页另有常用卡片 |
+| **设置** | 底栏第四项，FinaSU 式分类网格 + 子页：**外观**（外观与配色子页 / 隐藏桌面图标）、**推送**（通知保留 / 自动开启通知 / FCM 未响应时提醒）、**放行**（全部放行 / 清除全部）、**兼容**（自动解除 GMS 停止 / 自适应 Wi-Fi 心跳 / 固定待机分组 / 撤销已开通知 / 重启系统框架）、**网络**（FCM Hosts）、**备份**（导出 / 导入配置 / 打码包名）、**关于**（版本 / 系统版本确认 / 项目主页）；首页另有常用卡片 |
 
 ---
 
@@ -367,6 +369,9 @@ FCMFix config v1
 autoAllow=true
 autoEnableNotify=false
 keepNotifications=false
+adaptiveWifiHeartbeat=false
+autoUnstopGms=true
+noResponseNotification=false
 hostsUrl=https://fcm-hosts.cagedbird.cn/fcm_dual.hosts
 allow=com.example.app
 ```
@@ -395,7 +400,7 @@ allow=com.example.app
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **163 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **168 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
@@ -541,7 +546,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 
 | 现象 | 大概率原因 | 怎么确认 |
 |---|---|---|
-| 状态页「系统框架 Hook」不是 24 项 | 作用域没勾 / 框架 API 版本低 / 固件类名差异 | 看失配原因；`hook error` 同步在 logcat |
+| 状态页「系统框架 Hook」不是 29 项 | 作用域没勾 / 框架 API 版本低 / 固件类名差异 | 看失配原因；`hook error` 同步在 logcat |
 | 「系统框架没有响应」 | 刚软重启完，框架还没起来 | 应用会自动重试 3 次；仍失败则重开应用 |
 | 「系统框架运行 vX，当前安装 vY」 | 更新模块后没重启 | 设置 → 兼容性 → **重启系统框架** |
 | 收到推送但通知不弹 | 通知权限 / 渠道静音 / 应用自身逻辑 | 应用详情里的「通知」「被静音的渠道」两行 |
@@ -552,11 +557,13 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 
 已知限制：
 
-- **多用户 / 应用分身**：推送链路的豁免按 UID 解析，SoC 分身（ColorOS MultiApp，用户 999）里的同名应用会拿到自己的 UID，不再只惠及主用户（移植自 ColorOS 版 `b1e894b`）。**诊断仍只覆盖当前用户**：状态页/报告里的通知、待机分组等查询走用户 0，分身的这些行看不到。
+- **多用户 / 应用分身**：推送链路的豁免按 UID 解析，SoC 分身（ColorOS MultiApp，用户 999）里的同名应用会拿到自己的 UID，不再只惠及主用户（移植自 ColorOS 版 `b1e894b`）。**状态页/报告会额外列出次要用户与分身中的 GMS / 已放行应用诊断**（「分身与多用户」行，包含通知开关、待机分组与停止状态）；只有存在非主用户或分身时才显示该行。
 - **系统框架启动完成前不介入**：hook 依据 `sys.boot_completed` 放行（旧版本是固定 `sleep 60`，解锁后的第一分钟全部不生效）；属性 180 秒内没有变为 `1` 时按已完成处理，并在模块日志里写明。
 - **电池侧 hook 需要勾选「电池」作用域**，否则那 4 组不会加载，状态页也不会出现「电池 Hook」这一行（勾了才上报，属于可选增强，不是故障）。
 - **minSdk 31（Android 12）**：由 COUI-Kit 的 `minSdk = 31` 决定；早期（minSdk 29）在 Android 10 上「通知保留」失效的限制随之消失（`cancelAllNotificationsInt` 的 API 30+ 参数位现在始终可用）。
-- **有 2 组 hook 不进状态页**：`OplusProxyFix` 的 `shouldProxy` 与 `unfreezeIfNeed` 走的是 `try/catch` 装法而不是 `runHook`，失配只在 logcat 里可见，状态页的"N 项生效"不包含它们。Hans 的 `registerGmsRestrictObserver` / `updateGmsRestrict` / `isGoogleRestricInfoOn` 归 `OplusGoogleServiceFix` 独占（以前两边都挂过一份，后挂的那份在 Xposed 语义下永远不会执行，却照样报"生效"）。
+- **全部 hook 组纳入状态页**：`OplusProxyFix` 的 `OplusProxyBroadcast shouldProxy` 与 `OplusProxyWakeLock`（`unfreezeIfNeed`）已改为 `runHook` 上报，失配也会出现在状态页；`BroadcastFix` 的未响应监听器单独计为 `Broadcast result watcher`。Hans 的 `registerGmsRestrictObserver` / `updateGmsRestrict` / `isGoogleRestricInfoOn` 归 `OplusGoogleServiceFix` 独占（以前两边都挂过一份，后挂的那份在 Xposed 语义下永远不会执行，却照样报「生效」）。
+- **Android 12/13 的生效时机**：这两个版本修改放行或开关后仍需重启手机或重启系统框架；设置页会显示对应提示。Android 14+ 由模块主动请求框架重新读取配置（状态页「配置同步」可确认）。
+- **配置备份与同步**：备份文本已包含 `adaptiveWifiHeartbeat`、`autoUnstopGms` 与 `noResponseNotification`，旧备份未知键（包括已删除的 `noActiveCompat`）会被忽略；配置同步 flags 同样校验自适应 Wi-Fi 心跳开关。
 - 部分框架（模拟器上实测 LSPosed v2.0.0）的 hook 侧远程配置有内存缓存，修改放行后系统框架可能读到旧值——状态页「配置同步」会显示不一致，重启手机后恢复。
 
 ---
@@ -567,7 +574,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 | --- | --- | --- | --- |
 | 目标系统 | Android 10–15 通用 | 国行 ColorOS 16/17 | **OxygenOS 16 / ColorOS 16 系**（Android 16 实测） |
 | 启动闸门 | 1 处（旧路径） | 7 组 | **7 组（移植）+ 旧路径保留** |
-| GMS 侧修复 | ✗ | Google 联网 / Doze / 电池封网 | **同左（三组已移植，24 组 hook）** |
+| GMS 侧修复 | ✗ | Google 联网 / Doze / 电池封网 | **同左（三组已移植，29 组 hook）** |
 | 诊断 | logcat | 状态/应用/时间线三页 + 报告导出 | **同左 + 连通性 / 声音 / 延迟 / 渠道 / 断线归因 / 命中计数 / 版本一致性** |
 | 一键开启通知 | ✗ | ✗ | **✓** |
 | 自动放行 | ✗ | ✓ | **✓（含 excludeList）** |

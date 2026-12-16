@@ -5,6 +5,7 @@ import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.model.Row
 import com.uuapi.uikit.ActionBottomSheet
 import com.uuapi.uikit.SheetAction
+import com.uuapi.fcmfix.util.L10n
 
 /** FCMFix's feedback entry: one action sheet for copy, export and the module log ring. */
 @Composable
@@ -15,25 +16,25 @@ fun FeedbackActionSheet(
     onDismiss: () -> Unit,
 ) {
     ActionBottomSheet(
-        title = "反馈与日志",
+        title = L10n.t("反馈与日志"),
         actions = listOf(
             SheetAction(
                 icon = R.drawable.ic_copy,
-                label = "复制结果",
-                description = "复制状态摘要",
+                label = L10n.t("复制结果"),
+                description = L10n.t("复制状态摘要"),
                 onClick = onCopy,
             ),
             SheetAction(
                 icon = R.drawable.ic_report,
-                label = "导出完整报告",
-                description = "包含自查与日志",
+                label = L10n.t("导出完整报告"),
+                description = L10n.t("包含自查与日志"),
                 primary = true,
                 onClick = onExport,
             ),
             SheetAction(
                 icon = R.drawable.ic_code,
-                label = "查看日志",
-                description = "模块日志环",
+                label = L10n.t("查看日志"),
+                description = L10n.t("模块日志环"),
                 onClick = onLogs,
             ),
         ),

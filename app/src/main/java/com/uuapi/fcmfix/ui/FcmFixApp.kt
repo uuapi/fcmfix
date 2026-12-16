@@ -138,15 +138,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import java.io.File
+import com.uuapi.fcmfix.util.L10n
 
 enum class Tab { STATUS, APPS, TIMELINE, SETTINGS }
 
 val Tab.label: String
     get() = when (this) {
-        Tab.STATUS -> "状态"
-        Tab.APPS -> "应用"
-        Tab.TIMELINE -> "时间线"
-        Tab.SETTINGS -> "设置"
+        Tab.STATUS -> L10n.t("状态")
+        Tab.APPS -> L10n.t("应用")
+        Tab.TIMELINE -> L10n.t("时间线")
+        Tab.SETTINGS -> L10n.t("设置")
     }
 
 fun tabIcon(tab: Tab, selected: Boolean): Int = when (tab) {
@@ -159,34 +160,34 @@ fun tabIcon(tab: Tab, selected: Boolean): Int = when (tab) {
 private val fcmfixGuideSteps = listOf(
     GuideStep(
         icon = R.drawable.ic_nav_status,
-        title = "模块已启用",
+        title = L10n.t("模块已启用"),
         lines = listOf(
-            "FCMFix 由 LSPosed 在系统框架中加载，守护 FCM 连接并放行推送。",
-            "状态页会实时列出模块、Hook 组与配置同步结果。",
+            L10n.t("FCMFix 由 LSPosed 在系统框架中加载，守护 FCM 连接并放行推送。"),
+            L10n.t("状态页会实时列出模块、Hook 组与配置同步结果。"),
         ),
     ),
     GuideStep(
         icon = R.drawable.ic_nav_apps,
-        title = "放行需要保活的应用",
+        title = L10n.t("放行需要保活的应用"),
         lines = listOf(
-            "在「应用」页只放行确实需要 FCM 保活的应用，其余保持系统默认。",
-            "每个应用都显示连接语义、待处理问题与最近推送。",
+            L10n.t("在「应用」页只放行确实需要 FCM 保活的应用，其余保持系统默认。"),
+            L10n.t("每个应用都显示连接语义、待处理问题与最近推送。"),
         ),
     ),
     GuideStep(
         icon = R.drawable.ic_report,
-        title = "状态、时间线与反馈",
+        title = L10n.t("状态、时间线与反馈"),
         lines = listOf(
-            "「时间线」按天记录连接、网络、亮灭屏与推送事件。",
-            "遇到问题时可复制结果、导出报告或查看模块日志。",
+            L10n.t("「时间线」按天记录连接、网络、亮灭屏与推送事件。"),
+            L10n.t("遇到问题时可复制结果、导出报告或查看模块日志。"),
         ),
     ),
     GuideStep(
         icon = R.drawable.ic_palette,
-        title = "个性化外观",
+        title = L10n.t("个性化外观"),
         lines = listOf(
-            "在「设置 → 外观与配色」切换四套皮肤、首页布局与动态取色。",
-            "磨砂底栏、悬浮胶囊与深色模式都可以随时调整。",
+            L10n.t("在「设置 → 外观与配色」切换四套皮肤、首页布局与动态取色。"),
+            L10n.t("磨砂底栏、悬浮胶囊与深色模式都可以随时调整。"),
         ),
     ),
 )
@@ -240,6 +241,9 @@ interface AppActions {
     fun setAdaptiveWifiHeartbeat(enabled: Boolean)
 
     fun setAutoUnstopGms(enabled: Boolean)
+
+    /** Optional: notify when FCM returns without the allowed target app handling it. */
+    fun setNoResponseNotification(enabled: Boolean)
 
     /** Root: pulls demoted apps back to the active standby bucket. */
     fun pinStandbyBuckets()
@@ -310,6 +314,7 @@ interface AppActions {
         override fun setKeepNotifications(enabled: Boolean) = Unit
         override fun setAdaptiveWifiHeartbeat(enabled: Boolean) = Unit
         override fun setAutoUnstopGms(enabled: Boolean) = Unit
+        override fun setNoResponseNotification(enabled: Boolean) = Unit
         override fun pinStandbyBuckets() = Unit
         override fun revokeNotifications() = Unit
         override fun setHideIcon(enabled: Boolean) = Unit
@@ -412,17 +417,17 @@ private fun FcmFixAppContent(viewModel: MainViewModel) {
     configError?.let { error ->
         AlertDialog(
             onDismissRequest = viewModel::dismissConfigError,
-            title = { Text("更新配置文件失败") },
+            title = { Text(L10n.t("更新配置文件失败")) },
             text = { Text(error) },
-            confirmButton = { TextButton(onClick = viewModel::dismissConfigError) { Text("确定") } },
+            confirmButton = { TextButton(onClick = viewModel::dismissConfigError) { Text(L10n.t("确定")) } },
         )
     }
     if (appListUnreadable) {
         AlertDialog(
             onDismissRequest = viewModel::dismissAppListUnreadable,
-            title = { Text("无法读取应用列表") },
-            text = { Text("请在系统设置中允许 FCMFix 读取应用列表，然后重新打开。") },
-            confirmButton = { TextButton(onClick = viewModel::dismissAppListUnreadable) { Text("确定") } },
+            title = { Text(L10n.t("无法读取应用列表")) },
+            text = { Text(L10n.t("请在系统设置中允许 FCMFix 读取应用列表，然后重新打开。")) },
+            confirmButton = { TextButton(onClick = viewModel::dismissAppListUnreadable) { Text(L10n.t("确定")) } },
         )
     }
     ExportDialogs(export, viewModel)
@@ -437,28 +442,28 @@ private fun LogsDialog(state: LogsState, actions: AppActions) {
         LogsState.Loading -> AlertDialog(
             onDismissRequest = {},
             confirmButton = {},
-            title = { Text("模块日志") },
+            title = { Text(L10n.t("模块日志")) },
             text = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text("正在读取各进程的日志…")
+                    Text(L10n.t("正在读取各进程的日志…"))
                 }
             },
         )
         is LogsState.Failed -> AlertDialog(
             onDismissRequest = actions::dismissLogs,
-            confirmButton = { TextButton(onClick = actions::dismissLogs) { Text("关闭") } },
-            title = { Text("模块日志") },
+            confirmButton = { TextButton(onClick = actions::dismissLogs) { Text(L10n.t("关闭")) } },
+            title = { Text(L10n.t("模块日志")) },
             text = { Text(state.message) },
         )
         is LogsState.Loaded -> AlertDialog(
             onDismissRequest = actions::dismissLogs,
             confirmButton = {
-                TextButton(onClick = { actions.copyToClipboard(state.text) }) { Text("复制") }
+                TextButton(onClick = { actions.copyToClipboard(state.text) }) { Text(L10n.t("复制")) }
             },
-            dismissButton = { TextButton(onClick = actions::dismissLogs) { Text("关闭") } },
-            title = { Text("模块日志") },
+            dismissButton = { TextButton(onClick = actions::dismissLogs) { Text(L10n.t("关闭")) } },
+            title = { Text(L10n.t("模块日志")) },
             text = {
                 Text(
                     state.text,
@@ -481,15 +486,15 @@ private fun ExportDialogs(export: ExportState, viewModel: MainViewModel) {
         ExportState.Idle -> Unit
         is ExportState.ChooseApp -> AlertDialog(
             onDismissRequest = viewModel::dismissExport,
-            title = { Text("选择收不到通知的应用") },
+            title = { Text(L10n.t("选择收不到通知的应用")) },
             text = {
                 LazyColumn {
-                    item { ChoiceRow("不指定应用") { viewModel.export(null) } }
+                    item { ChoiceRow(L10n.t("不指定应用")) { viewModel.export(null) } }
                     items(export.apps) { (packageName, label) -> ChoiceRow(label) { viewModel.export(packageName) } }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = viewModel::dismissExport) { Text("取消") } },
+            dismissButton = { TextButton(onClick = viewModel::dismissExport) { Text(L10n.t("取消")) } },
         )
         ExportState.Running -> AlertDialog(
             onDismissRequest = {},
@@ -497,44 +502,44 @@ private fun ExportDialogs(export: ExportState, viewModel: MainViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(28.dp))
                     Spacer(Modifier.width(16.dp))
-                    Text("正在生成报告，需要授予 Root 权限…")
+                    Text(L10n.t("正在生成报告，需要授予 Root 权限…"))
                 }
             },
             confirmButton = {},
         )
         is ExportState.Failed -> AlertDialog(
             onDismissRequest = viewModel::dismissExport,
-            title = { Text("导出失败") },
+            title = { Text(L10n.t("导出失败")) },
             text = {
                 Text(
                     if (export.needsRoot) {
-                        export.message + "\n\n导出完整报告需要 Root。没有 Root 时，可以先用“复制结果”反馈自查内容。"
+                        export.message + L10n.t("\n\n导出完整报告需要 Root。没有 Root 时，可以先用“复制结果”反馈自查内容。")
                     } else {
-                        export.message + "\n\n这是模块自身的错误，与 Root 无关；可以把这段信息反馈给作者。"
+                        export.message + L10n.t("\n\n这是模块自身的错误，与 Root 无关；可以把这段信息反馈给作者。")
                     },
                 )
             },
-            confirmButton = { TextButton(onClick = viewModel::dismissExport) { Text("确定") } },
+            confirmButton = { TextButton(onClick = viewModel::dismissExport) { Text(L10n.t("确定")) } },
         )
         is ExportState.Done -> AlertDialog(
             onDismissRequest = viewModel::dismissExport,
-            title = { Text("报告已生成") },
+            title = { Text(L10n.t("报告已生成")) },
             text = {
-                Text("报告大小 ${maxOf(1, export.file.length() / 1024)} KB。报告包含已安装应用的包名；可在设置中打开“导出时打码包名”。")
+                Text(L10n.f("报告大小 %s KB。报告包含已安装应用的包名；可在设置中打开“导出时打码包名”。", maxOf(1, export.file.length() / 1024)))
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = {
                         viewModel.dismissExport()
                         save.launch(export.file.name)
-                    }) { Text("保存到文件") }
+                    }) { Text(L10n.t("保存到文件")) }
                     TextButton(onClick = {
                         viewModel.dismissExport()
                         shareReport(context, export.file)
-                    }) { Text("分享") }
+                    }) { Text(L10n.t("分享")) }
                 }
             },
-            dismissButton = { TextButton(onClick = viewModel::dismissExport) { Text("关闭") } },
+            dismissButton = { TextButton(onClick = viewModel::dismissExport) { Text(L10n.t("关闭")) } },
         )
     }
 }
@@ -548,7 +553,7 @@ private fun ChoiceRow(text: String, onClick: () -> Unit) {
     )
 }
 
-private fun shareReport(context: Context, report: File, title: String = "分享报告") {
+private fun shareReport(context: Context, report: File, title: String = L10n.t("分享报告")) {
     val uri = FileProvider.getUriForFile(context, context.packageName + ".reports", report)
     val send = Intent(Intent.ACTION_SEND)
         .setType("text/plain")
@@ -575,7 +580,7 @@ fun FcmFixScreen(
     // A config backup is written by the ViewModel; hand it to the system share sheet here.
     LaunchedEffect(state.exportedConfig) {
         state.exportedConfig?.let { file ->
-            shareReport(context, file, "分享配置备份")
+            shareReport(context, file, L10n.t("分享配置备份"))
             actions.clearExportedConfig()
         }
     }
@@ -588,8 +593,8 @@ fun FcmFixScreen(
                 val text = actions.copyText()
                 if (text != null) {
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
-                    clipboard.setPrimaryClip(ClipData.newPlainText("FCMFix 自查", text))
-                    scope.launch { snackbar.showSnackbar("已复制") }
+                    clipboard.setPrimaryClip(ClipData.newPlainText(L10n.t("FCMFix 自查"), text))
+                    scope.launch { snackbar.showSnackbar(L10n.t("已复制")) }
                 }
             },
         )
@@ -862,7 +867,7 @@ private fun CouiPhoneScaffold(
     val alert = if (attention > 0) {
         CouiNavigationBarAction(
             icon = ImageVector.vectorResource(R.drawable.ic_level_warn),
-            contentDescription = "$attention 个应用需要处理",
+            contentDescription = L10n.f("%s 个应用需要处理", attention),
             onClick = { onSelect(Tab.APPS) },
         )
     } else {
@@ -1070,17 +1075,17 @@ class Navigation(
                 Intent(Intent.ACTION_VIEW).setComponent(
                     ComponentName("com.google.android.gms", "com.google.android.gms.gcm.GcmDiagnostics"),
                 ),
-                "无法打开 FCM Diagnostics",
+                L10n.t("无法打开 FCM Diagnostics"),
             )
         }
     }
 
     fun openAppSettings(packageName: String) = start(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
-        "无法打开应用设置",
+        L10n.t("无法打开应用设置"),
     )
 
-    fun openUrl(url: String) = start(Intent(Intent.ACTION_VIEW, url.toUri()), "无法打开链接")
+    fun openUrl(url: String) = start(Intent(Intent.ACTION_VIEW, url.toUri()), L10n.t("无法打开链接"))
 
     private fun start(intent: Intent, failure: String) {
         try {
