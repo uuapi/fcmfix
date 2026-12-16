@@ -155,10 +155,10 @@ public class SelfCheckTest {
 
     @Test
     public void configSyncComparesTheOtherSwitchesToo() {
-        // Same counts, but one side has NoActive compat on: the config did not really sync.
+        // Same counts, but one side has keep-notifications on: the config did not really sync.
         assertEquals(SelfCheck.Level.WARN, SelfCheck.configSync(true, 0, true, 0, true,
-                SelfCheck.CONFIG_FLAG_NOACTIVE_COMPAT, 0).level);
-        assertEquals(SelfCheck.Level.OK, SelfCheck.configSync(true, 0, true, 0, true, 3, 3).level);
+                SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS, 0).level);
+        assertEquals(SelfCheck.Level.OK, SelfCheck.configSync(true, 0, true, 0, true, 1, 1).level);
     }
 
     @Test
@@ -168,16 +168,6 @@ public class SelfCheckTest {
         assertEquals(SelfCheck.Level.WARN, changed.level);
         assertTrue(changed.text, changed.text.contains("系统已升级"));
         assertTrue(changed.hint, changed.hint.contains("OPD2415"));
-    }
-
-    @Test
-    public void noActiveWarnsOnlyWhenInstalled() {
-        assertEquals(SelfCheck.Level.UNKNOWN, SelfCheck.noActive(SelfCheck.UNKNOWN).level);
-        assertEquals(SelfCheck.Level.OK, SelfCheck.noActive(0).level);
-
-        SelfCheck.Verdict installed = SelfCheck.noActive(1);
-        assertEquals(SelfCheck.Level.WARN, installed.level);
-        assertTrue(installed.hint, installed.hint.contains("接收 FCM"));
     }
 
     @Test

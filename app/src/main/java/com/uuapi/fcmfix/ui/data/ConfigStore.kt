@@ -17,12 +17,6 @@ data class ModuleConfig(
     val autoEnableNotify: Boolean = false,
     /** disableAutoCleanNotification */
     val keepNotifications: Boolean = false,
-    /**
-     * Optional check for NoActive-style freezers: they drop broadcasts to frozen processes, so
-     * the status page reports whether one is installed and what to enable there. Off by default
-     * because most devices do not run one.
-     */
-    val noActiveCompat: Boolean = false,
     /** Opt-in: clamp GMS's heartbeat alarm on Wi-Fi sessions that age silently (NAT/proxy). */
     val adaptiveWifiHeartbeat: Boolean = false,
     /** On by default: a force-stopped GMS receives nothing, so clearing that state is a repair. */
@@ -68,7 +62,6 @@ object ConfigStore {
             autoAllowFcm = pref.getBoolean(ConfigSnapshot.AUTO_ALLOW_FCM, false),
             autoEnableNotify = pref.getBoolean("autoEnableNotify", false),
             keepNotifications = pref.getBoolean("disableAutoCleanNotification", false),
-            noActiveCompat = pref.getBoolean(ConfigSnapshot.NOACTIVE_COMPAT, false),
             adaptiveWifiHeartbeat = pref.getBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, false),
             autoUnstopGms = pref.getBoolean(ConfigSnapshot.AUTO_UNSTOP_GMS, true),
         )
@@ -85,7 +78,6 @@ object ConfigStore {
             .putBoolean(ConfigSnapshot.AUTO_ALLOW_FCM, config.autoAllowFcm)
             .putBoolean("autoEnableNotify", config.autoEnableNotify)
             .putBoolean("disableAutoCleanNotification", config.keepNotifications)
-            .putBoolean(ConfigSnapshot.NOACTIVE_COMPAT, config.noActiveCompat)
             .putBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, config.adaptiveWifiHeartbeat)
             .putBoolean(ConfigSnapshot.AUTO_UNSTOP_GMS, config.autoUnstopGms)
             .commit()

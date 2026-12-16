@@ -321,12 +321,6 @@ private fun LazyListScope.compatItems(
     item {
         GroupCard {
             SwitchRow(
-                R.drawable.ic_guide, "NoActive 兼容检查",
-                "检测 NoActive 等冻结模块是否丢弃已冻结应用的广播；开启后状态页会给出处理建议",
-                config?.noActiveCompat == true, editable, actions::setNoActiveCompat,
-            )
-            RowDivider()
-            SwitchRow(
                 R.drawable.ic_guide, "自动解除 GMS「已停止」状态",
                 "被强制停止的 GMS 收不到任何广播；开机与每次检测时会自动解除（默认开启）",
                 config?.autoUnstopGms != false, editable, actions::setAutoUnstopGms,

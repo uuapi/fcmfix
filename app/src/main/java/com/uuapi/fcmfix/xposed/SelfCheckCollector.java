@@ -37,7 +37,6 @@ import java.util.TreeSet;
 final class SelfCheckCollector {
     private static final String GMS = "com.google.android.gms";
     /** Third-party freezer whose broadcast hook drops FCM deliveries to frozen processes. */
-    private static final String NOACTIVE = "cn.myflv.noactive";
     /** Notifications follow this stream; deprecated but still the one the system mutes. */
     @SuppressWarnings("deprecation")
     private static final int NOTIF_STREAM = AudioManager.STREAM_NOTIFICATION;
@@ -112,11 +111,6 @@ final class SelfCheckCollector {
         out.putInt(SelfCheck.KEY_HB_ENABLED, WifiHeartbeatFix.enabledNow() ? 1 : 0);
         out.putInt(SelfCheck.KEY_HB_TIER, WifiHeartbeatFix.currentTier());
         out.putLong(SelfCheck.KEY_HB_LAST_CLAMP, WifiHeartbeatFix.lastClampWall());
-        boolean noActiveCompat = config != null && config.noActiveCompat();
-        out.putBoolean(SelfCheck.KEY_NOACTIVE_COMPAT, noActiveCompat);
-        if (noActiveCompat) {
-            out.putInt(SelfCheck.KEY_NOACTIVE, packageInstalled(context, NOACTIVE) ? 1 : 0);
-        }
         // A silent phone looks exactly like "no notification"; report the sound state too.
         AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         if (audio != null) {

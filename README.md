@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2012%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-UiKit%20%2B%20Compose-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-165%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-163%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-31-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
@@ -36,7 +36,6 @@
   - [隐藏桌面图标与磁贴](#隐藏桌面图标与磁贴)
   - [配置备份](#配置备份)
   - [软重启系统框架](#软重启系统框架)
-  - [NoActive 兼容检查](#noactive-兼容检查)
 - [兼容性与降级设计](#兼容性与降级设计)
 - [工程与质量](#工程与质量)
 - [构建](#构建)
@@ -218,7 +217,7 @@ flowchart LR
 ```
 
 - **Hook 组状态**（`HookStatus`）：每组闸门的安装结果（active / failed: 原因 / skipped: 不适用）逐条上报；同时上报**命中计数**（区分"还没收到推送"与"签名不匹配"）、**回调异常次数**、**该进程实际加载的 versionCode**（应用更新后未重启会显示"系统框架运行 vX，当前安装 vY"）；
-- **配置同步**：不只比对放行数量，还比对 `keepNotifications`、`noActiveCompat` 等开关（位掩码 `check.configFlags`），避免"显示已同步但其实没生效"；
+- **配置同步**：不只比对放行数量，还比对 `keepNotifications` 等开关（位掩码 `check.configFlags`），避免"显示已同步但其实没生效"；
 - **模块日志**：状态页「查看模块日志」直接读取各进程的日志环（无需 Root，不受 logcat 缓冲区限制）；
 - **时间线与推送**：内存环（事件 300 条 / 推送 150 条，重启清空）+ `PushRecords` LRU（256 应用），不落盘；
 - **报告导出**：Root 运行打包在 APK 内的 `collect-report.sh`（只读状态与日志），附自查文本与各进程 GZIP 日志环；失败时会区分"没有 Root"与"脚本执行失败"。
@@ -253,7 +252,7 @@ Jetpack Compose + UiKit 0.5.3 打底，参考 FinaSU 的外观体系：**皮肤*
 | **状态** | 顶部结论卡 → 模块 / hook 组状态（生效 / 失配 / 不适用，**失配原因逐条列出**）→ 配置同步 → FCM 连接 → Google 连通性 → 通知声音 → 收到推送但没有通知 → GMS 联网策略 / 待机分组 / 电池白名单 → 反馈（复制结果 / 导出完整报告 / 查看模块日志） |
 | **应用** | 标题副行显示「已放行 / 总数 / 含 FCM / 需处理」；搜索 + 筛选 chips（全部 / 包含 FCM / 已放行 / 需要注意，带计数）；**自动放行开关**（放行 + excludeList 排除语义）；通知被关闭时的顶部提醒卡；每行显示 FCM / 自动放行徽标、**语义状态标签**（正常 / 注意 / 异常 / 无法检测）与待处理问题或最近推送；空状态提供清除搜索 / 查看全部 / 重新扫描出口；详情弹层含通知、被静音的渠道、待机分组、推送次数、**平均弹出延迟**、进程状态 |
 | **时间线** | 亮灭屏、深度 Doze、网络切换、FCM 连接变化、推送事件按天分组，顶部按类型**单选筛选**（全部 / FCM 连接 / 网络 / 亮灭屏与 Doze / 推送，带条数），每天标题显示条数；无事件或系统框架未响应时显示带「重新检测 / 查看全部事件」出口的空状态 |
-| **设置** | 底栏第四项，FinaSU 式分类网格 + 子页：**外观**（外观与配色子页 / 隐藏桌面图标）、**推送**（通知保留 / 自动开启通知）、**放行**（全部放行 / 清除全部）、**兼容**（NoActive 检查 / 自动解除 GMS 停止 / 自适应 Wi-Fi 心跳 / 固定待机分组 / 撤销已开通知 / 重启系统框架）、**网络**（FCM Hosts）、**备份**（导出 / 导入配置 / 打码包名）、**关于**（版本 / 系统版本确认 / 项目主页）；首页另有常用卡片 |
+| **设置** | 底栏第四项，FinaSU 式分类网格 + 子页：**外观**（外观与配色子页 / 隐藏桌面图标）、**推送**（通知保留 / 自动开启通知）、**放行**（全部放行 / 清除全部）、**兼容**（自动解除 GMS 停止 / 自适应 Wi-Fi 心跳 / 固定待机分组 / 撤销已开通知 / 重启系统框架）、**网络**（FCM Hosts）、**备份**（导出 / 导入配置 / 打码包名）、**关于**（版本 / 系统版本确认 / 项目主页）；首页另有常用卡片 |
 
 ---
 
@@ -368,7 +367,6 @@ FCMFix config v1
 autoAllow=true
 autoEnableNotify=false
 keepNotifications=false
-noActiveCompat=true
 hostsUrl=https://fcm-hosts.cagedbird.cn/fcm_dual.hosts
 allow=com.example.app
 ```
@@ -378,10 +376,6 @@ allow=com.example.app
 ### 软重启系统框架
 
 设置 → 兼容性 → 重启系统框架。更新模块后**不需要整机重启**：杀掉 `system_server` 让它重新加载新版本（约 30 秒，`/proc/uptime` 不会归零），Hook 与配置随之重新加载。
-
-### NoActive 兼容检查
-
-NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直接丢弃**（Pro v400 实测：`u5/f.java` 的 `FCM推送` 分支）。这段逻辑位于它自己的 class loader，本模块无法改动，因此只提供可选检查（默认关闭）：打开后状态页多一行「第三方冻结模块」，提示去 NoActive 里开启「接收 FCM」或把应用加入其 FCM 列表。
 
 ---
 
@@ -401,7 +395,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **165 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **163 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
@@ -551,7 +545,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 | 「系统框架没有响应」 | 刚软重启完，框架还没起来 | 应用会自动重试 3 次；仍失败则重开应用 |
 | 「系统框架运行 vX，当前安装 vY」 | 更新模块后没重启 | 设置 → 兼容性 → **重启系统框架** |
 | 收到推送但通知不弹 | 通知权限 / 渠道静音 / 应用自身逻辑 | 应用详情里的「通知」「被静音的渠道」两行 |
-| 完全没有推送痕迹 | 443 不通拿不到 token，或 GMS 被冻结 | 状态页「Google 连通性」；NoActive 检查 |
+| 完全没有推送痕迹 | 443 不通拿不到 token，或 GMS 被冻结 | 状态页「Google 连通性」与 GMS 状态行 |
 | 开着 TUN 代理时状态页显示「FCM 连接无法识别」 | cgroup eBPF 等透明代理改写了目标地址，系统框架看不到原始连接 | 这是 INFO 不是故障；以实际推送和 FCM Diagnostics 为准，报告里会附 GMS 的回环连接 |
 | 「配置同步」不一致 | 框架侧配置缓存 | 重启系统框架；模块已把加载期间到达的更新排队重跑 |
 | 导出报告失败 | 无 Root / 脚本异常 | 失败信息现在会区分这两种情况 |

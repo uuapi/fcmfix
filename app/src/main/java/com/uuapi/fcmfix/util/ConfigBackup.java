@@ -15,7 +15,6 @@ import java.util.Set;
  * autoAllow=true
  * autoEnableNotify=false
  * keepNotifications=true
- * noActiveCompat=false
  * hostsUrl=https://example/hosts
  * allow=com.example.app
  * </pre>
@@ -36,29 +35,26 @@ public final class ConfigBackup {
         public final boolean autoAllow;
         public final boolean autoEnableNotify;
         public final boolean keepNotifications;
-        public final boolean noActiveCompat;
         /** Null when the file has no hosts data source. */
         public final String hostsUrl;
 
         Restore(boolean autoAllow, boolean autoEnableNotify, boolean keepNotifications,
-                boolean noActiveCompat, String hostsUrl) {
+                String hostsUrl) {
             this.autoAllow = autoAllow;
             this.autoEnableNotify = autoEnableNotify;
             this.keepNotifications = keepNotifications;
-            this.noActiveCompat = noActiveCompat;
             this.hostsUrl = hostsUrl;
         }
     }
 
     public static String render(boolean autoAllow, boolean autoEnableNotify, boolean keepNotifications,
-                                boolean noActiveCompat, String hostsUrl, Collection<String> allowList,
+                                String hostsUrl, Collection<String> allowList,
                                 Collection<String> excludeList) {
         StringBuilder out = new StringBuilder();
         out.append(HEADER).append('\n');
         out.append("autoAllow=").append(autoAllow).append('\n');
         out.append("autoEnableNotify=").append(autoEnableNotify).append('\n');
         out.append("keepNotifications=").append(keepNotifications).append('\n');
-        out.append("noActiveCompat=").append(noActiveCompat).append('\n');
         if (hostsUrl != null && !hostsUrl.trim().isEmpty()) {
             out.append("hostsUrl=").append(hostsUrl.trim()).append('\n');
         }
@@ -79,7 +75,6 @@ public final class ConfigBackup {
         boolean autoAllow = false;
         boolean autoEnableNotify = false;
         boolean keepNotifications = false;
-        boolean noActiveCompat = false;
         String hostsUrl = null;
         List<String> allow = new ArrayList<>();
         List<String> exclude = new ArrayList<>();
@@ -99,7 +94,7 @@ public final class ConfigBackup {
                 case "autoAllow": autoAllow = parseBool(value); break;
                 case "autoEnableNotify": autoEnableNotify = parseBool(value); break;
                 case "keepNotifications": keepNotifications = parseBool(value); break;
-                case "noActiveCompat": noActiveCompat = parseBool(value); break;
+                // Older backups may still carry noActiveCompat=…; unknown keys are ignored.
                 case "hostsUrl": hostsUrl = value.isEmpty() ? null : value; break;
                 case "allow": if (isPackageName(value)) allow.add(value); break;
                 case "exclude": if (isPackageName(value)) exclude.add(value); break;
@@ -107,8 +102,7 @@ public final class ConfigBackup {
             }
         }
         if (!seenHeader) return null;
-        Restore restore = new Restore(autoAllow, autoEnableNotify, keepNotifications,
-                noActiveCompat, hostsUrl);
+        Restore restore = new Restore(autoAllow, autoEnableNotify, keepNotifications, hostsUrl);
         for (String pkg : allow) {
             if (restore.allowList.size() >= MAX_ENTRIES) break;
             restore.allowList.add(pkg);

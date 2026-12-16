@@ -66,10 +66,6 @@ data class StatusSnapshot(
     val hbEnabled: Int = 0,
     val hbTier: Int = 0,
     val hbLastClamp: Long = 0,
-    /** 1 when a known third-party freezer (NoActive) is installed, 0 when not. */
-    val noActive: Int = SelfCheck.UNKNOWN,
-    /** True when the optional NoActive-compatibility check is enabled. */
-    val noActiveCompat: Boolean = false,
     /** Ringer mode (0 silent, 1 vibrate, 2 normal), notification volume and its maximum. */
     val ringer: Int = SelfCheck.UNKNOWN,
     val notifVolume: Int = SelfCheck.UNKNOWN,
@@ -148,8 +144,6 @@ data class StatusSnapshot(
                 hbEnabled = status.getInt(SelfCheck.KEY_HB_ENABLED, 0),
                 hbTier = status.getInt(SelfCheck.KEY_HB_TIER, 0),
                 hbLastClamp = status.getLong(SelfCheck.KEY_HB_LAST_CLAMP, 0L),
-                noActive = status.getInt(SelfCheck.KEY_NOACTIVE, SelfCheck.UNKNOWN),
-                noActiveCompat = status.getBoolean(SelfCheck.KEY_NOACTIVE_COMPAT, false),
                 ringer = status.getInt(SelfCheck.KEY_RINGER, SelfCheck.UNKNOWN),
                 notifVolume = status.getInt(SelfCheck.KEY_NOTIF_VOLUME, SelfCheck.UNKNOWN),
                 notifVolumeMax = status.getInt(SelfCheck.KEY_NOTIF_VOLUME_MAX, SelfCheck.UNKNOWN),

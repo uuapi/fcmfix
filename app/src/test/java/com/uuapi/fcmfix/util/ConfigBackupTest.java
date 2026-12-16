@@ -19,14 +19,13 @@ public class ConfigBackupTest {
 
     @Test
     public void roundTripsEveryField() {
-        String text = ConfigBackup.render(true, false, true, true,
+        String text = ConfigBackup.render(true, false, true,
                 "https://example.com/hosts", Arrays.asList("com.a", "com.b"), Arrays.asList("com.c"));
         ConfigBackup.Restore restore = roundTrip(text);
         assertNotNull(restore);
         assertTrue(restore.autoAllow);
         assertFalse(restore.autoEnableNotify);
         assertTrue(restore.keepNotifications);
-        assertTrue(restore.noActiveCompat);
         assertEquals("https://example.com/hosts", restore.hostsUrl);
         assertEquals(Arrays.asList("com.a", "com.b"), Arrays.asList(restore.allowList.toArray()));
         assertEquals(Collections.singleton("com.c"), restore.excludeList);
@@ -42,7 +41,7 @@ public class ConfigBackupTest {
     @Test
     public void ignoresUnknownKeysAndKeepsOldFilesWorking() {
         ConfigBackup.Restore restore = ConfigBackup.parse(
-                ConfigBackup.HEADER + "\nautoAllow=true\nfutureKey=1\nallow=com.a\n");
+                ConfigBackup.HEADER + "\nautoAllow=true\nnoActiveCompat=true\nfutureKey=1\nallow=com.a\n");
         assertNotNull(restore);
         assertTrue(restore.autoAllow);
         assertEquals(1, restore.allowList.size());

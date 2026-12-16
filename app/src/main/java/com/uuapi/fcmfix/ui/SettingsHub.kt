@@ -44,7 +44,7 @@ enum class SettingsCategory(
     APPEARANCE("appearance", "外观", R.drawable.ic_palette, "皮肤、首页布局、配色与桌面图标"),
     PUSH("push", "推送", R.drawable.ic_notifications, "通知保留与自动开启通知"),
     ALLOW("allow", "放行", R.drawable.ic_select_all, "全部放行与清除全部放行"),
-    COMPAT("compat", "兼容", R.drawable.ic_guide, "NoActive、待机分组、Wi-Fi 心跳与系统框架"),
+    COMPAT("compat", "兼容", R.drawable.ic_guide, "GMS 状态、待机分组、Wi-Fi 心跳与系统框架"),
     NETWORK("network", "网络", R.drawable.ic_code, "FCM Hosts 优选与数据源"),
     BACKUP("backup", "备份", R.drawable.ic_report, "导出、导入配置与报告打码"),
     ABOUT("about", "关于", R.drawable.ic_level_info, "版本、系统版本确认与项目主页");

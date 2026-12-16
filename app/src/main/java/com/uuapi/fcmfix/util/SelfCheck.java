@@ -33,10 +33,6 @@ public final class SelfCheck {
     public static final String KEY_HB_ENABLED = "check.hbEnabled";
     public static final String KEY_HB_TIER = "check.hbTier";
     public static final String KEY_HB_LAST_CLAMP = "check.hbLastClamp";
-    /** 1 when a known third-party freezer (NoActive) is installed, 0 when not. */
-    public static final String KEY_NOACTIVE = "check.noActive";
-    /** True when the optional NoActive-compatibility check is enabled in the module app. */
-    public static final String KEY_NOACTIVE_COMPAT = "check.noActiveCompat";
     /** Bit flags of the remaining switches, so config sync covers them too. */
     public static final String KEY_CONFIG_FLAGS = "check.configFlags";
     /** Ringer mode (0 silent, 1 vibrate, 2 normal), notification volume and its maximum. */
@@ -212,19 +208,6 @@ public final class SelfCheck {
     }
 
     /**
-     * NoActive (and forks) freeze a process and drop its broadcasts unless its own "receive FCM"     * switch is on or the app is in its FCM list. Its hook lives in the same system_server and
-     * cannot be reached from another module's class loader, so the only reliable fix is a setting
-     * on its side; report it instead of silently losing pushes.
-     */
-    public static Verdict noActive(int state) {
-        if (state < 0) return new Verdict(Level.UNKNOWN, "无法查询", null);
-        if (state == 0) return new Verdict(Level.OK, "未安装", null);
-        return new Verdict(Level.WARN, "已安装 NoActive",
-                "NoActive 会丢弃已冻结进程的广播，只有它自己的「接收 FCM」开关或 FCM 列表能放行；"
-                        + "请在 NoActive 中开启该开关，或把需要推送的应用加入其列表，否则推送会被它拦掉");
-    }
-
-    /**
      * Pushes arrived but the apps never posted a notification: the module delivered them, so the
      * remaining cause is the app or its channels.
      *
@@ -331,7 +314,6 @@ public final class SelfCheck {
 
     /** Bit flags of the switches that are not covered by the manual count or auto-allow. */
     public static final int CONFIG_FLAG_KEEP_NOTIFICATIONS = 1;
-    public static final int CONFIG_FLAG_NOACTIVE_COMPAT = 2;
 
     public static Verdict configSync(boolean remoteLoaded, int remoteManual, boolean remoteAuto,
                                      int localManual, boolean localAuto,

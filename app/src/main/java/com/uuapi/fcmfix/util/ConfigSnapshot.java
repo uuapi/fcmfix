@@ -9,8 +9,6 @@ import java.util.Set;
 /** One immutable view of one RemotePreferences read; partial updates are never published. */
 public final class ConfigSnapshot {
     public static final String AUTO_ALLOW_FCM = "autoAllowFcm";
-    /** Optional NoActive-compatibility check; off unless the user turns it on. */
-    public static final String NOACTIVE_COMPAT = "noActiveCompat";
     /**
      * Packages whose notifications this module switched on. Kept so uninstalling the module can
      * put the device back the way it was: the toggle is a permanent system setting, and the user
@@ -45,7 +43,7 @@ public final class ConfigSnapshot {
         notifyJournal = packageSet(values, NOTIFY_JOURNAL);
         Map<String, Boolean> flags = new HashMap<>();
         for (String key : new String[]{"disableAutoCleanNotification", AUTO_ALLOW_FCM,
-                NOACTIVE_COMPAT, ADAPTIVE_WIFI_HEARTBEAT, AUTO_UNSTOP_GMS}) {
+                ADAPTIVE_WIFI_HEARTBEAT, AUTO_UNSTOP_GMS}) {
             Object value = values.get(key);
             if (value != null && !(value instanceof Boolean)) throw new IllegalArgumentException("Invalid " + key);
             flags.put(key, Boolean.TRUE.equals(value));
@@ -67,18 +65,11 @@ public final class ConfigSnapshot {
         return value == null ? fallback : Boolean.TRUE.equals(value);
     }
 
-    public boolean noActiveCompat() {
-        return options.get(NOACTIVE_COMPAT);
-    }
-
     /** The switches the app's config-sync check compares besides the allow list and auto-allow. */
     public int flags() {
         int flags = 0;
         if (Boolean.TRUE.equals(options.get("disableAutoCleanNotification"))) {
             flags |= SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS;
-        }
-        if (Boolean.TRUE.equals(options.get(NOACTIVE_COMPAT))) {
-            flags |= SelfCheck.CONFIG_FLAG_NOACTIVE_COMPAT;
         }
         return flags;
     }

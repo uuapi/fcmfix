@@ -314,8 +314,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 val local = mutableConfig.value?.let {
                     LocalConfig(
                         it.allowList.size, it.autoAllowFcm,
-                        (if (it.keepNotifications) SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS else 0) or
-                            (if (it.noActiveCompat) SelfCheck.CONFIG_FLAG_NOACTIVE_COMPAT else 0),
+                        if (it.keepNotifications) SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS else 0,
                     )
                 }
                 val snapshot = StatusSnapshot.from(bundle)
@@ -538,8 +537,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun setKeepNotifications(enabled: Boolean) = updateConfig { it.copy(keepNotifications = enabled) }
 
-    override fun setNoActiveCompat(enabled: Boolean) = updateConfig { it.copy(noActiveCompat = enabled) }
-
     override fun setAdaptiveWifiHeartbeat(enabled: Boolean) =
         updateConfig { it.copy(adaptiveWifiHeartbeat = enabled) }
 
@@ -615,7 +612,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             val file = java.io.File(dir, "fcmfix-config-$stamp.txt")
             val text = ConfigBackup.render(
                 config.autoAllowFcm, config.autoEnableNotify, config.keepNotifications,
-                config.noActiveCompat, mutableHosts.value.url, config.allowList, config.excludeList,
+                mutableHosts.value.url, config.allowList, config.excludeList,
             )
             try {
                 file.writeText(text)
@@ -650,7 +647,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                     autoAllowFcm = restore.autoAllow,
                     autoEnableNotify = restore.autoEnableNotify,
                     keepNotifications = restore.keepNotifications,
-                    noActiveCompat = restore.noActiveCompat,
                 )
             }
             restore.hostsUrl?.let { setHostsUrl(it) }
