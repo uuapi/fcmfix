@@ -98,6 +98,9 @@ public final class SelfCheck {
     public static final String APP_RUNNING = "running";
     public static final String APP_LAST_PUSH = "lastPush";
     public static final String APP_PUSH_COUNT = "pushCount";
+    /** Silent data-only FCM deliveries, which are not expected to notify. */
+    public static final String APP_LAST_DATA = "lastData";
+    public static final String APP_DATA_COUNT = "dataCount";
     public static final String APP_LAST_NOTIFY = "lastNotify";
     public static final String APP_NOTIFY_COUNT = "notifyCount";
     /** Median delay from push to notification in milliseconds, or -1 when never measured. */
@@ -218,7 +221,7 @@ public final class SelfCheck {
      */
     public static Verdict silentPush(int appCount, String names) {
         return new Verdict(Level.WARN, appCount + L10n.t(" 个应用"),
-                L10n.t("推送已到达但应用没发过通知：") + names + L10n.t("。检查应用的通知设置或通知渠道"));
+                L10n.t("通知型推送已到达但应用没发过通知：") + names + L10n.t("。检查应用的通知设置或通知渠道"));
     }
 
     /**

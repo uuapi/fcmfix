@@ -258,13 +258,16 @@ public class BroadcastFix extends XposedModule {
                         // push statistics. Unknown attribution keeps the old behaviour (delivery
                         // first) and says so once in the log.
                         Integer senderUid = senderUid(methodHookParam.args);
+                        com.uuapi.fcmfix.util.FcmMessageKind.Kind kind =
+                                com.uuapi.fcmfix.util.FcmMessageKind.classify(
+                                        intent.getAction(), intentExtraKeys(intent));
                         if (senderUid == null) {
                             logOnce("FCM broadcast sender unattributed, freeze window kept: " + target);
                             OplusProxyFix.unfreeze(target);
-                            SelfCheckCollector.recordPush(target);
+                            SelfCheckCollector.recordPush(target, kind);
                         } else if (isGmsUid(senderUid)) {
                             OplusProxyFix.unfreeze(target);
-                            SelfCheckCollector.recordPush(target);
+                            SelfCheckCollector.recordPush(target, kind);
                         } else {
                             logOnce("FCM broadcast not from GMS (uid=" + senderUid
                                     + "), freeze window not opened: " + target);

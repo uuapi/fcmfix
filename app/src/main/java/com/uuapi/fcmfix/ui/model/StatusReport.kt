@@ -304,8 +304,11 @@ class StatusReport private constructor(
                 add(L10n.t("通知声音"), SelfCheck.notificationSound(
                     status.ringer, status.notifVolume, status.notifVolumeMax, status.notifMuted,
                 ))
-                // Pushes that arrived but produced no notification: the app or its channels.
-                val silent = status.appChecks.filter { it.value.pushCount > 0 && it.value.notifyCount == 0L }
+                // Notification-type pushes that arrived but produced no notification: the app
+                // or its channels. Data-only deliveries are background sync and never alert.
+                val silent = status.appChecks.filter {
+                    it.value.pushCount - it.value.dataCount > 0 && it.value.notifyCount == 0L
+                }
                 if (silent.isNotEmpty()) {
                     val names = silent.keys.map { env.label(it) }.sorted()
                     add(L10n.t("收到推送但没有通知"), SelfCheck.silentPush(
@@ -479,9 +482,12 @@ class StatusReport private constructor(
                 val verdict = AppVerdict.of(app)
                 var label = env.label(name)
                 if (app.auto) label += L10n.t("（自动）")
-                val pushes = if (app.lastPush == 0L) L10n.t("开机以来还没有收到推送")
-                else env.relativeTime(app.lastPush) + L10n.t("收到推送 · 开机以来 ") + app.pushCount +
-                        L10n.t(" 次 · 发通知 ") + app.notifyCount + L10n.t(" 次")
+                val pushes = if (app.lastPush == 0L) {
+                    L10n.t("开机以来还没有收到推送") +
+                        (if (app.dataCount > 0) L10n.f("（静默数据消息 %s 条，不弹通知属正常）", app.dataCount) else "")
+                } else env.relativeTime(app.lastPush) + L10n.t("收到推送 · 开机以来 ") + app.pushCount +
+                        L10n.t(" 次 · 发通知 ") + app.notifyCount + L10n.t(" 次") +
+                        (if (app.dataCount > 0) L10n.f(" · 静默数据 %s 条", app.dataCount) else "")
                 val process = when {
                     app.running -> L10n.t("运行中")
                     app.stopped -> L10n.t("已停止，推送时由模块拉起")

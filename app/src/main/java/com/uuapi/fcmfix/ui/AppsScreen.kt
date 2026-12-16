@@ -492,10 +492,15 @@ fun AppDetailContent(
                     if (check.lastPush > 0) Level.OK else Level.INFO, L10n.t("推送"),
                     if (check.lastPush == 0L) L10n.t("还没有收到推送")
                     else pushText(check.lastPush) + L10n.f(" · 共 %s 次 · 发通知 %s 次", check.pushCount, check.notifyCount) +
-                        (if (check.latency >= 0) L10n.f(" · 平均 %s 弹出", latencyText(check.latency)) else ""),
-                    if (check.lastPush > 0 && check.notifyCount == 0L) {
-                        L10n.t("收到了推送但应用没有发过通知：通知权限、通知类别，或应用本身没做通知")
-                    } else null,
+                        (if (check.latency >= 0) L10n.f(" · 平均 %s 弹出", latencyText(check.latency)) else "") +
+                        (if (check.dataCount > 0) L10n.f(" · 其中静默数据 %s 条", check.dataCount) else ""),
+                    when {
+                        check.pushCount - check.dataCount > 0 && check.notifyCount == 0L ->
+                            L10n.t("通知型推送已到达但应用没有发过通知：通知权限、通知类别，或应用本身没做通知")
+                        check.lastPush == 0L && check.dataCount > 0 ->
+                            L10n.f("开机以来只收到 %s 条静默数据消息（仅后台同步，不弹通知属正常）", check.dataCount)
+                        else -> null
+                    },
                 )
                 RowDivider()
                 DetailRow(
@@ -508,7 +513,7 @@ fun AppDetailContent(
                     null,
                 )
             }
-            NoteText(L10n.t("“收到推送”表示 GMS 已把消息交给该应用。收到了推送却没有弹出通知，问题通常在应用自己的通知设置或应用本身"))
+            NoteText(L10n.t("“收到推送”统计所有交给应用的 FCM 投递；静默数据消息只做后台同步，不弹通知属于正常，单独标出且不会告警"))
         } else {
             NoteText(
                 when {

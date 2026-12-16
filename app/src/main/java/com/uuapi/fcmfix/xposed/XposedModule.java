@@ -502,6 +502,19 @@ public abstract class XposedModule {
         return isFCMAction(action);
     }
 
+    /**
+     * Extra key names of an FCM intent, without reading values (payloads may be encrypted or
+     * unparcelled objects). Used to tell notification messages from silent data messages.
+     */
+    protected static java.util.Set<String> intentExtraKeys(Intent intent) {
+        try {
+            android.os.Bundle extras = intent.getExtras();
+            return extras == null ? java.util.Collections.emptySet() : extras.keySet();
+        } catch (Throwable e) {
+            return java.util.Collections.emptySet();
+        }
+    }
+
     protected static void logOnce(String message) {
         // Bounded deduplication so third-party spam cannot grow system_server memory indefinitely.
         if (loggedWarnings.put(message, Boolean.TRUE) == null) printLog(message);
@@ -732,8 +745,11 @@ public abstract class XposedModule {
                                 + ", method=" + methodName + ", gms=" + gms + ", selfBind=" + selfInWindow, true);
                         // Apps such as Gmail receive their push through a service start, not a
                         // broadcast; without this the app list reports "no push yet" even though
-                        // the notification was delivered.
-                        SelfCheckCollector.recordPush(target);
+                        // the notification was delivered. Only notification-type messages count
+                        // as pushes; data-only deliveries are tracked separately.
+                        SelfCheckCollector.recordPush(target,
+                                com.uuapi.fcmfix.util.FcmMessageKind.classify(
+                                        intent.getAction(), intentExtraKeys(intent)));
                     }
                     if (trusted && gms) {
                         // Exact user when the callee told us (service path), else every installed

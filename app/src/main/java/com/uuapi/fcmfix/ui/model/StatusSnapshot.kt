@@ -33,6 +33,9 @@ data class AppCheck(
     val stopped: Boolean,
     val lastPush: Long,
     val pushCount: Long,
+    /** Silent data-only FCM deliveries (background sync), which never need to notify. */
+    val lastData: Long = 0,
+    val dataCount: Long = 0,
     val lastNotify: Long,
     val notifyCount: Long,
     /** Median delay from push to notification in milliseconds, or -1 when never measured. */
@@ -203,6 +206,8 @@ data class StatusSnapshot(
                 stopped = app.getBoolean(SelfCheck.APP_STOPPED),
                 lastPush = app.getLong(SelfCheck.APP_LAST_PUSH),
                 pushCount = app.getLong(SelfCheck.APP_PUSH_COUNT),
+                lastData = app.getLong(SelfCheck.APP_LAST_DATA),
+                dataCount = app.getLong(SelfCheck.APP_DATA_COUNT),
                 lastNotify = app.getLong(SelfCheck.APP_LAST_NOTIFY),
                 notifyCount = app.getLong(SelfCheck.APP_NOTIFY_COUNT),
                 latency = app.getLong(SelfCheck.APP_LATENCY, -1L),

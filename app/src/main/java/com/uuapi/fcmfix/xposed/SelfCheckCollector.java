@@ -53,6 +53,8 @@ final class SelfCheckCollector {
      */
     private static final long APP_QUERY_BUDGET_MS = 7_000;
     private static final PushRecords PUSHES = new PushRecords(256);
+    /** Silent data messages: handled in the background, never expected to post a notification. */
+    private static final PushRecords DATA_PUSHES = new PushRecords(256);
     private static final PushRecords NOTIFICATIONS = new PushRecords(256);
     /** Push timestamps waiting for the notification that answers them, FIFO per package. */
     private static final com.uuapi.fcmfix.util.PendingPushes PENDING_PUSHES =
@@ -66,12 +68,25 @@ final class SelfCheckCollector {
     private SelfCheckCollector() {
     }
 
-    static void recordPush(String packageName) {
+    /**
+     * Records one trusted FCM delivery. Every non-token delivery is counted in PUSHES and written
+     * to the timeline (as before), because the timeline is a delivery log: silent data messages
+     * are real deliveries too. Data-only messages are additionally counted in DATA_PUSHES so the
+     * "received a push but no notification" warning can ignore traffic that is never expected to
+     * notify. Both kinds can answer a later notification for latency measurement.
+     */
+    static void recordPush(String packageName, com.uuapi.fcmfix.util.FcmMessageKind.Kind kind) {
+        if (packageName == null || kind == null) return;
+        if (kind == com.uuapi.fcmfix.util.FcmMessageKind.Kind.TOKEN) return;
         long now = System.currentTimeMillis();
         PUSHES.record(packageName, now);
+        if (kind == com.uuapi.fcmfix.util.FcmMessageKind.Kind.DATA) {
+            DATA_PUSHES.record(packageName, now);
+        }
         // Kept until the app posts the matching notification, so the delay can be measured.
         // A burst queues every push instead of overwriting the previous one.
         PENDING_PUSHES.push(packageName, now);
+        // Timeline keeps the previous behaviour: every trusted delivery is shown.
         FcmConnectionMonitor.push(packageName);
     }
 
@@ -341,6 +356,9 @@ final class SelfCheckCollector {
         long[] push = PUSHES.get(name);
         app.putLong(SelfCheck.APP_LAST_PUSH, push == null ? 0 : push[0]);
         app.putLong(SelfCheck.APP_PUSH_COUNT, push == null ? 0 : push[1]);
+        long[] data = DATA_PUSHES.get(name);
+        app.putLong(SelfCheck.APP_LAST_DATA, data == null ? 0 : data[0]);
+        app.putLong(SelfCheck.APP_DATA_COUNT, data == null ? 0 : data[1]);
         long[] notified = NOTIFICATIONS.get(name);
         app.putLong(SelfCheck.APP_LAST_NOTIFY, notified == null ? 0 : notified[0]);
         app.putLong(SelfCheck.APP_NOTIFY_COUNT, notified == null ? 0 : notified[1]);
