@@ -48,7 +48,32 @@ public final class HostsDecision {
     public static HostsDecision evaluate(boolean proxyActive, String proxyLabel, int dns, int direct,
                                          boolean hostsTakenByAnother, String hostsOwnerLabel,
                                          boolean hostsMounted) {
+        return evaluate(proxyActive, proxyLabel, dns, direct, hostsTakenByAnother, hostsOwnerLabel,
+                hostsMounted, 0);
+    }
+
+    /**
+     * @param hostsMtalkEntries lines in the live /system/etc/hosts that map an mtalk domain. When
+     *                          bindhosts owns hosts these are exactly what this module would pin,
+     *                          so the setup deserves a positive verdict instead of a conflict warning.
+     */
+    public static HostsDecision evaluate(boolean proxyActive, String proxyLabel, int dns, int direct,
+                                         boolean hostsTakenByAnother, String hostsOwnerLabel,
+                                         boolean hostsMounted, int hostsMtalkEntries) {
         if (hostsTakenByAnother) {
+            boolean bindhosts = hostsOwnerLabel != null
+                    && hostsOwnerLabel.toLowerCase(java.util.Locale.ROOT).contains("bindhosts");
+            if (bindhosts && hostsMtalkEntries > 0) {
+                return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.OK,
+                        L10n.f("bindhosts 已提供 FCM 条目（%s 条）", hostsMtalkEntries),
+                        L10n.t("本模块 FCM Hosts 无需开启；请保持代理里 GoogleFCM 组为直连、Google 组走代理")));
+            }
+            if (bindhosts) {
+                return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,
+                        L10n.t("hosts 已被 bindhosts 接管"),
+                        L10n.t("当前 hosts 里没有 mtalk.google.com 条目；请在 bindhosts 里启用 FCM hosts 源，")
+                                + L10n.t("或停用 bindhosts 后改用本模块的 hosts")));
+            }
             String who = hostsOwnerLabel == null ? L10n.t("其它模块") : hostsOwnerLabel;
             String hood = hostsOwnerLabel == null ? L10n.t("bindhost 一类的 hosts 模块") : who;
             return new HostsDecision(false, new SelfCheck.Verdict(SelfCheck.Level.WARN,
@@ -65,7 +90,7 @@ public final class HostsDecision {
                     who + L10n.t(" 正在接管，无需启用"),
                     L10n.t("FCM 流量已经走 ") + who + L10n.t(" 自己的规则，固定 mtalk 地址不会生效（fake-ip 下地址本来就是合成的）；")
                             + (surfing
-                                ? L10n.t("Surfing/Clash 自带 GoogleFCM 规则组，把 mtalk.google.com 指到能用的节点即可")
+                                ? L10n.t("Surfing/Clash 自带 GoogleFCM 规则组，把 GoogleFCM 设为直连并让 DNS 读取系统 hosts，或把 mtalk.google.com 指到能用的节点")
                                 : L10n.t("如果推送仍不通，请在 ") + who + L10n.t(" 里给 mtalk.google.com 配代理规则"))));
         }
         if (dns == SelfCheck.DNS_FAKE_IP) {

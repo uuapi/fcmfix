@@ -37,6 +37,8 @@ object HostsManager {
         val adBlockLines: Int = 0,
         /** /data/adb/bindhosts exists: its list lives outside module dirs, hence the separate probe. */
         val bindhostsInstalled: Boolean = false,
+        /** How many live /system/etc/hosts lines map an mtalk domain, whoever owns the file. */
+        val mtalkEntries: Int = 0,
     ) {
         private val verdict: HostsConflict.Result =
             HostsConflict.classify(mountedFrom, moduleFiles, bindhostsInstalled, adBlockLines, DIR)
@@ -81,11 +83,18 @@ object HostsManager {
                 "    || echo yes; " +
                 "fi; true",
         ).output.trim() == "yes"
+        // bindhosts may already be supplying the FCM entries this module would otherwise pin;
+        // then the "conflict" is the intended setup rather than a problem to fix.
+        val mtalk = RootShell.run(
+            "grep -ciE '^[[:space:]]*[^#[:space:]]*mtalk[^[:space:]]*\\.google\\.com([[:space:]]|$)' " +
+                "$TARGET 2>/dev/null || true",
+        ).output.trim().lineSequence().firstOrNull()?.toIntOrNull() ?: 0
         return Owner(
             mountedFrom = mounted,
             moduleFiles = modules,
             adBlockLines = adBlock,
             bindhostsInstalled = bindhosts,
+            mtalkEntries = mtalk,
         )
     }
 

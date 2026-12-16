@@ -279,14 +279,36 @@ public final class SelfCheck {
      * @param proxied the probes were tunnelled through the configured HTTP proxy
      */
     public static Verdict reachability(int fcm, int auth, int fis, int dns, boolean proxied) {
+        return reachability(fcm, auth, fis, dns, proxied, false);
+    }
+
+    /**
+     * Same verdicts, plus awareness of a TUN/VPN interface (including a root module's TUN): the
+     * probes then measure the tunnel path, so a successful TLS handshake is reported as the
+     * tunnel working instead of blaming fake-ip DNS.
+     *
+     * @param proxied  the probes were tunnelled through the system HTTP proxy
+     * @param tunneled a TUN interface is carrying the traffic
+     */
+    public static Verdict reachability(int fcm, int auth, int fis, int dns, boolean proxied,
+                                       boolean tunneled) {
         if (fcm < 0 && auth < 0 && fis < 0) return new Verdict(Level.UNKNOWN, L10n.t("未检测"), null);
         if (proxied) {
             if (fcm == 1 && auth == 1 && fis == 1) {
                 return new Verdict(Level.OK, L10n.t("由代理接管（可用）"),
-                        L10n.t("已通过系统 HTTP 代理验证 FCM 与 Google HTTPS 可达"));
+                        L10n.t("已通过系统 HTTP 代理验证 FCM 与 Google HTTPS（TLS 握手）可达"));
             }
             return new Verdict(Level.FAIL, L10n.t("代理不可用"),
                     L10n.t("系统代理已配置，但通过它连不上 FCM 或 Google HTTPS；检查代理是否在运行、规则是否覆盖 ")
+                            + L10n.t("mtalk.google.com 与 googleapis.com"));
+        }
+        if (tunneled) {
+            if (fcm == 1 && auth == 1 && fis == 1) {
+                return new Verdict(Level.OK, L10n.t("由 TUN 代理接管（可用）"),
+                        L10n.t("已通过 TUN 代理验证 FCM 与 Google HTTPS（TLS 握手）可达"));
+            }
+            return new Verdict(Level.FAIL, L10n.t("TUN 代理不可用"),
+                    L10n.t("TUN 代理已接管流量，但连不上 FCM 或 Google HTTPS；检查代理节点与规则是否覆盖 ")
                             + L10n.t("mtalk.google.com 与 googleapis.com"));
         }
         if (dns == DNS_POLLUTED) {

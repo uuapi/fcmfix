@@ -277,7 +277,7 @@ private fun LazyListScope.pushItems(
             RowDivider()
             SwitchRow(
                 R.drawable.ic_notifications, L10n.t("FCM 未响应时提醒"),
-                L10n.t("FCM 投递到目标应用但没有响应时，由模块发一条提示通知（默认关闭）"),
+                L10n.t("FCM 投递后应用仍未运行且没有发通知时，由模块发一条提示通知（默认关闭）"),
                 config?.noResponseNotification == true, editable, actions::setNoResponseNotification,
             )
         }

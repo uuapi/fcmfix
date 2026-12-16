@@ -188,9 +188,9 @@ flowchart LR
 | 判定 | 数据来源 | 能回答的问题 |
 |---|---|---|
 | **FCM 连接** | netlink `sock_diag` 每 60s 采样（uptime Handler，不唤醒设备） | 长连接是否在？重传卡死？断线前发生了什么？ |
-| **Google 连通性** | 5228 / 443 / DNS 三项探测，**代理感知** | 是 DNS 被污染、443 不通，还是代理已接管？ |
+| **Google 连通性** | 5228 / 443（TLS 握手）/ DNS 三项探测，**代理与 TUN 感知**（含 root 模块的 TUN 接口） | 是 DNS 被污染、443 不通，还是代理/TUN 已接管？ |
 | **通知声音** | 铃声模式、通知流音量、是否静音 | 手机静音了吗？音量是 0 吗？ |
-| **推送 → 通知延迟** | 推送与通知配对（5 分钟窗口，取中位数） | 应用处理慢，还是根本没弹？ |
+| **推送 → 通知延迟** | 推送与通知按应用先进先出配对（5 分钟窗口，取中位数） | 应用处理慢，还是根本没弹？ |
 | **通知渠道静音** | 逐应用读取 `NotificationChannel` 的 importance | 哪个渠道被设成静音了？（直接指到名字） |
 | **收到推送但没通知** | 推送次数 vs 通知次数 | 消息到了应用却没弹，问题在应用侧 |
 
@@ -269,7 +269,7 @@ Jetpack Compose + UiKit 0.5.3 打底，参考 FinaSU 的外观体系：**皮肤*
 - 生效方式：写入 `/data/adb/fcmfix/hosts` → `mount -o bind` 覆盖 `/system/etc/hosts` → 在 `/data/adb/service.d` 放一个开机脚本保持；关闭时解绑并删除脚本与文件，完全可回滚；
 - **卸载自清理**：开机脚本每次启动先确认模块仍安装（`pm path com.uuapi.fcmfix`），测到已卸载就删掉自己和 `/data/adb/fcmfix`，不会把 bind mount 与残留脚本留在设备上（卸载时应用已经没有 su，没法自己回收）；
 - **代理优先，并且点名**：检测到 VPN / TUN 接口 / 系统 HTTP 代理 / fake-ip 时**拒绝启用**，提示会写明是哪一个——`Surfing`（GitMetaio/Surfing 是 **Magisk/KernelSU 模块**，跑 Clash/mihomo，靠模块目录 + TUN 接口识别，不是 App）、`Clash`、`sing-box`、`SagerNet`、`NekoBox`、`v2rayNG`、`Shadowsocks`（App 形态靠包名关键字匹配：id 会随版本/fork 变，写死 id 反而永远匹配不上；只装不运行不算"正在用"）；
-- **hosts 归属检测（含 bindhosts v2）**：见下。
+- **hosts 归属检测（含 bindhosts v2）**：见下；若 bindhosts 接管且 live hosts 已包含 mtalk 条目，状态页直接显示为预期方案（无需再开本模块 hosts），缺少条目时则提示去 bindhosts 启用 FCM 源。
 
 ### hosts 冲突：bindhosts / 去广告模块
 
@@ -289,7 +289,9 @@ Jetpack Compose + UiKit 0.5.3 打底，参考 FinaSU 的外观体系：**皮肤*
 | 检测结果 | 行为 |
 |---|---|
 | VPN / TUN 代理 / HTTP 代理 / fake-ip | ❌ 禁止启用，提示点名到具体客户端 |
-| 其它模块已接管 hosts（挂载 / bindhosts / 模块自带 / 去广告） | ❌ 禁止启用，提示点名到具体接管者 |
+| bindhosts 接管且 hosts 含 mtalk 条目 | ✅ 视为预期方案，本模块无需启用 |
+| bindhosts 接管但 hosts 无 mtalk 条目 | ❌ 禁止启用，提示去 bindhosts 启用 FCM hosts 源 |
+| 其它模块已接管 hosts（挂载 / 模块自带 / 去广告） | ❌ 禁止启用，提示点名到具体接管者 |
 | DNS 被污染 | ⚠️ 建议启用 |
 | 直连 5228 正常 | ℹ️ 允许但不建议 |
 | 直连 5228 失败 | ⚠️ 建议启用 |
@@ -400,7 +402,7 @@ allow=com.example.app
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **169 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟统计、配置备份、报告打码 |
+| 单元测试 | **188 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码 |
 | 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
 | 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |

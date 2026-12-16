@@ -3,15 +3,26 @@ package com.uuapi.fcmfix.ui.data
 import android.content.Context
 import android.provider.Settings
 import com.uuapi.fcmfix.ui.model.Reachability
+import com.uuapi.fcmfix.util.ProxyConflict
 import com.uuapi.fcmfix.util.SelfCheck
+import java.io.InputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.Socket
+import java.util.Collections
+import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
 
 /**
  * App-side reachability probe. It answers the two questions that decide whether a push can ever
  * arrive: does the 5228 tunnel work, and can GMS still reach the HTTPS endpoints that issue the
  * Firebase token.
+ *
+ * Port 443 is verified with a real TLS handshake (SNI + certificate/hostname check), not just a
+ * TCP connect: networks that allow the TCP handshake and then reset the TLS stream used to be
+ * reported as reachable while GMS could not fetch a token at all.
  *
  * When a system HTTP proxy is configured the probes are tunnelled through it with CONNECT,
  * because that is the path apps actually take; a raw socket would measure the blocked direct
@@ -23,6 +34,8 @@ object NetworkProbe {
     private const val MTALK = "mtalk.google.com"
     private const val AUTH = "accounts.google.com"
     private const val FIS = "firebaseinstallations.googleapis.com"
+    /** Root shell queries spawn su; cache them so a status refresh does not run one per row. */
+    private const val ROOT_CACHE_MS = 15_000L
 
     private val GOOGLE_PREFIXES = listOf(
         "64.233.", "66.102.", "66.249.", "72.14.", "74.125.",
@@ -35,9 +48,13 @@ object NetworkProbe {
         "2404:6800:", "2607:f8b0:", "2a00:1450:", "2001:4860:", "2600:1900:", "2600:1901:",
     )
 
+    @Volatile
+    private var rootInterfaceCache: Pair<Long, List<String>>? = null
+
     fun probe(context: Context): Reachability {
         val proxy = systemProxy(context)
         val dns = dnsState()
+        val tunneled = tunnelActive()
         return if (proxy != null) {
             Reachability(
                 fcm5228 = tunnel(proxy, MTALK, 5228),
@@ -45,6 +62,7 @@ object NetworkProbe {
                 fis443 = tunnel(proxy, FIS, 443),
                 dns = dns,
                 proxied = true,
+                tunneled = tunneled,
             )
         } else {
             Reachability(
@@ -52,13 +70,48 @@ object NetworkProbe {
                 auth443 = tcp(AUTH, 443),
                 fis443 = tcp(FIS, 443),
                 dns = dns,
+                tunneled = tunneled,
             )
         }
     }
 
-    /** A VPN network or a system HTTP proxy means a proxy owns the path; hosts must stay off. */
+    /**
+     * A VPN network, a system HTTP proxy or a TUN interface means a proxy owns the path; hosts
+     * must stay off. Root TUN devices are not visible as a VPN transport, so check the interface
+     * list (including the root namespace) as well.
+     */
     fun proxyActive(context: Context): Boolean =
-        vpnActive(context) || systemProxy(context) != null || pacProxy(context)
+        vpnActive(context) || systemProxy(context) != null || pacProxy(context) || tunnelActive()
+
+    /** A TUN-style interface is up, either in this namespace or on the device itself. */
+    private fun tunnelActive(): Boolean =
+        ProxyConflict.tunInterface(localInterfaces()) != null ||
+            ProxyConflict.tunInterface(rootInterfaces()) != null
+
+    private fun localInterfaces(): List<String> = try {
+        val all = NetworkInterface.getNetworkInterfaces()
+        if (all == null) emptyList() else Collections.list(all)
+            .filter { it.isUp }
+            .map { it.name }
+            .filter { it.isNotEmpty() }
+    } catch (e: Throwable) {
+        emptyList()
+    }
+
+    /**
+     * Interfaces visible to root. A root module's TUN (e.g. mihomo's "Meta") is created in the
+     * init network namespace and is missing from the app's own interface list.
+     */
+    private fun rootInterfaces(): List<String> {
+        val now = android.os.SystemClock.elapsedRealtime()
+        rootInterfaceCache?.let { (at, value) ->
+            if (now - at < ROOT_CACHE_MS) return value
+        }
+        val result = RootShell.run("ip -o link 2>/dev/null || true")
+        val names = if (result.ok) ProxyConflict.upInterfaces(result.output) else emptyList()
+        rootInterfaceCache = now to names
+        return names
+    }
 
     /** A network is carrying VPN traffic right now. */
     private fun vpnActive(context: Context): Boolean {
@@ -88,20 +141,14 @@ object NetworkProbe {
      * it count as active.
      */
     fun proxyLabel(context: Context): String? {
-        val interfaces = try {
-            val all = java.net.NetworkInterface.getNetworkInterfaces()
-            java.util.Collections.list(all).map { it.name }.filter { it.isNotEmpty() }
-        } catch (e: Throwable) {
-            emptyList()
-        }
         val packages = try {
             context.packageManager.getInstalledPackages(0).map { it.packageName }
         } catch (e: Throwable) {
             emptyList()
         }
-        return com.uuapi.fcmfix.util.ProxyConflict.describe(
-            interfaces, packages, vpnActive(context), systemProxy(context) != null || pacProxy(context),
-            rootProxyModule(),
+        return ProxyConflict.describe(
+            localInterfaces() + rootInterfaces(), packages, vpnActive(context),
+            systemProxy(context) != null || pacProxy(context), rootProxyModule(),
         ).label
     }
 
@@ -151,16 +198,20 @@ object NetworkProbe {
         return if (host.isEmpty()) null else host to port
     }
 
+    /** Direct connection; port 443 additionally requires a verified TLS handshake. */
     private fun tcp(host: String, port: Int): Int = try {
         Socket().use { socket ->
             socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+            if (port == 443 && !tlsHandshake(socket, host, port)) 0 else 1
         }
-        1
     } catch (e: Throwable) {
         0
     }
 
-    /** Opens host:port through the HTTP proxy and checks the CONNECT status line. */
+    /**
+     * Opens host:port through the HTTP proxy, checks the CONNECT status line and, for 443, runs
+     * the TLS handshake through the tunnel. A proxy answering 200 then failing TLS is not usable.
+     */
     private fun tunnel(proxy: String, host: String, port: Int): Int = try {
         val (proxyHost, proxyPort) = splitProxy(proxy) ?: return 0
         Socket().use { socket ->
@@ -168,14 +219,61 @@ object NetworkProbe {
             socket.soTimeout = CONNECT_TIMEOUT_MS
             val request = "CONNECT $host:$port HTTP/1.1\r\nHost: $host:$port\r\n\r\n"
             socket.getOutputStream().apply {
-                write(request.toByteArray())
+                write(request.toByteArray(Charsets.US_ASCII))
                 flush()
             }
-            val status = socket.getInputStream().bufferedReader().readLine() ?: ""
-            if (status.contains(" 200")) 1 else 0
+            val input = socket.getInputStream()
+            val status = readHttpLine(input)
+            // Consume the rest of the response headers before wrapping TLS: any buffered header
+            // bytes left in the stream would corrupt the handshake.
+            var guard = 64
+            while (guard-- > 0) {
+                val header = readHttpLine(input)
+                if (header.isEmpty()) break
+            }
+            if (!status.contains(" 200")) return 0
+            if (port == 443 && !tlsHandshake(socket, host, port)) return 0
+            1
         }
     } catch (e: Throwable) {
         0
+    }
+
+    /** Reads one CRLF-terminated line byte by byte, so nothing past the headers is buffered. */
+    private fun readHttpLine(input: InputStream): String {
+        val sb = StringBuilder()
+        while (sb.length < 1024) {
+            val b = input.read()
+            if (b == -1) break
+            if (b == '\n'.code) break
+            if (b != '\r'.code) sb.append(b.toChar())
+        }
+        return sb.toString()
+    }
+
+    /**
+     * TLS handshake with SNI and HTTPS endpoint identification (hostname verification). Works on
+     * a directly connected socket or a CONNECT tunnel; closes the TLS layer (and the socket).
+     */
+    private fun tlsHandshake(socket: Socket, host: String, port: Int): Boolean = try {
+        val ssl = SSLContext.getDefault().socketFactory
+            .createSocket(socket, host, port, true) as SSLSocket
+        try {
+            ssl.soTimeout = CONNECT_TIMEOUT_MS
+            val params = ssl.sslParameters
+            params.endpointIdentificationAlgorithm = "HTTPS"
+            params.serverNames = listOf(SNIHostName(host))
+            ssl.sslParameters = params
+            ssl.startHandshake()
+            true
+        } finally {
+            try {
+                ssl.close()
+            } catch (_: Throwable) {
+            }
+        }
+    } catch (e: Throwable) {
+        false
     }
 
     private fun dnsState(): Int = try {

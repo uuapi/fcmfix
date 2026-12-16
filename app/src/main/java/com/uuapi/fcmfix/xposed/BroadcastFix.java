@@ -74,12 +74,54 @@ public class BroadcastFix extends XposedModule {
                     // handle a push.
                     if ("com.google.android.gms".equals(pkg)) return;
                     if (!targetIsAllow(pkg)) return;
-                    notifyNoResponse(pkg);
+                    scheduleNoResponseCheck(pkg);
                 } catch (Throwable e) {
                     logOnce("no-response notification failed: " + e);
                 }
             }
         });
+    }
+
+    /** Grace period before judging a push: the app gets time to start and post its notification. */
+    private static final long NO_RESPONSE_CHECK_MS = com.uuapi.fcmfix.util.NoResponsePolicy.GRACE_MS;
+
+    private final android.os.Handler noResponseHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.concurrent.ConcurrentHashMap<String, Long> noResponsePending =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Defers the "FCM got no response" alert instead of firing on the broadcast result: silent
+     * data messages from a running app are normal and must not alert. After the grace period the
+     * alert only fires when the target neither has a running process nor posted a notification.
+     */
+    private void scheduleNoResponseCheck(final String pkg) {
+        final long broadcastAt = System.currentTimeMillis();
+        Long previous = noResponsePending.get(pkg);
+        if (previous != null && broadcastAt - previous < NO_RESPONSE_CHECK_MS) return;
+        noResponsePending.put(pkg, broadcastAt);
+        noResponseHandler.postDelayed(() -> {
+            try {
+                Long current = noResponsePending.get(pkg);
+                if (current == null || current.longValue() != broadcastAt) return;
+                noResponsePending.remove(pkg);
+                if (!isBootComplete) return;
+                com.uuapi.fcmfix.util.ConfigSnapshot cfg = currentConfig();
+                if (cfg == null || !cfg.noResponseNotification()) return;
+                if (!targetIsAllow(pkg)) return;
+                long now = System.currentTimeMillis();
+                boolean running = SelfCheckCollector.isAppRunning(context, pkg);
+                if (!com.uuapi.fcmfix.util.NoResponsePolicy.shouldAlert(
+                        broadcastAt, SelfCheckCollector.lastNotificationAt(pkg), running,
+                        SelfCheckCollector.lastNoResponseAlert(pkg), now)) {
+                    return;
+                }
+                SelfCheckCollector.markNoResponseAlert(pkg, now);
+                notifyNoResponse(pkg);
+            } catch (Throwable e) {
+                logOnce("no-response notification failed: " + e);
+            }
+        }, NO_RESPONSE_CHECK_MS);
     }
 
     private void notifyNoResponse(String pkg) {

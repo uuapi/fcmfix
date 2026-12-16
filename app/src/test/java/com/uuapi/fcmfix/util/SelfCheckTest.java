@@ -134,6 +134,31 @@ public class SelfCheckTest {
     }
 
     @Test
+    public void tunProbeIsReportedAsTheTunnelPath() {
+        // Through a live TUN the TLS probes decide; fake-ip DNS is no longer a reason to blame.
+        SelfCheck.Verdict working = SelfCheck.reachability(
+                1, 1, 1, SelfCheck.DNS_FAKE_IP, false, true);
+        assertEquals(SelfCheck.Level.OK, working.level);
+        assertTrue(working.text, working.text.contains("TUN"));
+
+        // A TUN that is up but cannot carry TLS 443 is a real failure, not a fake-ip info row.
+        SelfCheck.Verdict broken = SelfCheck.reachability(
+                1, 0, 0, SelfCheck.DNS_FAKE_IP, false, true);
+        assertEquals(SelfCheck.Level.FAIL, broken.level);
+        assertTrue(broken.text, broken.text.contains("TUN"));
+        assertTrue(broken.hint, broken.hint.contains("mtalk.google.com"));
+    }
+
+    @Test
+    public void proxiedAndTunneledPreferTheHttpProxyVerdict() {
+        SelfCheck.Verdict verdict = SelfCheck.reachability(
+                1, 1, 1, SelfCheck.DNS_GOOGLE, true, true);
+        assertEquals(SelfCheck.Level.OK, verdict.level);
+        assertTrue(verdict.text, verdict.text.contains("代理"));
+        assertTrue(verdict.text, !verdict.text.contains("TUN"));
+    }
+
+    @Test
     public void notificationSoundCatchesTheSilentPhone() {
         assertEquals(SelfCheck.Level.UNKNOWN,
                 SelfCheck.notificationSound(SelfCheck.UNKNOWN, 0, 0, false).level);

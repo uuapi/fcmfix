@@ -61,4 +61,33 @@ public class HostsDecisionTest {
         assertFalse(decision.allowed);
         assertEquals(SelfCheck.Level.UNKNOWN, decision.verdict.level);
     }
+
+    @Test
+    public void bindhostsWithMtalkEntriesIsTheIntendedSetup() {
+        HostsDecision decision = HostsDecision.evaluate(
+                false, null, SelfCheck.DNS_GOOGLE, 1, true, "bindhosts", true, 4);
+        assertFalse(decision.allowed);
+        assertEquals(SelfCheck.Level.OK, decision.verdict.level);
+        assertTrue(decision.verdict.text, decision.verdict.text.contains("bindhosts"));
+        assertTrue(decision.verdict.text, decision.verdict.text.contains("4"));
+    }
+
+    @Test
+    public void bindhostsWithoutMtalkEntriesPointsAtTheMissingSource() {
+        HostsDecision decision = HostsDecision.evaluate(
+                false, null, SelfCheck.DNS_GOOGLE, 1, true, "bindhosts", true, 0);
+        assertFalse(decision.allowed);
+        assertEquals(SelfCheck.Level.WARN, decision.verdict.level);
+        assertTrue(decision.verdict.hint, decision.verdict.hint.contains("mtalk.google.com"));
+        assertTrue(decision.verdict.hint, decision.verdict.hint.contains("bindhosts"));
+    }
+
+    @Test
+    public void rootTunLabelCountsAsProxy() {
+        HostsDecision decision = HostsDecision.evaluate(
+                true, "Surfing/Clash 模块（TUN 隧道）", SelfCheck.DNS_FAKE_IP, 1,
+                false, null, false);
+        assertFalse(decision.allowed);
+        assertTrue(decision.verdict.text, decision.verdict.text.contains("Surfing"));
+    }
 }

@@ -54,11 +54,14 @@ final class SelfCheckCollector {
     private static final long APP_QUERY_BUDGET_MS = 7_000;
     private static final PushRecords PUSHES = new PushRecords(256);
     private static final PushRecords NOTIFICATIONS = new PushRecords(256);
-    /** Push timestamps waiting for the notification that answers them. */
-    private static final java.util.concurrent.ConcurrentHashMap<String, Long> PENDING_PUSH =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    /** Push timestamps waiting for the notification that answers them, FIFO per package. */
+    private static final com.uuapi.fcmfix.util.PendingPushes PENDING_PUSHES =
+            new com.uuapi.fcmfix.util.PendingPushes();
     private static final com.uuapi.fcmfix.util.PushLatency LATENCY =
             new com.uuapi.fcmfix.util.PushLatency();
+    /** Last "FCM got no response" alert time per package, for the cooldown. */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> NO_RESPONSE_ALERTS =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     private SelfCheckCollector() {
     }
@@ -67,7 +70,8 @@ final class SelfCheckCollector {
         long now = System.currentTimeMillis();
         PUSHES.record(packageName, now);
         // Kept until the app posts the matching notification, so the delay can be measured.
-        PENDING_PUSH.put(packageName, now);
+        // A burst queues every push instead of overwriting the previous one.
+        PENDING_PUSHES.push(packageName, now);
         FcmConnectionMonitor.push(packageName);
     }
 
@@ -75,8 +79,41 @@ final class SelfCheckCollector {
     static void recordNotification(String packageName) {
         long now = System.currentTimeMillis();
         NOTIFICATIONS.record(packageName, now);
-        Long pushedAt = PENDING_PUSH.remove(packageName);
-        if (pushedAt != null) LATENCY.record(packageName, now - pushedAt);
+        long pushedAt = PENDING_PUSHES.matchNotification(packageName, now);
+        if (pushedAt >= 0) LATENCY.record(packageName, now - pushedAt);
+    }
+
+    /** Wall-clock time of the newest notification posted by the package, or 0. */
+    static long lastNotificationAt(String packageName) {
+        long[] notified = NOTIFICATIONS.get(packageName);
+        return notified == null ? 0 : notified[0];
+    }
+
+    /** True when the package currently has a running process. */
+    static boolean isAppRunning(Context context, String packageName) {
+        try {
+            List<ActivityManager.RunningAppProcessInfo> processes =
+                    context.getSystemService(ActivityManager.class).getRunningAppProcesses();
+            if (processes != null) {
+                for (ActivityManager.RunningAppProcessInfo process : processes) {
+                    if (process.pkgList != null && Arrays.asList(process.pkgList).contains(packageName)) {
+                        return true;
+                    }
+                }
+            }
+        } catch (Throwable e) {
+            XposedModule.logOnce("no-response process check unavailable: " + e);
+        }
+        return false;
+    }
+
+    static long lastNoResponseAlert(String packageName) {
+        Long value = NO_RESPONSE_ALERTS.get(packageName);
+        return value == null ? 0 : value;
+    }
+
+    static void markNoResponseAlert(String packageName, long now) {
+        NO_RESPONSE_ALERTS.put(packageName, now);
     }
 
     static void collect(Context context, ConfigSnapshot config, Bundle out) {

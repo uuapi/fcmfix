@@ -1,7 +1,9 @@
 package com.uuapi.fcmfix.util;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -108,6 +110,42 @@ public final class ProxyConflict {
             }
         }
         return null;
+    }
+
+    /**
+     * Interface names that are administratively UP, parsed from {@code ip -o link} output.
+     *
+     * <p>A root module's TUN device (mihomo's "Meta") lives in the init network namespace and is
+     * not in an app's {@link java.net.NetworkInterface} list, so the app has to run {@code ip}
+     * through root to see it. Only interfaces with the UP flag count: the kernel always ships
+     * down tunnels such as "tunl0" and "sit0", which would otherwise look like live proxies.
+     */
+    public static List<String> upInterfaces(String ipOutput) {
+        List<String> names = new ArrayList<>();
+        if (ipOutput == null) return names;
+        for (String line : ipOutput.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            int head = trimmed.indexOf(": ");
+            if (head < 0) continue;
+            String rest = trimmed.substring(head + 2);
+            int nameEnd = rest.indexOf(": ");
+            if (nameEnd <= 0) continue;
+            String name = rest.substring(0, nameEnd);
+            int at = name.indexOf('@');
+            if (at > 0) name = name.substring(0, at);
+            int flagsStart = rest.indexOf('<', nameEnd);
+            int flagsEnd = flagsStart >= 0 ? rest.indexOf('>', flagsStart) : -1;
+            if (flagsStart < 0 || flagsEnd < 0) continue;
+            boolean up = false;
+            for (String flag : rest.substring(flagsStart + 1, flagsEnd).split(",")) {
+                if ("UP".equals(flag.trim())) {
+                    up = true;
+                    break;
+                }
+            }
+            if (up && !name.isEmpty()) names.add(name);
+        }
+        return names;
     }
 
     /**

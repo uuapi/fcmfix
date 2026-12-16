@@ -9,6 +9,7 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 public class ConflictScanTest {
 
@@ -170,5 +171,29 @@ public class ConflictScanTest {
         ProxyConflict.Result result = ProxyConflict.describe(
                 Collections.singletonList("wlan0"), Collections.emptyList(), false, false, true);
         assertFalse("installed but not running is not a conflict", result.active);
+    }
+
+    @Test
+    public void upInterfacesParsesRootIpOutputAndSkipsDownKernelTunnels() {
+        String ip = "1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536\n"
+                + "5: tunl0@NONE: <NOARP> mtu 1480 state DOWN\n"
+                + "19: wlan0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500\n"
+                + "24: vgate0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 65500\n"
+                + "26: Meta: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 9000\n";
+        List<String> names = ProxyConflict.upInterfaces(ip);
+        assertTrue(names.contains("Meta"));
+        assertTrue(names.contains("vgate0"));
+        assertFalse("down kernel tunnels must not look live", names.contains("tunl0"));
+        // The app can then recognise the root TUN even though it is not a VPN transport.
+        assertEquals("Meta", ProxyConflict.tunInterface(names));
+        assertTrue(ProxyConflict.upInterfaces(null).isEmpty());
+    }
+
+    @Test
+    public void rootTunLabelUsesModuleName() {
+        ProxyConflict.Result result = ProxyConflict.describe(
+                Collections.singletonList("Meta"), Collections.emptyList(), false, false, true);
+        assertTrue(result.active);
+        assertEquals("Surfing/Clash 模块（TUN 隧道）", result.label);
     }
 }

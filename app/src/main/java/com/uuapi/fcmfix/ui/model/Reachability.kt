@@ -10,15 +10,17 @@ import com.uuapi.fcmfix.util.SelfCheck
 data class Reachability(
     /** TCP 5228 to mtalk.google.com: 1 reachable, 0 failed, -1 unknown. */
     val fcm5228: Int = SelfCheck.UNKNOWN,
-    /** TCP 443 to accounts.google.com. */
+    /** TLS 443 to accounts.google.com. */
     val auth443: Int = SelfCheck.UNKNOWN,
-    /** TCP 443 to firebaseinstallations.googleapis.com, which issues the FCM token. */
+    /** TLS 443 to firebaseinstallations.googleapis.com, which issues the FCM token. */
     val fis443: Int = SelfCheck.UNKNOWN,
     /** SelfCheck.DNS_GOOGLE / DNS_FAKE_IP / DNS_POLLUTED, or UNKNOWN. */
     val dns: Int = SelfCheck.UNKNOWN,
     /** True when the numbers above were measured through the system HTTP proxy. */
     val proxied: Boolean = false,
+    /** True when a TUN interface is up (root module or app-based VPN). */
+    val tunneled: Boolean = false,
 ) {
     val verdict: SelfCheck.Verdict
-        get() = SelfCheck.reachability(fcm5228, auth443, fis443, dns, proxied)
+        get() = SelfCheck.reachability(fcm5228, auth443, fis443, dns, proxied, tunneled)
 }
