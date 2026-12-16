@@ -227,9 +227,9 @@ flowchart LR
 
 ## 界面
 
-Jetpack Compose + UiKit 0.5.2 打底，参考 FinaSU 的外观体系：**皮肤**（组件语言）、**首页布局**、**调色板**与**悬浮底栏**是相互独立的维度，全部在底栏「设置 → 外观与配色」里切换并持久化、实时生效。底栏共四项：**状态 / 应用 / 时间线 / 设置**，设置不再占用顶部按钮或独立全屏页。
+Jetpack Compose + UiKit 0.5.3 打底，参考 FinaSU 的外观体系：**皮肤**（组件语言）、**首页布局**、**调色板**与**悬浮底栏**是相互独立的维度，全部在底栏「设置 → 外观与配色」里切换并持久化、实时生效。底栏共四项：**状态 / 应用 / 时间线 / 设置**，设置不再占用顶部按钮或独立全屏页。
 
-**皮肤（UiKit 0.5.2 四套）**
+**皮肤（UiKit 0.5.3 四套）**
 
 | 皮肤 | 实现 | 特征 |
 |---|---|---|
@@ -419,7 +419,7 @@ NoActive 一类冻结模块在 system_server 里把已冻结进程的广播**直
 | Android SDK | platform **37.2**（`platforms;android-37.2`）· build-tools **37.0.0** |
 | Gradle | 9.7.1（wrapper 自带） |
 | AGP / Kotlin | 9.1.0 / 2.4.20（AGP 9 内置 Kotlin，+ Compose compiler 插件） |
-| UiKit | `com.github.uuapi:uikit` 0.5.2（JitPack，四套皮肤 / 配色 / 控件 / 弹层 / 底栏） |
+| UiKit | `com.github.uuapi:uikit` 0.5.3（JitPack，四套皮肤 / 配色 / 控件 / 弹层 / 底栏） |
 | Compose / COUI | Compose BOM 2026.09.00 · Material3 1.5.0 · `io.github.itoseo:coui-material3` / `coui-icons` 17.0.1（由 UiKit 传递） |
 | 配色 / 玻璃 | `com.materialkolor:material-kolor` 5.0.1 · `io.github.fletchmckee.liquid:liquid-android` 1.1.1 |
 | libxposed | `api` 102.0.0（compileOnly）· `interface`/`service` 101.0.0 |

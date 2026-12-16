@@ -110,5 +110,5 @@ dependencies {
 
     // UiKit 0.5.0: shared four-skin design system (COUI / MIUIX / Mochi / Material),
     // palette engine, glass effects and cross-skin controls.
-    implementation 'com.github.uuapi:uikit:0.5.2'
+    implementation 'com.github.uuapi:uikit:0.5.3'
 }
