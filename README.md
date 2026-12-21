@@ -55,7 +55,7 @@
 |---|---|---|
 | 1 | LSPosed 中启用模块，作用域勾选 **系统框架**（可选 **电池**） | 状态页「模块」显示 **已激活** |
 | 2 | 重启手机 | 状态页「系统框架 Hook」显示全部 hook 组（共 29 组；ColorOS 16 固件上为 **28 项生效 + 1 项不适用**，开启自适应 Wi-Fi 心跳后同样计入） |
-| 3 | 应用页放行需要的应用，或设置里打开 **自动放行** | 状态页「放行应用」大于 0 |
+| 3 | 应用页放行需要的应用，或在应用页打开 **自动放行** | 状态页「放行应用」大于 0 |
 
 之后状态页顶部的结论卡会告诉你**还差什么**——没有推送时，它会指出是连接、DNS、通知声音还是应用自身的问题。
 
@@ -111,7 +111,7 @@ ColorOS/OxygenOS 16 把冷启动拦截从旧的 `shouldPreventSendReceiverReal` 
 | stopped（划掉 / 刚重启） | **本模块** `BroadcastFix` 补 flag 唤醒 |
 | 冻结（后台被压制） | 压制模块自身的 FCM 救援（如 NoActive `receiveFCM`），或将其加入白名单 |
 | GMS 网络不通（DNS 污染 / 5228 封禁） | 网络层解决（代理，或本模块的 FCM Hosts 优选） |
-| 一条推送都收不到，且 GMS 被"强制停止"过 | **没有任何广播能到达 stopped 的应用**，链路在第一步就断。模块会在开机与每次自查时自动解除该状态（设置 → 兼容性可关闭）；状态页会顶格显示「GMS 处于「已停止」状态」 |
+| 一条推送都收不到，且 GMS 被"强制停止"过 | **没有任何广播能到达 stopped 的应用**，链路在第一步就断。模块会在开机与每次自查时自动解除该状态（设置 → 系统兼容可关闭）；状态页会顶格显示「GMS 处于「已停止」状态」 |
 | 443 不通（拿不到 token） | 网络层解决；状态页「Google 连通性」会直接指出 |
 
 ---
@@ -228,14 +228,14 @@ flowchart LR
 
 Jetpack Compose + **ApkUiKit 0.12.1** 打底，四个底栏页签：**状态 / 应用 / 时间线 / 设置**；手机上为悬浮胶囊底栏（可切磨砂玻璃），宽屏内容限宽 900dp 居中。
 
-**视觉与交互**：结论卡用 `AuroraBackground` 极光底 + 半透明遮罩，数字用 `MorphDigits` 平滑滚动；关键指标为 2×2 状态着色瓦片；分组检查使用 `GroupCard` / `ListRow` / 语义 `StatusTag`；设置分类用 `SettingsCategoryGrid`，关于页用 `AboutTemplate`；底栏 `FloatingCapsuleBar`、提示 `ToastHost`、确认 `ConfirmDialog`、底部面板 `StyleBottomSheet`、首次引导 `FirstRunGuide`、加载骨架 `SkeletonList`、趋势图 `WaveChart`、空状态 `EmptyState`。
+**视觉与交互**：结论卡用 `AuroraBackground` 极光底 + 半透明遮罩，数字用 `MorphDigits` 平滑滚动；关键指标为 2×2 状态着色瓦片；分组检查使用 `GroupCard` / `ListRow` / 语义 `StatusTag`；设置页顶部用 `SpotlightCard` 状态卡 + 语义 `StatusTag`，分区用 `SettingsSwitchRow` / `SettingsActionRow`，关于子页用 `AboutTemplate`；底栏 `FloatingCapsuleBar`、提示 `ToastHost`、确认 `ConfirmDialog`、底部面板 `StyleBottomSheet`、首次引导 `FirstRunGuide`、加载骨架 `SkeletonList`、趋势图 `WaveChart`、空状态 `EmptyState`。
 
 | 页面 | 内容 |
 |---|---|
 | **状态** | 标题与上次检测时间；极光结论卡（结论、说明、通过检查进度条）→ FCM 连接 / 放行应用 / 系统框架 Hook / 配置同步 2×2 指标瓦片（可跳应用或时间线）→ 分组检查项（附原因与处理建议）→ 反馈卡（复制结果 / 导出完整报告 / 查看模块日志）；下拉刷新与右上角「重新检测」 |
 | **应用** | 副标题「已放行 N / 共 M 个」+ 右上角重新扫描；搜索框、自动放行开关、通知被关闭提醒、四段筛选（全部 / 含 FCM / 已放行 / 需要注意）；应用行含图标、FCM 胶囊、语义状态标签与待处理原因/最近推送；详情底部面板展示放行开关、通知状态、被静音渠道、待机分组、推送统计与进程状态 |
 | **时间线** | 事件趋势卡（24 小时分布 `WaveChart`）+ 类型胶囊筛选（全部 / FCM 连接 / 网络 / 亮灭屏与 Doze / 推送，带条数）；按天分组的连接轴列表；空状态按原因给出「重新检测 / 查看全部事件」出口 |
-| **设置** | 7 类图标网格（外观 / 推送 / 放行 / 兼容 / 网络 / 备份 / 关于）与常用卡（外观与配色、导出配置、重启系统框架）；每类独立子页带返回；关于页用库模板展示版本、系统版本确认、上游与本分支链接 |
+| **设置** | 顶部模块状态卡（激活状态、版本、已放行数量）；分区卡：外观（外观与配色、隐藏桌面图标）、放行（批量放行 / 清除）、推送（3 个通知开关）、系统兼容（GMS 自解、Wi-Fi 心跳、待机分组、撤销通知、重启系统框架）、网络（FCM Hosts 优选 / 立即更新 / 数据源）、备份（导出 / 导入 / 导出时打码包名）、关于（进入 `AboutTemplate` 子页：版本、系统版本确认、上游与本分支链接） |
 
 **外观与配色**（唯一的外观子页）：顶部 `SpotlightCard` 实时预览主题、主色与胶囊；主题四段切换（跟随系统 / 浅色 / 深色 / 纯黑）与「壁纸取色」开关；主色使用 `StyleColorPicker`（HSV 面板 + 色相滑杆 + 15 个预设，选色自动退出壁纸取色）；另有「磨砂底栏」开关与「恢复默认外观」。只保留对 FCMFix 有实际作用的外观项。
 
@@ -251,7 +251,7 @@ Jetpack Compose + **ApkUiKit 0.12.1** 打底，四个底栏页签：**状态 / �
 
 给**没有代理**的用户准备的兜底：把 `mtalk*.google.com` 固定到实测最优 IP，绕开 DNS 污染。
 
-- 数据源默认 [`fcm-hosts.cagedbird.cn`](https://github.com/cagedbird043/fcm-hosts-next)（每天更新 4 次，12 IPv4 + 12 IPv6），也可在设置里填自己的地址（`HostsUrl` 校验：**仅 https**、ASCII、真实主机名、≤512 字符，http 直接拒绝——这份列表会通过 root bind mount 决定 `mtalk.google.com` 的解析结果，明文源等于让路径上任何人接管推送，何况 targetSdk 34 下 cleartext 本来就被系统阻断）；
+- 数据源默认 [`fcm-hosts.cagedbird.cn`](https://github.com/cagedbird043/fcm-hosts-next)（每天更新 4 次，12 IPv4 + 12 IPv6），也可在设置 → 网络 → 数据源里填自己的地址（`HostsUrl` 校验：**仅 https**、ASCII、真实主机名、≤512 字符，http 直接拒绝——这份列表会通过 root bind mount 决定 `mtalk.google.com` 的解析结果，明文源等于让路径上任何人接管推送，何况 targetSdk 34 下 cleartext 本来就被系统阻断）；
 - 只接受 `mtalk.google.com` / `alt{1..8}-mtalk` / `mtalk4` / `mtalk-dev` / `mtalk-staging` 这几个域名，其它一律丢弃（防止 hosts 变成流量劫持入口）；
 - 生效方式：写入 `/data/adb/fcmfix/hosts` → `mount -o bind` 覆盖 `/system/etc/hosts` → 在 `/data/adb/service.d` 放一个开机脚本保持；关闭时解绑并删除脚本与文件，完全可回滚；
 - **卸载自清理**：开机脚本每次启动先确认模块仍安装（`pm path com.uuapi.fcmfix`），测到已卸载就删掉自己和 `/data/adb/fcmfix`，不会把 bind mount 与残留脚本留在设备上（卸载时应用已经没有 su，没法自己回收）；
@@ -285,7 +285,7 @@ Jetpack Compose + **ApkUiKit 0.12.1** 打底，四个底栏页签：**状态 / �
 
 ### 隐藏桌面图标与磁贴
 
-设置 → 兼容性 → 隐藏桌面图标。桌面入口是一个 `activity-alias`，隐藏时只禁用这个别名，`MainActivity` 本身仍然是 enabled + exported。
+设置 → 外观 → 隐藏桌面图标。桌面入口是一个 `activity-alias`，隐藏时只禁用这个别名，`MainActivity` 本身仍然是 enabled + exported。
 
 隐藏之后仍然有**三条**入口，都不需要恢复图标：
 
@@ -316,7 +316,7 @@ Jetpack Compose + **ApkUiKit 0.12.1** 打底，四个底栏页签：**状态 / �
 
 ### 固定待机分组（需 Root）
 
-状态页早就会报「待机分组：受限 / 从不」，但从来只能提醒。被降级的应用，job 与闹钟会被推迟到几小时后 —— 推送到了，同步不来。设置 → 兼容性 → **固定待机分组** 会：
+状态页早就会报「待机分组：受限 / 从不」，但从来只能提醒。被降级的应用，job 与闹钟会被推迟到几小时后 —— 推送到了，同步不来。设置 → 系统兼容 → **固定待机分组** 会：
 
 1. 用 `am get-standby-bucket` 读 GMS 与**所有手动放行**应用的当前分组；
 2. 只对 40（极少使用）/ 45（受限）/ 50（从不）的调用 `am set-standby-bucket <pkg> active`；
@@ -333,7 +333,7 @@ Jetpack Compose + **ApkUiKit 0.12.1** 打底，四个底栏页签：**状态 / �
 | `force-stop`（已停止） | `ApplicationInfo.FLAG_STOPPED` | `PackageManagerInternal#setPackageStoppedState(pkg, false, user)`（取不到退回 `IPackageManager`） |
 | `pm disable`（已停用） | `ApplicationInfo.enabled == false` | `setApplicationEnabledSetting(pkg, COMPONENT_ENABLED_STATE_DEFAULT, 0)` |
 
-状态页会顶格显示 FAIL 行；开机配置加载完成与每次自查时自动解除。开关在 设置 → 兼容性，默认开启。
+状态页会顶格显示 FAIL 行；开机配置加载完成与每次自查时自动解除。开关在 设置 → 系统兼容，默认开启。
 
 <details><summary>旧标题段落（保持原文）</summary>
 
@@ -345,7 +345,7 @@ Jetpack Compose + **ApkUiKit 0.12.1** 打底，四个底栏页签：**状态 / �
 - 命中就调用 `PackageManagerInternal#setPackageStoppedState(pkg, false, user)`（`am force-stop` 的逆操作，取不到时退回 `IPackageManager` 同名接口）并记一条日志；
 - 状态页在这种情况下会在 GMS 检查项之前顶格显示 FAIL：「GMS 处于「已停止」状态」，并说明点一次修复即可。
 
-开关：设置 → 兼容性 → **自动解除 GMS 的「已停止」状态**，**默认开启**——它不是用户偏好，而是对别人造成的损坏的撤销（若你确实要长期冻结 GMS，把它关掉）。因为这是"默认开"的键，`ConfigSnapshot.optionOr` 用**键是否存在**来决定默认值：旧配置里没有这个键时必须按开启处理，不能按 false。
+开关：设置 → 系统兼容 → **自动解除 GMS 的「已停止」状态**，**默认开启**——它不是用户偏好，而是对别人造成的损坏的撤销（若你确实要长期冻结 GMS，把它关掉）。因为这是"默认开"的键，`ConfigSnapshot.optionOr` 用**键是否存在**来决定默认值：旧配置里没有这个键时必须按开启处理，不能按 false。
 
 </details>
 
@@ -369,7 +369,7 @@ allow=com.example.app
 
 ### 软重启系统框架
 
-设置 → 兼容性 → 重启系统框架。更新模块后**不需要整机重启**：杀掉 `system_server` 让它重新加载新版本（约 30 秒，`/proc/uptime` 不会归零），Hook 与配置随之重新加载。
+设置 → 系统兼容 → 重启系统框架。更新模块后**不需要整机重启**：杀掉 `system_server` 让它重新加载新版本（约 30 秒，`/proc/uptime` 不会归零），Hook 与配置随之重新加载。
 
 ---
 
@@ -499,7 +499,7 @@ LSPosed 模块仓库要求**仓库名等于包名**，而 `com.*` 形式的包�
 | **hosts 挂载**（`/data/adb/fcmfix/hosts` → `/system/etc/hosts`） | 先尝试当场 `umount`；只有 `/proc/self/mounts` 里源是本模块那个文件时才动手，绝不误删 bindhost/去广告模块的挂载。拿不到权限就交给开机脚本：它检测到包已不存在后删除自身与 `/data/adb/fcmfix` |
 | **桌面图标别名 / 快捷设置磁贴 / hook** | 无需还原：别名随应用一起消失；磁贴由 SystemUI 在包不存在后自行清理；hook 随模块卸载停止加载 |
 
-> 「撤销」不必等到卸载：设置 → 兼容性 → **撤销本模块开启的通知** 走同一条通道、只关日志里记录过的那些，日志逐条写明 `uid=`。你自己在系统设置里开的通知不在日志里，不会被碰。
+> 「撤销」不必等到卸载：设置 → 系统兼容 → **撤销本模块开启的通知** 走同一条通道、只关日志里记录过的那些，日志逐条写明 `uid=`。你自己在系统设置里开的通知不在日志里，不会被碰。
 >
 > ⚠️ 唯一的死角：如果卸载时模块**已在 LSPosed 里被停用**（hook 没有加载），system_server 里没有代码可执行，通知开关就还原不了。这种情况先在 LSPosed 里重新启用模块、打开一次应用让它加载，再卸载。
 
@@ -536,7 +536,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 |---|---|---|
 | 状态页「系统框架 Hook」不是 29 项 | 作用域没勾 / 框架 API 版本低 / 固件类名差异 | 看失配原因；`hook error` 同步在 logcat |
 | 「系统框架没有响应」 | 刚软重启完，框架还没起来 | 应用会自动重试 3 次；仍失败则重开应用 |
-| 「系统框架运行 vX，当前安装 vY」 | 更新模块后没重启 | 设置 → 兼容性 → **重启系统框架** |
+| 「系统框架运行 vX，当前安装 vY」 | 更新模块后没重启 | 设置 → 系统兼容 → **重启系统框架** |
 | 收到推送但通知不弹 | 通知权限 / 渠道静音 / 应用自身逻辑 | 应用详情里的「通知」「被静音的渠道」两行 |
 | 完全没有推送痕迹 | 443 不通拿不到 token，或 GMS 被冻结 | 状态页「Google 连通性」与 GMS 状态行 |
 | 开着 TUN 代理时状态页显示「FCM 连接无法识别」 | cgroup eBPF 等透明代理改写了目标地址，系统框架看不到原始连接 | 这是 INFO 不是故障；以实际推送和 FCM Diagnostics 为准，报告里会附 GMS 的回环连接 |

@@ -763,5 +763,11 @@ internal object L10nEn {
         "重置" to "Reset",
         "顶部是自查结论与通过率，下方是 FCM 连接、放行应用、Hook 与配置同步指标。" to "The top shows the verdict and pass rate; below are FCM, allowed apps, hooks and config sync.",
         "当前已是 %s" to "Already on %s",
+        "已激活" to "Active",
+        "正在连接…" to "Connecting…",
+        "版本 %s" to "Version %s",
+        "版本 %s · 已放行 %s 个应用" to "Version %s · %s apps allowed",
+        "未连接 LSPosed，配置暂不可修改" to "Not connected to LSPosed; settings cannot be changed",
+        "正在连接 LSPosed…" to "Connecting to LSPosed…",
     )
 }

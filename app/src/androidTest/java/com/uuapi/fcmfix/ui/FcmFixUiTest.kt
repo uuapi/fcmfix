@@ -40,8 +40,12 @@ class FcmFixUiTest {
     private class RecordingActions : AppActions by AppActions.None {
         var mode: ColorMode? = null
         var scanned = false
+        var hideIconValue: Boolean? = null
+        var exported = false
         override fun setColorMode(mode: ColorMode) { this.mode = mode }
         override fun scanApps() { scanned = true }
+        override fun setHideIcon(enabled: Boolean) { hideIconValue = enabled }
+        override fun exportConfig() { exported = true }
     }
 
     private val blankState = AppUiState(
@@ -151,19 +155,52 @@ class FcmFixUiTest {
     }
 
     @Test
-    fun settingsHubShowsCategoriesAndOpensAppearance() {
+    fun settingsScreenShowsStatusSectionsAndOpensAppearance() {
         val actions = RecordingActions()
         val nav = navigation(actions)
         var opened = false
         themed { SettingsScreen(blankState, actions, nav, onOpenAppearance = { opened = true }) }
         for (text in listOf(
-            "设置", "外观", "推送", "放行", "兼容", "网络", "备份", "关于",
-            "常用", "外观与配色", "导出配置", "重启系统框架",
+            "设置", "FCMFix", "未激活", "未连接 LSPosed，配置暂不可修改",
         )) {
             composeTestRule.onNodeWithText(text).assertExists()
         }
+        val list = composeTestRule.onNode(hasScrollAction())
+        for (text in listOf("外观", "放行", "推送", "系统兼容", "网络", "备份", "关于")) {
+            list.performScrollToNode(hasText(text))
+            composeTestRule.onNodeWithText(text).assertExists()
+        }
+        list.performScrollToNode(hasText("外观与配色"))
         composeTestRule.onNodeWithText("外观与配色").performClick()
         assertTrue(opened)
+    }
+
+    @Test
+    fun settingsScreenToggleAndActionRowsCallBackActions() {
+        val actions = RecordingActions()
+        val nav = navigation(actions)
+        themed { SettingsScreen(blankState.copy(hideIcon = true), actions, nav) }
+        composeTestRule.onNodeWithText("隐藏桌面图标").performClick()
+        assertEquals(false, actions.hideIconValue)
+        val list = composeTestRule.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("导出配置"))
+        composeTestRule.onNodeWithText("导出配置").performClick()
+        assertTrue(actions.exported)
+    }
+
+    @Test
+    fun settingsAboutOpensTemplateAndReturnsToHub() {
+        val actions = RecordingActions()
+        val nav = navigation(actions)
+        themed { SettingsScreen(blankState.copy(versionName = "1.0.0"), actions, nav) }
+        val list = composeTestRule.onNode(hasScrollAction())
+        list.performScrollToNode(hasText("关于 FCMFix"))
+        composeTestRule.onNodeWithText("关于 FCMFix").performClick()
+        for (text in listOf("FCMFix", "1.0.0", "系统版本", "上游项目", "本分支")) {
+            composeTestRule.onNodeWithText(text).assertExists()
+        }
+        composeTestRule.onNodeWithContentDescription("返回设置").performClick()
+        composeTestRule.onNodeWithText("设置").assertExists()
     }
 
     @Test

@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,22 +29,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.uuapi.apkuikit.*
+import com.uuapi.apkuikit.motion.SpotlightCard
 import com.uuapi.apkuikit.templates.AboutLink
 import com.uuapi.apkuikit.templates.AboutTemplate
 import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.data.InstalledApp
 import com.uuapi.fcmfix.ui.data.ModuleConfig
+import com.uuapi.fcmfix.ui.data.ModuleConnection
 import com.uuapi.fcmfix.util.L10n
+import com.uuapi.fcmfix.util.SelfCheck.Level
 
 private const val PROJECT_URL = "https://github.com/kooritea/fcmfix"
 private const val FORK_URL = "https://github.com/uuapi/fcmfix"
 
 /**
- * Settings hub: a category grid on top, then a short "common" card. Each category opens its own
- * page with a back arrow.
+ * Settings: a single scrolling page grouped by purpose, with a live module status card on top.
+ * Appearance opens the full appearance page and About opens [AboutTemplate] as a sub-page.
  */
 @Composable
 fun SettingsScreen(
@@ -54,13 +61,14 @@ fun SettingsScreen(
 ) {
     val config = state.config
     val editable = config != null
-    var categoryKey by rememberSaveable { mutableStateOf<String?>(null) }
-    val category = SettingsCategory.fromKey(categoryKey)
+    var showAbout by rememberSaveable { mutableStateOf(false) }
     var confirmAllowAll by rememberSaveable { mutableStateOf(false) }
     var confirmClearAll by rememberSaveable { mutableStateOf(false) }
     var editingUrl by rememberSaveable { mutableStateOf(false) }
     var urlDraft by rememberSaveable { mutableStateOf("") }
     var confirmRestart by rememberSaveable { mutableStateOf(false) }
+    // Keep the hub's scroll position while the About sub-page is open.
+    val hubState = rememberLazyListState()
     val importLauncher = rememberLauncherForActivityResult(
         object : ActivityResultContracts.OpenDocument() {
             override fun createIntent(context: android.content.Context, input: Array<String>): android.content.Intent {
@@ -77,78 +85,67 @@ fun SettingsScreen(
     }
     val fcmApps = state.apps?.filter { it.includeFcm }
 
-    if (category != null) {
-        BackHandler { categoryKey = null }
+    if (showAbout) {
+        BackHandler { showAbout = false }
         TabScaffold(
-            title = category.label,
-            subtitle = if (editable) category.description else L10n.t("模块未接通，仅可查看本机选项"),
+            title = L10n.t("关于"),
+            subtitle = L10n.t("版本与项目主页"),
             modifier = modifier,
             navigationIcon = {
-                IconButton(onClick = { categoryKey = null }) {
+                IconButton(onClick = { showAbout = false }) {
                     Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = L10n.t("返回设置"))
                 }
             },
         ) { padding ->
-            if (category == SettingsCategory.ABOUT) {
-                AboutPage(state, actions, nav, Modifier.padding(padding).fillMaxSize())
-            } else {
-                PageColumn(Modifier.padding(padding).fillMaxSize()) {
-                    when (category) {
-                        SettingsCategory.APPEARANCE -> appearanceItems(state, actions, onOpenAppearance)
-                        SettingsCategory.PUSH -> pushItems(config, editable, actions)
-                        SettingsCategory.ALLOW -> allowItems(
-                            config, editable, fcmApps, actions,
-                            onAllowAll = { if (fcmApps != null) confirmAllowAll = true },
-                            onClearAll = { confirmClearAll = true },
-                        )
-                        SettingsCategory.COMPAT -> compatItems(config, editable, actions) {
-                            confirmRestart = true
-                        }
-                        SettingsCategory.NETWORK -> networkItems(state, actions) {
-                            urlDraft = state.hosts.url
-                            editingUrl = true
-                        }
-                        SettingsCategory.BACKUP -> backupItems(state, actions) {
-                            importLauncher.launch(arrayOf("text/plain", "*/*"))
-                        }
-                    }
-                }
-            }
+            AboutPage(state, actions, nav, Modifier.padding(padding).fillMaxSize())
         }
-    } else {
-        TabScaffold(
-            title = L10n.t("设置"),
-            subtitle = L10n.t("外观、推送、兼容与备份"),
-            modifier = modifier,
-        ) { padding ->
-            PageColumn(Modifier.padding(padding).fillMaxSize()) {
-                item { Spacer(Modifier.height(4.dp)) }
-                item { SettingsCategoryGrid(onOpen = { categoryKey = it.key }) }
-                if (Build.VERSION.SDK_INT < 34) {
-                    item { NoteText(L10n.t("Android 12/13 修改放行或开关后需重启系统框架生效。")) }
-                }
-                item { SectionHeader(L10n.t("常用")) }
+        return
+    }
+
+    TabScaffold(
+        title = L10n.t("设置"),
+        subtitle = L10n.t("外观、推送、兼容与备份"),
+        modifier = modifier,
+    ) { padding ->
+        PageColumn(Modifier.padding(padding).fillMaxSize(), state = hubState) {
+            item { SettingsSummary(state) }
+            if (Build.VERSION.SDK_INT < 34) {
                 item {
-                    GroupCard {
-                        ActionRow(
-                            R.drawable.ic_palette, L10n.t("外观与配色"),
-                            L10n.t("主题、主色与底栏"),
-                            trailing = R.drawable.ic_chevron_right,
-                        ) { onOpenAppearance() }
-                        RowDivider()
-                        ActionRow(
-                            R.drawable.ic_report, L10n.t("导出配置"),
-                            L10n.t("保存放行列表、开关与 Hosts 地址"),
-                        ) { actions.exportConfig() }
-                        RowDivider()
-                        ActionRow(
-                            R.drawable.ic_refresh, L10n.t("重启系统框架"),
-                            L10n.t("更新模块后无需重启整机（约 30 秒）"),
-                        ) { confirmRestart = true }
-                    }
+                    ApkUiNotice(
+                        message = L10n.t("Android 12/13 修改放行或开关后需重启系统框架生效。"),
+                        tone = NoticeTone.INFO,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
                 }
-                item { Spacer(Modifier.height(8.dp)) }
             }
+            appearanceItems(state, actions, onOpenAppearance)
+            allowItems(
+                config, editable, fcmApps, actions,
+                onAllowAll = { if (fcmApps != null) confirmAllowAll = true },
+                onClearAll = { confirmClearAll = true },
+            )
+            pushItems(config, editable, actions)
+            compatItems(config, editable, actions) { confirmRestart = true }
+            networkItems(state, actions) {
+                urlDraft = state.hosts.url
+                editingUrl = true
+            }
+            backupItems(state, actions) {
+                importLauncher.launch(arrayOf("text/plain", "*/*"))
+            }
+            item { SectionHeader(L10n.t("关于")) }
+            item {
+                GroupCard {
+                    ActionRow(
+                        R.drawable.ic_level_info,
+                        L10n.t("关于 FCMFix"),
+                        state.versionName.takeIf { it.isNotBlank() }?.let { L10n.f("版本 %s", it) }
+                            ?: L10n.t("版本与项目主页"),
+                        trailing = R.drawable.ic_chevron_right,
+                    ) { showAbout = true }
+                }
+            }
+            item { Spacer(Modifier.height(8.dp)) }
         }
     }
 
@@ -227,12 +224,66 @@ fun SettingsScreen(
     }
 }
 
+/** Module state and quick facts at the top of the settings page. */
+@Composable
+private fun SettingsSummary(state: AppUiState) {
+    val bound = state.connection is ModuleConnection.State.Bound
+    val missing = state.connection == ModuleConnection.State.Missing
+    val (label, level) = when {
+        bound -> L10n.t("已激活") to Level.OK
+        missing -> L10n.t("未激活") to Level.FAIL
+        else -> L10n.t("正在连接…") to Level.UNKNOWN
+    }
+    val summary = when {
+        bound -> {
+            val version = state.versionName.ifBlank { "—" }
+            val allowed = state.config?.allowList?.size
+            if (allowed != null) L10n.f("版本 %s · 已放行 %s 个应用", version, allowed)
+            else L10n.f("版本 %s", version)
+        }
+        missing -> L10n.t("未连接 LSPosed，配置暂不可修改")
+        else -> L10n.t("正在连接 LSPosed…")
+    }
+    SpotlightCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ApkUiAvatar(name = "FCMFix", size = 44.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "FCMFix",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    StatusTag(label, level)
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
 private fun LazyListScope.appearanceItems(
     state: AppUiState,
     actions: AppActions,
     onOpenAppearance: () -> Unit,
 ) {
-    item { SectionHeader(L10n.t("界面")) }
+    item { SectionHeader(L10n.t("外观")) }
     item {
         GroupCard {
             ActionRow(
@@ -255,7 +306,7 @@ private fun LazyListScope.pushItems(
     editable: Boolean,
     actions: AppActions,
 ) {
-    item { SectionHeader(L10n.t("通知行为")) }
+    item { SectionHeader(L10n.t("推送")) }
     item {
         GroupCard {
             SwitchRow(
@@ -287,7 +338,7 @@ private fun LazyListScope.allowItems(
     onAllowAll: () -> Unit,
     onClearAll: () -> Unit,
 ) {
-    item { SectionHeader(L10n.t("批量操作")) }
+    item { SectionHeader(L10n.t("放行")) }
     item {
         GroupCard {
             val auto = config?.autoAllowFcm == true
@@ -361,7 +412,7 @@ private fun LazyListScope.networkItems(
     actions: AppActions,
     onEditUrl: () -> Unit,
 ) {
-    item { SectionHeader("FCM Hosts") }
+    item { SectionHeader(L10n.t("网络")) }
     item {
         GroupCard {
             SwitchRow(
@@ -390,7 +441,7 @@ private fun LazyListScope.backupItems(
     actions: AppActions,
     onImport: () -> Unit,
 ) {
-    item { SectionHeader(L10n.t("配置与报告")) }
+    item { SectionHeader(L10n.t("备份")) }
     item {
         GroupCard {
             ActionRow(
