@@ -226,42 +226,22 @@ flowchart LR
 
 ## 界面
 
-Jetpack Compose + **ApkUiKit 0.12.0** 打底，参考 FinaSU 的外观体系：**皮肤**（组件语言）、**首页布局**、**调色板**与**悬浮底栏**是相互独立的维度，全部在底栏「设置 → 外观与配色」里切换并持久化、实时生效。底栏共四项：**状态 / 应用 / 时间线 / 设置**，设置不再占用顶部按钮或独立全屏页。
+Jetpack Compose + **ApkUiKit 0.12.0** 打底，四个底栏页签：**状态 / 应用 / 时间线 / 设置**；手机上为悬浮胶囊底栏（可切磨砂玻璃），宽屏内容限宽 900dp 居中。
 
-**皮肤（ApkUiKit 0.12.0 四套）**
-
-| 皮肤 | 实现 | 特征 |
-|---|---|---|
-| **COUI**（默认） | **真 COUI-Kit 库**（`coui-material3` + `coui-icons`） | 卡片圆角用库的 `CouiShape` 连续曲率、列表行是库的 `Item`/`Divider`、开关是库的胶囊 `Switch`、按钮是 `Button`（Primary/Secondary）、排版是 `CouiTextKind`；手机布局在 Android 14+ 默认用库的悬浮 `NavigationBar`（正文作背景源 + `CouiFloatingRenderer` 玻璃材质，渲染器创建失败自动回退自绘胶囊栏） |
-| **MIUIX** | **真 Miuix 库**（`miuix-ui` / `miuix-preference` / `miuix-icons`） | 真实 `BasicComponent`、`Switch`、`Button`、`Card`、`WindowBottomSheet`、`WindowDialog` 与 `WindowDropdownPopup` |
-| **Mochi** | **Mochi Compose 0.5.0** | iOS 26 液态玻璃材质、Expressive 动效、`MochiSheet` / `MochiDialog` / `MochiListCard` |
-| **Material** | 原生 M3 组件 | 16dp 圆角、无额外装饰 |
-
-**首页布局（状态页五选一，下拉框选择并带缩略预览，保留 FinaSU 的英文名）**：`CircleUI`（状态环 + 横向指标对）、`GridUI`（左状态卡 + 右双计数卡的双列网格）、`FocusUI`（四块信息瓦片，宽屏自动 2×2）、`DashboardUI`（宽幅横幅 + 2×2 指标瓦片）、`StatsUI`（大字号计数 + 分组检查进度条）。「外观与配色」子页里的皮肤、首页布局、配色模式、调色板样式、颜色规格与对比度全部是 FinaSU `SegmentedDropdownItem` 式的下拉行：左侧标题与说明，右侧当前值；菜单**锚定到右侧当前值**展开（带勾选标记与主色文字），不会跳回整行左侧。页面另有「首页内容（所有布局共用）」分组：可独立开关**指标与连接概览、分组检查详情、检测时间说明、反馈与日志入口**，结论卡始终保留，五种首页布局同时生效（对应 FinaSU 的 `HomeDisplaySettings`）。首页关键数字（放行应用、通过检查、推送计数等）变化时使用 `MorphDigits` 逐位滑动；时间线与 StatsUI 在存在事件时显示 `WaveChart` 轻量波线图（按小时分布，带渐变填充）。
-
-**调色板（MaterialKolor）**：7 种配色模式（跟随系统 / 浅色 / 深色 / 壁纸取色 × 3 / AMOLED 纯黑）、15 个主色种子、9 种调色板样式（`TonalSpot` / `Neutral` / `Vibrant` / `Expressive` / `Rainbow` / `FruitSalad` / `Monochrome` / `Fidelity` / `Content`，保留 Material 原始名称）、`MD3 2021` 与 `M3e 2025` 两版颜色规范、`Standard` / `Medium` / `High` 三档对比度；错误色固定为语义红、AMOLED 纯黑模式压平整块中性表面。四套皮肤共用这套配色。
-
-**悬浮底栏（FinaSU 式）**：72dp 胶囊 + 滑动选中指示器（`secondaryContainer` 选中态）。默认是与 FinaSU 一致的**干净实底胶囊**（`surfaceContainerHigh`，无遮罩、无额外玻璃膜、无阴影）；打开「磨砂玻璃」开关后才切换为实时模糊的磨砂面板（Android 13+ 用 Liquid 重霜模糊 + 玻璃膜/顶部高光/镜面光斑/内发光/1px 描边，低版本降级半透明膜），并让指示器轻微膨胀。**页面上滑时底栏自动隐藏，下滑、回到顶部或切换页签时滑回**（与 FinaSU 的 swipe-hide 一致，仅在正文真实滚动时触发）。COUI 皮肤 Android 14+ 在默认（未开磨砂）时继续用真 COUI 悬浮 `NavigationBar`。四套皮肤统一由 `ApkUiKitTheme` 提供 Provider 与色板；`FcmFixTheme` 只把共享外观转为 `ApkUiKit` 模型（`toApkUiKit()`），并额外保留 FCMFix 的首页布局与玻璃底栏开关。`Application.onCreate()` 仍调用一次 `Coui.initialize(defaultStyle = CouiMaterial3Style())`，COUI 组件跟随应用的 Material 配色与深浅色。语义状态色独立于主题、**宽屏内容限宽 900dp 居中**、宽屏用左侧导航栏；底部四 Tab（状态 / 应用 / 时间线 / 设置）+ 外观与配色子页 + 应用详情底部弹层。
-
-**ApkUiKit 0.12.0 重构接入**：FCMFix 不再保留与库重复的视图实现，直接复用 ApkUiKit 的皮肤组件与交互语义——
-
-- **外观与配色**：主色选择升级为 0.12.0 的 `StyleColorPicker`（HSV 饱和度/明度面板 + 色相滑杆 + 15 个 `KeyColors` 预设；拖动/点选任意主色会自动退出壁纸取色模式，立即生效）；皮肤/布局/配色/调色板/颜色规格/对比度均为 `FolkDropdownRow`，首页内容开关与磨砂底栏为 `SettingsSwitchRow`，恢复默认与设置动作使用 `SettingsActionRow`，设置分类网格映射到库的 `SettingsCategoryGrid`。
-- **导航与反馈**：手写悬浮胶囊栏替换为 `FloatingCapsuleBar`（保留 FinaSU 式默认干净实底 / 磨砂切换、角标与滑动指示器）；底部 Snackbar 替换为 `ToastHost`（`rememberToastHostState` + `success` 等语气）；`RecheckButton` 使用 `StyleButton(loading=…)`；应用详情、Hosts 数据源编辑使用 `StyleBottomSheet`；破坏性确认（重启系统框架、清除全部放行等）使用 `ConfirmDialog`。
-- **列表与输入**：应用搜索使用 `StyleSearchField`，筛选胶囊使用 `StyleChip`，下拉刷新使用 `ApkUiPullRefresh`，通知被关闭提醒使用 `ApkUiNotice`，应用占位图标使用 `ApkUiAvatar`；分组卡片、分割线、标题、状态标签、空状态、`MorphDigits` 数字滚动与 `PageColumn` 全部改为库实现，不再在 `Components.kt` 中维护副本。
-- **主题迁移**：包名 `com.uuapi.uikit` → `com.uuapi.apkuikit`，`UiStyle` → `ApkUiStyle`，`UiKitTheme` → `ApkUiKitTheme`，`LocalUiStyle` → `LocalApkUiStyle`；FCMFix 自己的 `AppearanceSettings` 继续保存首页布局、玻璃底栏与首页内容开关，并通过 `toApkUiKit()` 映射到库外观模型。
-
-**中英文界面**：界面文案、状态判定、自查报告、时间线事件与系统通知都通过同一套 `L10n` 文案表跟随系统语言（简体中文 / English），英文模式下 `FcmFix` 的页面、诊断结论和提示与中文一一对应；中文仍是源码文案与单元测试基准，不改变现有行为。
-
-**设置中心（FinaSU 式）**：设置 Tab 首页是 4 列分类网格（外观 / 推送 / 放行 / 兼容 / 网络 / 备份 / 关于），每个分类进入独立子页并带顶部返回箭头，页面底部附「常用」卡片（外观与配色、导出配置、重启系统框架）；长列表不再一屏堆到底。列表行、分类方块与卡片统一为 FinaSU 式按压反馈（按下 0.97 缩放 + 轻微触感，释放回弹），不再铺满大水波纹。应用页与时间线页的空状态升级为「图标 + 标题 + 说明 + 操作按钮」，筛选或搜索变化时自动回到列表顶部。反馈卡与 FocusUI 操作瓦片共用 `ActionBottomSheet`（大号 tonal 图标：复制结果 / 导出报告 / 模块日志）；全新安装首次启动显示可跳过的四页 `FirstRunGuide`（模块启用 → 放行应用 → 个性化），已安装用户升级后不打扰。
-
-**检测与刷新**：状态页与时间线顶栏是带文字的「重新检测」按钮（检测中显示转圈与「检测中…」）——点击后立即向系统框架重查一次，成功会提示「重新检测完成 · 结果已更新于 HH:mm:ss」，未接通模块/正在检测也会明确说明原因；标题下方实时显示「上次检测 刚刚 · 每 60 秒自动更新」，页内说明行还会写明自动检测频率与手动入口，功能是否生效一眼可见（下拉刷新与每 60 秒静默刷新照常保留）。
+**视觉与交互**：结论卡用 `AuroraBackground` 极光底 + 半透明遮罩，数字用 `MorphDigits` 平滑滚动；关键指标为 2×2 状态着色瓦片；分组检查使用 `GroupCard` / `ListRow` / 语义 `StatusTag`；设置分类用 `SettingsCategoryGrid`，关于页用 `AboutTemplate`；底栏 `FloatingCapsuleBar`、提示 `ToastHost`、确认 `ConfirmDialog`、底部面板 `StyleBottomSheet`、首次引导 `FirstRunGuide`、加载骨架 `SkeletonList`、趋势图 `WaveChart`、空状态 `EmptyState`。
 
 | 页面 | 内容 |
 |---|---|
-| **状态** | 顶部结论卡 → 模块 / hook 组状态（生效 / 失配 / 不适用，**失配原因逐条列出**）→ 配置同步 → FCM 连接 → Google 连通性 → 通知声音 → 收到推送但没有通知 → GMS 联网策略 / 待机分组 / 电池白名单 → 分身与多用户（有次要用户或分身时）→ 反馈（复制结果 / 导出完整报告 / 查看模块日志） |
-| **应用** | 标题副行显示「已放行 / 总数 / 含 FCM / 需处理」；搜索 + 筛选 chips（全部 / 包含 FCM / 已放行 / 需要注意，带计数）；**自动放行开关**（放行 + excludeList 排除语义）；通知被关闭时的顶部提醒卡；每行显示 FCM / 自动放行徽标、**语义状态标签**（正常 / 注意 / 异常 / 无法检测）与待处理问题或最近推送；空状态提供清除搜索 / 查看全部 / 重新扫描出口；详情弹层含通知、被静音的渠道、待机分组、推送次数、**平均弹出延迟**、进程状态 |
-| **时间线** | 亮灭屏、深度 Doze、网络切换、FCM 连接变化、推送事件按天分组，顶部按类型**单选筛选**（全部 / FCM 连接 / 网络 / 亮灭屏与 Doze / 推送，带条数），每天标题显示条数；无事件或系统框架未响应时显示带「重新检测 / 查看全部事件」出口的空状态 |
-| **设置** | 底栏第四项，FinaSU 式分类网格 + 子页：**外观**（外观与配色子页 / 隐藏桌面图标）、**推送**（通知保留 / 自动开启通知 / FCM 未响应时提醒）、**放行**（全部放行 / 清除全部）、**兼容**（自动解除 GMS 停止 / 自适应 Wi-Fi 心跳 / 固定待机分组 / 撤销已开通知 / 重启系统框架）、**网络**（FCM Hosts）、**备份**（导出 / 导入配置 / 打码包名）、**关于**（版本 / 系统版本确认 / 项目主页）；首页另有常用卡片 |
+| **状态** | 标题与上次检测时间；极光结论卡（结论、说明、通过检查进度条）→ FCM 连接 / 放行应用 / 系统框架 Hook / 配置同步 2×2 指标瓦片（可跳应用或时间线）→ 分组检查项（附原因与处理建议）→ 反馈卡（复制结果 / 导出完整报告 / 查看模块日志）；下拉刷新与右上角「重新检测」 |
+| **应用** | 副标题「已放行 N / 共 M 个」+ 右上角重新扫描；搜索框、自动放行开关、通知被关闭提醒、四段筛选（全部 / 含 FCM / 已放行 / 需要注意）；应用行含图标、FCM 胶囊、语义状态标签与待处理原因/最近推送；详情底部面板展示放行开关、通知状态、被静音渠道、待机分组、推送统计与进程状态 |
+| **时间线** | 事件趋势卡（24 小时分布 `WaveChart`）+ 类型胶囊筛选（全部 / FCM 连接 / 网络 / 亮灭屏与 Doze / 推送，带条数）；按天分组的连接轴列表；空状态按原因给出「重新检测 / 查看全部事件」出口 |
+| **设置** | 7 类图标网格（外观 / 推送 / 放行 / 兼容 / 网络 / 备份 / 关于）与常用卡（外观与配色、导出配置、重启系统框架）；每类独立子页带返回；关于页用库模板展示版本、系统版本确认、上游与本分支链接 |
+
+**外观与配色**（唯一的外观子页）：顶部 `SpotlightCard` 实时预览主题、主色与胶囊；主题四段切换（跟随系统 / 浅色 / 深色 / 纯黑）与「壁纸取色」开关；主色使用 `StyleColorPicker`（HSV 面板 + 色相滑杆 + 15 个预设，选色自动退出壁纸取色）；另有「磨砂底栏」开关与「恢复默认外观」。只保留对 FCMFix 有实际作用的外观项。
+
+**检测与刷新**：状态页与时间线右上角为带文字的「重新检测」按钮（进行中显示进度环并拦截重复点击）；标题下显示「上次检测 X」；应用页下拉或右上角按钮重新扫描；页面在前台时每 60 秒静默刷新。
+
+**其他**：反馈入口用 `ActionBottomSheet`（复制结果 / 导出完整报告 / 查看日志）；模块日志、导出流程、应用选择与错误提示统一用 `StyleBottomSheet`；全新安装首次启动显示三页 `FirstRunGuide`（状态一览 / 按需放行 / 时间线与反馈），可跳过且只出现一次。中英文文案由 `L10n` 统一维护，状态色、圆角与动效跟随 ApkUiKit 主题与系统「减弱动效」设置。
 
 ---
 
@@ -427,7 +407,7 @@ allow=com.example.app
 | Android SDK | platform **37.2**（`platforms;android-37.2`）· build-tools **37.0.0** |
 | Gradle | 9.7.1（wrapper 自带） |
 | AGP / Kotlin | 9.1.0 / 2.4.20（AGP 9 内置 Kotlin，+ Compose compiler 插件） |
-| ApkUiKit | `com.github.uuapi:apkuikit` 0.12.0（JitPack，四套皮肤 / 配色 / 控件 / 弹层 / 底栏 / 选色器 / 模板） |
+| ApkUiKit | `com.github.uuapi:apkuikit` 0.12.0（JitPack，组件 / 配色 / 控件 / 弹层 / 底栏 / 选色器 / 模板） |
 | Compose / COUI | Compose BOM 2026.09.00 · Material3 1.5.0 · `io.github.itoseo:coui-material3` / `coui-icons` 17.0.1（由 ApkUiKit 传递） |
 | 配色 / 玻璃 | `com.materialkolor:material-kolor` 5.0.1 · `io.github.fletchmckee.liquid:liquid-android` 1.1.1 |
 | libxposed | `api` 102.0.0（compileOnly）· `interface`/`service` 101.0.0 |

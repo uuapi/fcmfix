@@ -7,7 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row as LayoutRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -49,6 +49,7 @@ import com.uuapi.apkuikit.theme.styleSurface
 import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.data.IconSource
 import com.uuapi.fcmfix.ui.model.Row
+import com.uuapi.fcmfix.ui.model.SummaryTile
 import com.uuapi.fcmfix.ui.theme.levelColor
 import com.uuapi.fcmfix.ui.theme.toStatusLevel
 import com.uuapi.fcmfix.util.L10n
@@ -70,11 +71,6 @@ fun freshnessText(time: Long): String {
     }
 }
 
-val CardShape = RoundedCornerShape(28.dp)
-
-/** Bento 瓦片圆角。 */
-val TileShape = RoundedCornerShape(24.dp)
-
 fun levelIcon(level: Level): Int = when (level) {
     Level.OK -> R.drawable.ic_level_ok
     Level.WARN -> R.drawable.ic_level_warn
@@ -83,7 +79,7 @@ fun levelIcon(level: Level): Int = when (level) {
     Level.INFO -> R.drawable.ic_level_info
 }
 
-/** The check result as a skin-aware icon in a tinted disc. */
+/** The self-check result as a skin-aware icon in a tinted disc. */
 @Composable
 fun LevelIcon(level: Level, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     val color = levelColor(level)
@@ -102,11 +98,7 @@ fun LevelIcon(level: Level, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     }
 }
 
-/**
- * Top-bar "重新检测" action: a labelled pill instead of a bare icon, so it is obvious what the
- * button does. Delegates to ApkUiKit's skin-aware [StyleButton]; the loading state shows the
- * kit's spinner and blocks repeat taps.
- */
+/** Top-bar "重新检测" action: a labelled pill with a loading state that blocks repeat taps. */
 @Composable
 fun RecheckButton(
     refreshing: Boolean,
@@ -181,10 +173,7 @@ fun levelTagText(level: Level): String = when (level) {
     Level.INFO -> L10n.t("说明")
 }
 
-/**
- * FCMFix-facing semantic tag: maps the app's [Level] onto ApkUiKit's status level and renders
- * the library tag, so tag typography, tinting and motion stay consistent across all four skins.
- */
+/** FCMFix-facing semantic tag rendered by ApkUiKit's skin-aware StatusTag. */
 @Composable
 fun StatusTag(text: String, level: Level, modifier: Modifier = Modifier) {
     com.uuapi.apkuikit.StatusTag(
@@ -224,26 +213,23 @@ fun Modifier.groupItem(index: Int, count: Int, color: Color): Modifier {
 }
 
 /**
- * Bento dashboard tile: a status-tinted surface with level icon, morphing value and optional
- * navigation chevron. When [onClick] is non-null the whole tile is interactive.
+ * Compact dashboard tile: status-tinted surface with a small level icon, label, morphing value,
+ * optional detail line and an optional chevron when tappable.
  */
 @Composable
-fun BentoTile(
-    label: String,
-    value: String,
-    detail: String?,
-    level: Level,
-    onClick: (() -> Unit)?,
+fun MetricTile(
+    tile: SummaryTile,
     modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
 ) {
     val style = LocalApkUiStyle.current
     val shape = styleShapeTile(style)
-    val tint = levelColor(level).copy(alpha = if (style == ApkUiStyle.MATERIAL) 0.10f else 0.12f)
+    val tint = levelColor(tile.level).copy(alpha = if (style == ApkUiStyle.MATERIAL) 0.10f else 0.12f)
     val container = tint.compositeOver(MaterialTheme.colorScheme.surfaceBright)
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier
-            .heightIn(min = 116.dp)
+            .heightIn(min = 108.dp)
             .styleSurface(shape = shape, containerColor = container, style = style)
             .then(
                 if (onClick != null) {
@@ -255,25 +241,34 @@ fun BentoTile(
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {
         Column {
-            LayoutRow(verticalAlignment = Alignment.CenterVertically) {
-                LevelIcon(level, size = 22.dp)
-                Spacer(Modifier.width(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LevelIcon(tile.level, size = 20.dp)
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
+                    tile.label,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                if (onClick != null) {
+                    StyleIcon(
+                        icon = R.drawable.ic_chevron_right,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
             Spacer(Modifier.height(8.dp))
             MorphDigits(
-                value = value,
-                style = MaterialTheme.typography.titleMedium,
+                value = tile.value,
+                style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.SemiBold,
             )
-            detail?.let {
+            tile.detail?.let {
                 Spacer(Modifier.height(4.dp))
                 Text(
                     it,
@@ -283,14 +278,6 @@ fun BentoTile(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        if (onClick != null) {
-            StyleIcon(
-                icon = R.drawable.ic_chevron_right,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.align(Alignment.BottomEnd).size(16.dp),
-            )
         }
     }
 }

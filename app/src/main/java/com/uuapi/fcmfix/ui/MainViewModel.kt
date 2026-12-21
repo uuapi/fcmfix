@@ -33,13 +33,7 @@ import com.uuapi.fcmfix.ui.data.StandbyFix
 import com.uuapi.fcmfix.ui.data.StatusQuery
 import com.uuapi.fcmfix.ui.data.StyleStore
 import com.uuapi.fcmfix.ui.theme.AppearanceSettings
-import com.uuapi.fcmfix.ui.theme.HomeDisplaySettings
 import com.uuapi.apkuikit.theme.ColorMode
-import com.uuapi.apkuikit.theme.ColorSpecOption
-import com.uuapi.apkuikit.theme.ContrastOption
-import com.uuapi.fcmfix.ui.theme.HomeLayout
-import com.uuapi.apkuikit.theme.PaletteStyleOption
-import com.uuapi.apkuikit.theme.ApkUiStyle
 import com.uuapi.fcmfix.util.ConfigBackup
 import com.uuapi.fcmfix.ui.data.TileStore
 import com.uuapi.fcmfix.ui.model.HostsState
@@ -677,45 +671,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         mutableAppearance.value = settings
     }
 
-    override fun setUiStyle(style: ApkUiStyle) {
-        updateAppearance(mutableAppearance.value.copy(uiStyle = style))
-        message(L10n.f("界面风格已切换为「%s」", style.label))
-    }
-
-    override fun setHomeLayout(layout: HomeLayout) {
-        updateAppearance(mutableAppearance.value.copy(homeLayout = layout))
-        message(L10n.f("首页布局已切换为「%s」", layout.label))
-    }
-
     override fun setColorMode(mode: ColorMode) {
         updateAppearance(mutableAppearance.value.copy(colorMode = mode))
-        message(L10n.f("配色模式：%s", L10n.t(mode.label)))
     }
 
     override fun setKeyColor(argb: Int) {
         updateAppearance(mutableAppearance.value.copy(keyColor = argb))
     }
 
-    override fun setPaletteStyle(style: PaletteStyleOption) {
-        updateAppearance(mutableAppearance.value.copy(paletteStyle = style))
-        message(L10n.f("调色板样式：%s", style.label))
-    }
-
-    override fun setColorSpec(spec: ColorSpecOption) {
-        updateAppearance(mutableAppearance.value.copy(colorSpec = spec))
-    }
-
-    override fun setContrast(contrast: ContrastOption) {
-        updateAppearance(mutableAppearance.value.copy(contrast = contrast))
-        message(L10n.f("对比度：%s", contrast.label))
-    }
-
     override fun setGlassBar(enabled: Boolean) {
         updateAppearance(mutableAppearance.value.copy(glassBar = enabled))
-    }
-
-    override fun setHomeDisplay(display: HomeDisplaySettings) {
-        updateAppearance(mutableAppearance.value.copy(homeDisplay = display))
     }
 
     override fun resetAppearance() {

@@ -1,46 +1,22 @@
 package com.uuapi.fcmfix.ui
 
-import com.uuapi.apkuikit.*
-
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,25 +26,41 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.uuapi.apkuikit.ApkUiNotice
+import com.uuapi.apkuikit.ApkUiPullRefresh
+import com.uuapi.apkuikit.EmptyState
+import com.uuapi.apkuikit.GroupCard
+import com.uuapi.apkuikit.ListRow
+import com.uuapi.apkuikit.NoteText
+import com.uuapi.apkuikit.NoticeTone
+import com.uuapi.apkuikit.PageColumn
+import com.uuapi.apkuikit.Pill
+import com.uuapi.apkuikit.RowDivider
+import com.uuapi.apkuikit.RowSummary
+import com.uuapi.apkuikit.RowTitle
+import com.uuapi.apkuikit.SectionHeader
+import com.uuapi.apkuikit.SegmentedTabs
+import com.uuapi.apkuikit.SkeletonList
+import com.uuapi.apkuikit.StyleBottomSheet
+import com.uuapi.apkuikit.StyleButton
+import com.uuapi.apkuikit.StyleRowIcon
+import com.uuapi.apkuikit.StyleSearchField
+import com.uuapi.apkuikit.StyleSwitch
+import com.uuapi.apkuikit.theme.ApkUiStyle
+import com.uuapi.apkuikit.theme.LocalApkUiStyle
 import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.data.InstalledApp
 import com.uuapi.fcmfix.ui.data.ModuleConnection
 import com.uuapi.fcmfix.ui.model.AppCheck
 import com.uuapi.fcmfix.ui.model.AppVerdict
 import com.uuapi.fcmfix.ui.theme.levelColor
-import com.uuapi.apkuikit.theme.ApkUiStyle
-import com.uuapi.apkuikit.theme.LocalApkUiStyle
+import com.uuapi.fcmfix.util.L10n
 import com.uuapi.fcmfix.util.SelfCheck.Level
 import java.util.Locale
-import com.uuapi.fcmfix.util.L10n
 
 /** An installed app with its allow state and, once allowed, what system_server reports for it. */
 data class AppItem(
@@ -128,29 +120,22 @@ fun latencyText(millis: Long): String = when {
     else -> String.format(L10n.t("%.1f 分钟"), millis / 60_000.0)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: Modifier = Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
-    var searching by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(AppFilter.ALL) }
     val items = remember(state.apps, state.config, state.report, state.appCheckPending) { appItems(state) }
     val shown = remember(items, query, filter) { items.filter { filter.matches(it) && it.matches(query) } }
     val editable = state.config != null
-    val focus = remember { FocusRequester() }
     val listState = rememberLazyListState()
     val notifyOff = remember(items) { items.filter { it.allowed && it.check?.notify == 0 } }
-    // FinaSU's ScrollToTopOnChange: a new filter or query always starts from the first result.
     LaunchedEffect(query, filter) { listState.scrollToItem(0) }
     val subtitle = when {
         state.apps == null -> L10n.t("正在读取应用列表…")
         else -> buildString {
             append(L10n.f("已放行 %s / 共 %s 个", items.count { it.allowed }, items.size))
-            if (query.isBlank()) {
-                append(L10n.f(" · 含 FCM %s 个", items.count { it.app.includeFcm }))
-                val attention = items.count { it.attention }
-                if (attention > 0) append(L10n.f(" · %s 个需处理", attention))
-            }
+            val attention = items.count { it.attention }
+            if (attention > 0) append(L10n.f(" · %s 个需处理", attention))
         }
     }
 
@@ -160,39 +145,17 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
         actions.message(L10n.f("已请求开启 %s 个应用的通知，稍后自动刷新", notifyOff.size))
     }
 
-    BackHandler(searching) {
-        searching = false
-        query = ""
-    }
     TabScaffold(
-        title = {
-            if (searching) {
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                StyleSearchField(
-                    query = query,
-                    onQueryChange = { query = it },
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    placeholder = L10n.t("搜索应用名称或包名"),
-                )
-            } else {
-                TopBarTitle(L10n.t("应用"), subtitle)
-            }
-        },
+        title = L10n.t("应用"),
+        subtitle = subtitle,
         modifier = modifier,
-        scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(),
-        navigationIcon = {
-            if (searching) {
-                IconButton(onClick = {
-                    searching = false
-                    query = ""
-                }) { Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = L10n.t("关闭搜索")) }
-            }
-        },
         actions = {
-            if (!searching) {
-                IconButton(onClick = { searching = true }) {
-                    Icon(painterResource(R.drawable.ic_search), contentDescription = L10n.t("搜索应用名称或包名"))
-                }
+            IconButton(onClick = actions::scanApps, enabled = !state.scanning) {
+                Icon(
+                    painterResource(R.drawable.ic_refresh),
+                    contentDescription = L10n.t("重新扫描应用"),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
     ) { padding ->
@@ -202,6 +165,14 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
             PageColumn(Modifier.fillMaxSize(), state = listState) {
+                item {
+                    StyleSearchField(
+                        query = query,
+                        onQueryChange = { query = it },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        placeholder = L10n.t("搜索应用名称或包名"),
+                    )
+                }
                 item {
                     AutoAllowCard(
                         checked = state.config?.autoAllowFcm == true,
@@ -213,7 +184,7 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                     item {
                         ApkUiNotice(
                             title = L10n.f("%s 个已放行应用的通知被关闭", notifyOff.size),
-                            message = L10n.t("推送能到达，但系统不会弹出通知；点此一键开启这些应用的通知权限"),
+                            message = L10n.t("推送能到达，但系统不会弹出通知"),
                             tone = NoticeTone.WARNING,
                             actionLabel = L10n.t("一键开启"),
                             onAction = { enableAllOffNotifications() },
@@ -222,31 +193,32 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                     }
                 }
                 item {
-                    FilterRow(filter, items) { filter = it }
+                    SegmentedTabs(
+                        options = AppFilter.entries.map { it.label },
+                        selectedIndex = filter.ordinal,
+                        onSelect = { filter = AppFilter.entries[it] },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                 }
                 if (query.isNotBlank() || filter != AppFilter.ALL) {
                     item {
                         Text(
                             if (query.isNotBlank()) L10n.f("搜索「%s」· 显示 %s 个应用", query, shown.size)
                             else L10n.f("%s · 显示 %s 个应用", filter.label, shown.size),
-                            Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 2.dp),
+                            Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
                 when {
-                    state.apps == null -> item {
-                        Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
-                        }
-                    }
+                    state.apps == null -> item { SkeletonList(rows = 6) }
                     shown.isEmpty() -> item {
                         when {
                             query.isNotBlank() -> EmptyState(
                                 icon = R.drawable.ic_search,
                                 title = L10n.t("没有找到匹配的应用"),
-                                description = L10n.f("没有名称或包名包含「%s」的应用。试试更短的关键词，或清除搜索条件。", query),
+                                description = L10n.t("换个关键词试试。"),
                                 actionLabel = L10n.t("清除搜索条件"),
                                 onAction = { query = "" },
                             )
@@ -260,12 +232,12 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                             filter == AppFilter.ALLOWED -> EmptyState(
                                 icon = R.drawable.ic_select_all,
                                 title = L10n.t("还没有放行任何应用"),
-                                description = L10n.t("打开应用右侧的开关即可放行；包含 FCM 的应用也可以开启自动放行。"),
+                                description = L10n.t("打开右侧开关即可放行。"),
                             )
                             filter == AppFilter.FCM -> EmptyState(
                                 icon = R.drawable.ic_nav_apps,
                                 title = L10n.t("没有包含 FCM 的应用"),
-                                description = L10n.t("这台设备上没有检测到带 FCM 组件的应用。"),
+                                description = L10n.t("设备上没有带 FCM 组件的应用。"),
                             )
                             else -> EmptyState(
                                 icon = R.drawable.ic_nav_apps,
@@ -298,29 +270,11 @@ private fun AutoAllowCard(checked: Boolean, enabled: Boolean, onChange: (Boolean
     GroupCard(Modifier.padding(top = 8.dp)) {
         ListRow(
             headline = { RowTitle(L10n.t("自动放行包含 FCM 的应用")) },
-            supporting = { RowSummary(L10n.t("开启后，新安装的 FCM 应用也会自动放行；在列表中手动关闭的应用会被排除")) },
+            supporting = { RowSummary(L10n.t("新安装的 FCM 应用自动放行；手动关闭的应用会被排除")) },
             trailing = { StyleSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
             onClick = { onChange(!checked) },
             enabled = enabled,
         )
-    }
-}
-
-@Composable
-private fun FilterRow(selected: AppFilter, items: List<AppItem>, onSelect: (AppFilter) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        for (filter in AppFilter.entries) {
-            val count = items.count { filter.matches(it) }
-            if (filter == AppFilter.ATTENTION && count == 0) continue
-            StyleChip(
-                text = if (items.isEmpty()) filter.label else "${filter.label} $count",
-                selected = filter == selected,
-                onClick = { onSelect(filter) },
-            )
-        }
     }
 }
 
@@ -369,8 +323,6 @@ fun AppRowItem(item: AppItem, enabled: Boolean, onToggle: (Boolean) -> Unit, onC
 @Composable
 fun AppDetailSheet(item: AppItem, state: AppUiState, actions: AppActions, nav: Navigation, onDismiss: () -> Unit) {
     val style = LocalApkUiStyle.current
-    // StyleBottomSheet scrolls its body on COUI / Material; the Miuix and Mochi native sheet
-    // hosts use their own layout, so keep the detail body scrollable there instead.
     val detailModifier = if (style == ApkUiStyle.MIUIX || style == ApkUiStyle.MOCHI) {
         Modifier.verticalScroll(rememberScrollState())
     } else {
@@ -463,7 +415,6 @@ fun AppDetailContent(
         }
         val check = item.check
         val verdict = item.verdict
-        // The bulk answer stops at a time budget, so ask for this one app when it is missing.
         if (check == null && item.allowed) {
             LaunchedEffect(item.app.packageName) { onLoadCheck() }
         }
@@ -476,7 +427,7 @@ fun AppDetailContent(
                     DetailRow(
                         Level.WARN, L10n.t("被静音的渠道"),
                         check.mutedChannels.joinToString(L10n.t("、")),
-                        L10n.t("这些通知渠道被设为「静音」，应用发了通知也不会响。到系统设置 → 应用 → 通知 → 对应渠道里改回"),
+                        L10n.t("这些渠道被设为静音，应用发了通知也不会响"),
                     )
                 }
                 verdict.bucket?.let {
@@ -489,12 +440,12 @@ fun AppDetailContent(
                     if (check.lastPush == 0L) L10n.t("还没有收到推送")
                     else pushText(check.lastPush) + L10n.f(" · 共 %s 次 · 发通知 %s 次", check.pushCount, check.notifyCount) +
                         (if (check.latency >= 0) L10n.f(" · 平均 %s 弹出", latencyText(check.latency)) else "") +
-                        (if (check.dataCount > 0) L10n.f(" · 其中静默数据 %s 条", check.dataCount) else ""),
+                        (if (check.dataCount > 0) L10n.f(" · 静默数据 %s 条", check.dataCount) else ""),
                     when {
                         check.pushCount - check.dataCount > 0 && check.notifyCount == 0L ->
-                            L10n.t("通知型推送已到达但应用没有发过通知：通知权限、通知类别，或应用本身没做通知")
+                            L10n.t("通知型推送已到达但应用没有发通知")
                         check.lastPush == 0L && check.dataCount > 0 ->
-                            L10n.f("开机以来只收到 %s 条静默数据消息（仅后台同步，不弹通知属正常）", check.dataCount)
+                            L10n.f("开机以来只收到 %s 条静默数据消息，不弹通知属正常", check.dataCount)
                         else -> null
                     },
                 )
@@ -509,13 +460,12 @@ fun AppDetailContent(
                     null,
                 )
             }
-            NoteText(L10n.t("“收到推送”统计所有交给应用的 FCM 投递；静默数据消息只做后台同步，不弹通知属于正常，单独标出且不会告警"))
         } else {
             NoteText(
                 when {
-                    !item.allowed -> L10n.t("放行后，这里会显示通知状态和推送记录")
-                    item.pending -> L10n.t("正在向系统框架查询这个应用…")
-                    else -> L10n.t("系统框架暂时没有返回这个应用的状态；请到「状态」页点右上角「重新检测」后再试")
+                    !item.allowed -> L10n.t("放行后显示通知状态与推送记录。")
+                    item.pending -> L10n.t("正在查询…")
+                    else -> L10n.t("系统框架暂时没有返回状态，请重新检测后再试。")
                 },
                 Modifier.padding(top = 8.dp),
             )
@@ -544,10 +494,10 @@ fun AppDetailContent(
 }
 
 private fun allowSummary(item: AppItem): String = when {
-    item.auto -> L10n.t("由“自动放行包含 FCM 的应用”放行，关闭后会被排除")
-    item.allowed -> L10n.t("收到推送时，模块会唤醒并放行这个应用")
-    item.app.includeFcm -> L10n.t("放行后，收到推送时模块会唤醒这个应用")
-    else -> L10n.t("没有检测到 FCM 组件，放行通常没有作用")
+    item.auto -> L10n.t("由自动放行开启，关闭后会被排除")
+    item.allowed -> L10n.t("收到推送时由模块唤醒并放行")
+    item.app.includeFcm -> L10n.t("放行后推送到达时会唤醒应用")
+    else -> L10n.t("未检测到 FCM 组件，放行通常无效")
 }
 
 @Composable

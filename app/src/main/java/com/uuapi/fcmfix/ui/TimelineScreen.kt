@@ -1,12 +1,10 @@
 package com.uuapi.fcmfix.ui
 
-import com.uuapi.apkuikit.*
-
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,17 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,16 +30,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.uuapi.apkuikit.ApkUiPullRefresh
+import com.uuapi.apkuikit.EmptyState
+import com.uuapi.apkuikit.GroupCard
+import com.uuapi.apkuikit.NoteText
+import com.uuapi.apkuikit.PageColumn
+import com.uuapi.apkuikit.SkeletonList
+import com.uuapi.apkuikit.StyleChip
+import com.uuapi.apkuikit.StyleIcon
+import com.uuapi.apkuikit.WaveChart
 import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.model.Page
 import com.uuapi.fcmfix.ui.model.Row
 import com.uuapi.fcmfix.ui.model.RowKind
 import com.uuapi.fcmfix.ui.theme.eventColor
-import com.uuapi.fcmfix.util.SelfCheck.EventKind
 import com.uuapi.fcmfix.util.L10n
+import com.uuapi.fcmfix.util.SelfCheck.EventKind
 
 enum class EventFilter(val label: String, val kinds: Set<EventKind>) {
     ALL(L10n.t("全部"), emptySet()),
@@ -57,14 +59,14 @@ enum class EventFilter(val label: String, val kinds: Set<EventKind>) {
     DEVICE(L10n.t("亮灭屏与 Doze"), setOf(EventKind.SCREEN, EventKind.DOZE)),
     PUSH(L10n.t("推送"), setOf(EventKind.PUSH));
 
-    /** Uncategorised (OTHER) events stay visible under every filter, as they did before. */
+    /** Uncategorised (OTHER) events stay visible under every filter. */
     fun matches(kind: EventKind?): Boolean =
         kinds.isEmpty() || kind == null || kind == EventKind.OTHER || kind in kinds
 }
 
 data class TimelineDay(val label: String, val events: List<Row>)
 
-/** The EVENTS rows as notes above, one group per day, and the ring-overflow notes below. */
+/** The EVENTS rows grouped per day, plus notes before and after them. */
 data class Timeline(val intro: List<String>, val days: List<TimelineDay>, val notes: List<String>)
 
 fun timeline(rows: List<Row>): Timeline {
@@ -77,7 +79,6 @@ fun timeline(rows: List<Row>): Timeline {
     for (row in rows) {
         when (row.kind) {
             RowKind.SECTION -> {
-                // The first section is the page title, "最近事件"; the others are days.
                 if (!seenTitle) {
                     seenTitle = true
                     continue
@@ -95,7 +96,6 @@ fun timeline(rows: List<Row>): Timeline {
     return Timeline(intro, days, notes)
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: Modifier = Modifier) {
     var filter by rememberSaveable { mutableStateOf(EventFilter.ALL) }
@@ -113,14 +113,14 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
     val listState = rememberLazyListState()
     LaunchedEffect(filter) { listState.scrollToItem(0) }
     TabScaffold(
-        title = { TopBarTitle(L10n.t("时间线"), subtitle) },
+        title = L10n.t("时间线"),
+        subtitle = subtitle,
         modifier = modifier,
-        scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(),
         actions = {
             RecheckButton(refreshing = state.refreshing, onClick = actions::recheckStatus)
         },
     ) { padding ->
-        PullToRefreshBox(
+        ApkUiPullRefresh(
             isRefreshing = state.refreshing && !state.loading,
             onRefresh = actions::refreshStatus,
             modifier = Modifier.padding(padding).fillMaxSize(),
@@ -128,18 +128,37 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
             PageColumn(Modifier.fillMaxSize(), state = listState) {
                 if (allEvents.isNotEmpty()) {
                     item {
-                        TileCard(
-                            title = L10n.t("事件趋势"),
-                            icon = R.drawable.ic_dashboard,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp),
-                        ) {
-                            WaveChart(
-                                label = L10n.t("按小时分布 · 全天 24 小时"),
-                                value = L10n.f("%s 条", allEvents.size),
-                                samples = trend,
-                                color = MaterialTheme.colorScheme.primary,
-                                height = 64.dp,
-                            )
+                        GroupCard(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            GroupBlockColumn(Modifier.fillMaxWidth().padding(16.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    StyleIcon(
+                                        icon = R.drawable.ic_dashboard,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        L10n.t("事件趋势"),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        L10n.f("%s 条", allEvents.size),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                WaveChart(
+                                    label = L10n.t("按小时分布 · 全部记录"),
+                                    value = L10n.f("%s 条", allEvents.size),
+                                    samples = trend,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    height = 64.dp,
+                                )
+                            }
                         }
                     }
                     item {
@@ -150,27 +169,23 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                         ) {
                             for (entry in EventFilter.entries) {
                                 val count = remember(allEvents, entry) { allEvents.count { entry.matches(it.eventKind) } }
-                                FilterChip(
+                                StyleChip(
+                                    text = "${entry.label} $count",
                                     selected = filter == entry,
                                     onClick = { filter = entry },
-                                    label = { Text("${entry.label} $count") },
                                 )
                             }
                         }
                     }
                 }
                 when {
-                    state.loading -> item {
-                        Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
-                        }
-                    }
+                    state.loading -> item { SkeletonList(rows = 5) }
                     allEvents.isEmpty() -> item {
                         if (rows.isEmpty()) {
                             EmptyState(
                                 icon = R.drawable.ic_nav_timeline,
                                 title = L10n.t("暂时看不到时间线"),
-                                description = L10n.t("系统框架没有响应。请先在「状态」页确认模块已生效：LSPosed 已启用 FCMFix、作用域勾选「系统框架」，并在勾选后重启过手机。"),
+                                description = L10n.t("请确认 LSPosed 已启用 FCMFix 并勾选「系统框架」，然后重启手机。"),
                                 actionLabel = L10n.t("重新检测"),
                                 onAction = actions::recheckStatus,
                             )
@@ -178,7 +193,7 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                             EmptyState(
                                 icon = R.drawable.ic_nav_timeline,
                                 title = L10n.t("还没有事件记录"),
-                                description = L10n.t("亮灭屏、深度 Doze、网络切换、FCM 连接与推送事件会自动记录在这里。"),
+                                description = L10n.t("连接、网络、亮灭屏与推送事件会自动记录在这里。"),
                             )
                         }
                     }
@@ -186,7 +201,7 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
                         EmptyState(
                             icon = R.drawable.ic_nav_timeline,
                             title = L10n.f("「%s」下没有事件", filter.label),
-                            description = L10n.t("换个类型看看，或选择「全部」查看当天所有记录。"),
+                            description = L10n.t("换个类型，或查看全部事件。"),
                             actionLabel = L10n.t("查看全部事件"),
                             onAction = { filter = EventFilter.ALL },
                         )
@@ -210,8 +225,8 @@ fun TimelineTab(state: AppUiState, actions: AppActions, nav: Navigation, modifie
 @Composable
 private fun DayHeader(label: String, count: Int) {
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(start = 28.dp, end = 28.dp, top = 16.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth()
+            .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -243,7 +258,6 @@ private fun EventItem(row: Row, index: Int, count: Int) {
             .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 时间轴：圆点上下由连接线串起当天的事件
         Box(Modifier.width(20.dp).fillMaxHeight()) {
             val rail = MaterialTheme.colorScheme.outlineVariant
             if (index > 0) {
@@ -261,6 +275,7 @@ private fun EventItem(row: Row, index: Int, count: Int) {
             style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.width(12.dp))
         Text(row.detail, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = textColor)
