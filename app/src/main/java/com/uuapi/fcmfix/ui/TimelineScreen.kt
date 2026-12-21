@@ -1,6 +1,6 @@
 package com.uuapi.fcmfix.ui
 
-import com.uuapi.uikit.*
+import com.uuapi.apkuikit.*
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background

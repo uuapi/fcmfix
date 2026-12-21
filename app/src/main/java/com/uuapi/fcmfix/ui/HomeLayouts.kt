@@ -1,6 +1,6 @@
 package com.uuapi.fcmfix.ui
 
-import com.uuapi.uikit.*
+import com.uuapi.apkuikit.*
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -53,13 +53,13 @@ import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.model.Page
 import com.uuapi.fcmfix.ui.model.Summary
 import com.uuapi.fcmfix.ui.model.SummaryTile
-import com.uuapi.uikit.theme.LocalUiStyle
-import com.uuapi.uikit.theme.UiStyle
+import com.uuapi.apkuikit.theme.LocalApkUiStyle
+import com.uuapi.apkuikit.theme.ApkUiStyle
 import com.uuapi.fcmfix.ui.theme.levelColor
-import com.uuapi.uikit.theme.stylePress
-import com.uuapi.uikit.theme.styleShapeLg
-import com.uuapi.uikit.theme.styleShapeTile
-import com.uuapi.uikit.theme.styleSurface
+import com.uuapi.apkuikit.theme.stylePress
+import com.uuapi.apkuikit.theme.styleShapeLg
+import com.uuapi.apkuikit.theme.styleShapeTile
+import com.uuapi.apkuikit.theme.styleSurface
 import com.uuapi.fcmfix.util.SelfCheck.Level
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -194,7 +194,7 @@ fun HomeHeroCard(
     loading: Boolean = false,
     facts: List<Pair<String, String>> = emptyList(),
 ) {
-    val style = LocalUiStyle.current
+    val style = LocalApkUiStyle.current
     val level = summary?.level ?: Level.UNKNOWN
     val tint = levelColor(level).copy(alpha = if (summary == null) 0f else 0.12f)
     Box(
@@ -276,7 +276,7 @@ fun CountCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
-    val style = LocalUiStyle.current
+    val style = LocalApkUiStyle.current
     val shape = styleShapeTile(style)
     val tint = levelColor(tile.level).copy(alpha = 0.10f)
     val container = tint.compositeOver(MaterialTheme.colorScheme.surfaceBright)
@@ -346,7 +346,7 @@ fun TileCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val style = LocalUiStyle.current
+    val style = LocalApkUiStyle.current
     val shape = styleShapeLg(style)
     val interaction = remember { MutableInteractionSource() }
     Box(
@@ -519,11 +519,11 @@ fun BentoTileGrid(
  */
 @Composable
 fun RefreshStamp(at: Long, refreshing: Boolean = false) {
-    val style = LocalUiStyle.current
+    val style = LocalApkUiStyle.current
     val time = remember(at) { SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(Date(at)) }
     Row(
         Modifier.fillMaxWidth().padding(
-            start = if (style == UiStyle.COUI) 32.dp else 28.dp,
+            start = if (style == ApkUiStyle.COUI) 32.dp else 28.dp,
             end = 28.dp,
             top = 2.dp,
             bottom = 8.dp,
@@ -761,7 +761,7 @@ fun GridHomeContent(
 
 @Composable
 private fun SummaryPlaceholder(modifier: Modifier = Modifier) {
-    val style = LocalUiStyle.current
+    val style = LocalApkUiStyle.current
     Box(
         modifier.styleSurface(
             shape = styleShapeTile(style),
@@ -774,7 +774,7 @@ private fun SummaryPlaceholder(modifier: Modifier = Modifier) {
 /** Grid hero tile: level icon in the top corner, verdict pinned to the bottom edge. */
 @Composable
 private fun GridStatusCard(summary: Summary?, loading: Boolean, modifier: Modifier = Modifier) {
-    val style = LocalUiStyle.current
+    val style = LocalApkUiStyle.current
     val shape = styleShapeLg(style)
     val level = summary?.level ?: Level.UNKNOWN
     val tint = levelColor(level).copy(alpha = if (summary == null) 0f else 0.12f)

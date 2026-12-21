@@ -34,12 +34,12 @@ import com.uuapi.fcmfix.ui.data.StatusQuery
 import com.uuapi.fcmfix.ui.data.StyleStore
 import com.uuapi.fcmfix.ui.theme.AppearanceSettings
 import com.uuapi.fcmfix.ui.theme.HomeDisplaySettings
-import com.uuapi.uikit.theme.ColorMode
-import com.uuapi.uikit.theme.ColorSpecOption
-import com.uuapi.uikit.theme.ContrastOption
+import com.uuapi.apkuikit.theme.ColorMode
+import com.uuapi.apkuikit.theme.ColorSpecOption
+import com.uuapi.apkuikit.theme.ContrastOption
 import com.uuapi.fcmfix.ui.theme.HomeLayout
-import com.uuapi.uikit.theme.PaletteStyleOption
-import com.uuapi.uikit.theme.UiStyle
+import com.uuapi.apkuikit.theme.PaletteStyleOption
+import com.uuapi.apkuikit.theme.ApkUiStyle
 import com.uuapi.fcmfix.util.ConfigBackup
 import com.uuapi.fcmfix.ui.data.TileStore
 import com.uuapi.fcmfix.ui.model.HostsState
@@ -677,7 +677,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         mutableAppearance.value = settings
     }
 
-    override fun setUiStyle(style: UiStyle) {
+    override fun setUiStyle(style: ApkUiStyle) {
         updateAppearance(mutableAppearance.value.copy(uiStyle = style))
         message(L10n.f("界面风格已切换为「%s」", style.label))
     }

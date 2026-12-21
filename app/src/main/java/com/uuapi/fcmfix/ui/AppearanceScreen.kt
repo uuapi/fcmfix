@@ -1,6 +1,6 @@
 package com.uuapi.fcmfix.ui
 
-import com.uuapi.uikit.*
+import com.uuapi.apkuikit.*
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -40,6 +41,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
@@ -47,14 +49,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.uuapi.fcmfix.R
-import com.uuapi.uikit.theme.ColorMode
-import com.uuapi.uikit.theme.ColorSpecOption
-import com.uuapi.uikit.theme.ContrastOption
+import com.uuapi.apkuikit.theme.ColorMode
+import com.uuapi.apkuikit.theme.ColorSpecOption
+import com.uuapi.apkuikit.theme.ContrastOption
 import com.uuapi.fcmfix.ui.theme.HomeLayout
-import com.uuapi.uikit.theme.KeyColor
-import com.uuapi.uikit.theme.KeyColors
-import com.uuapi.uikit.theme.PaletteStyleOption
-import com.uuapi.uikit.theme.UiStyle
+import com.uuapi.apkuikit.theme.KeyColor
+import com.uuapi.apkuikit.theme.KeyColors
+import com.uuapi.apkuikit.theme.PaletteStyleOption
+import com.uuapi.apkuikit.theme.ApkUiStyle
 import com.uuapi.fcmfix.util.L10n
 
 /**
@@ -89,17 +91,17 @@ fun AppearanceScreen(
             item { SectionHeader(L10n.t("皮肤与首页")) }
             item {
                 GroupCard {
-                    DropdownRow(
+                    FolkDropdownRow(
                         title = L10n.t("皮肤"),
                         value = appearance.uiStyle.label,
                         summary = L10n.t(appearance.uiStyle.description),
                         icon = R.drawable.ic_palette,
-                        options = UiStyle.entries.map { it.label },
+                        options = ApkUiStyle.entries.map { it.label },
                         selectedIndex = appearance.uiStyle.ordinal,
-                        onSelect = { actions.setUiStyle(UiStyle.entries[it]) },
+                        onSelect = { actions.setUiStyle(ApkUiStyle.entries[it]) },
                     )
                     RowDivider()
-                    DropdownRow(
+                    FolkDropdownRow(
                         title = L10n.t("首页布局"),
                         value = appearance.homeLayout.label,
                         summary = appearance.homeLayout.description,
@@ -122,25 +124,25 @@ fun AppearanceScreen(
             item {
                 val display = appearance.homeDisplay
                 GroupCard {
-                    AppearanceSwitchRow(
+                    SettingsSwitchRow(
                         R.drawable.ic_dashboard, L10n.t("指标与连接概览"),
                         L10n.t("显示首页的计数瓦片、连接与系统框架概览；关闭后保留结论卡与检查详情"),
                         display.showMetrics,
                     ) { actions.setHomeDisplay(display.copy(showMetrics = it)) }
                     RowDivider()
-                    AppearanceSwitchRow(
+                    SettingsSwitchRow(
                         R.drawable.ic_guide, L10n.t("分组检查详情"),
                         L10n.t("显示模块 / Hook / 配置同步等分组检查项；关闭后首页更简洁"),
                         display.showChecks,
                     ) { actions.setHomeDisplay(display.copy(showChecks = it)) }
                     RowDivider()
-                    AppearanceSwitchRow(
+                    SettingsSwitchRow(
                         R.drawable.ic_refresh, L10n.t("检测时间说明"),
                         L10n.t("显示上次检测时间与每 60 秒自动检测的说明"),
                         display.showStamp,
                     ) { actions.setHomeDisplay(display.copy(showStamp = it)) }
                     RowDivider()
-                    AppearanceSwitchRow(
+                    SettingsSwitchRow(
                         R.drawable.ic_report, L10n.t("反馈与日志入口"),
                         L10n.t("显示复制结果、导出完整报告与查看模块日志入口"),
                         display.showFeedback,
@@ -152,7 +154,7 @@ fun AppearanceScreen(
             item { SectionHeader(L10n.t("配色方案")) }
             item {
                 GroupCard {
-                    DropdownRow(
+                    FolkDropdownRow(
                         title = L10n.t("配色模式"),
                         value = L10n.t(appearance.colorMode.label),
                         summary = colorModeSummary(appearance.colorMode),
@@ -168,31 +170,38 @@ fun AppearanceScreen(
                         supporting = {
                             RowSummary(
                                 if (appearance.colorMode.monet) {
-                                    L10n.t("当前为壁纸取色模式，主色仅在非壁纸模式（跟随系统 / 浅色 / 深色 / AMOLED 纯黑）下生效")
+                                    L10n.t("当前为壁纸取色模式，主色仅在非壁纸模式（跟随系统 / 浅色 / 深色 / AMOLED 纯黑）下生效；拖动下方选色器会自动切回主色种子模式")
                                 } else {
                                     L10n.f("当前主色：%s", KeyColors.all.firstOrNull { it.argb == appearance.keyColor }?.let { L10n.t(it.label) } ?: L10n.t("自定义"))
                                 }
                             )
                         },
                     )
-                    Column(
-                        Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    // 0.12.0 StyleColorPicker: HSV pad + hue slider + the 15 KeyColors presets.
+                    // Changing any channel sets the seed and leaves wallpaper-Monet modes so the
+                    // new seed is visible immediately instead of appearing to do nothing.
+                    GroupBlock(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            KeyColors.all.forEach { option ->
-                                KeyColorSwatch(
-                                    option = option,
-                                    selected = appearance.keyColor == option.argb,
-                                    onClick = { actions.setKeyColor(option.argb) },
-                                )
-                            }
-                        }
+                        StyleColorPicker(
+                            color = Color(appearance.keyColor),
+                            onColorChange = { picked ->
+                                val mode = appearance.colorMode
+                                val nextMode = when (mode) {
+                                    ColorMode.MONET_SYSTEM -> ColorMode.SYSTEM
+                                    ColorMode.MONET_LIGHT -> ColorMode.LIGHT
+                                    ColorMode.MONET_DARK -> ColorMode.DARK
+                                    else -> mode
+                                }
+                                if (mode.monet) actions.setColorMode(nextMode)
+                                actions.setKeyColor(picked.toArgb())
+                            },
+                        )
                     }
                     RowDivider()
-                    DropdownRow(
+                    FolkDropdownRow(
                         title = L10n.t("调色板样式"),
                         value = appearance.paletteStyle.label,
                         summary = L10n.t(appearance.paletteStyle.description),
@@ -202,7 +211,7 @@ fun AppearanceScreen(
                         onSelect = { actions.setPaletteStyle(PaletteStyleOption.entries[it]) },
                     )
                     RowDivider()
-                    DropdownRow(
+                    FolkDropdownRow(
                         title = L10n.t("颜色规格"),
                         value = appearance.colorSpec.label,
                         summary = colorSpecSummary(appearance.colorSpec, appearance.paletteStyle),
@@ -211,7 +220,7 @@ fun AppearanceScreen(
                         onSelect = { actions.setColorSpec(ColorSpecOption.entries[it]) },
                     )
                     RowDivider()
-                    DropdownRow(
+                    FolkDropdownRow(
                         title = L10n.t("对比度"),
                         value = appearance.contrast.label,
                         summary = L10n.t("对比度越高，文字与控件的明暗差越大，适合强光或视力不佳时使用"),
@@ -225,25 +234,16 @@ fun AppearanceScreen(
             item { SectionHeader(L10n.t("悬浮底栏（页面上滑自动隐藏）")) }
             item {
                 GroupCard {
-                    ListRow(
-                        leading = { StyleRowIcon(R.drawable.ic_palette) },
-                        headline = { RowTitle(L10n.t("磨砂玻璃底栏")) },
-                        supporting = {
-                            RowSummary(
-                                if (appearance.glassBar) {
-                                    L10n.t("已切换为磨砂玻璃：实时模糊与玻璃膜（Android 13+），低版本使用半透明磨砂膜")
-                                } else {
-                                    L10n.t("默认是与 FinaSU 一致的干净实底胶囊：无遮罩、无阴影；打开后切换为磨砂玻璃")
-                                }
-                            )
+                    SettingsSwitchRow(
+                        icon = R.drawable.ic_palette,
+                        title = L10n.t("磨砂玻璃底栏"),
+                        summary = if (appearance.glassBar) {
+                            L10n.t("已切换为磨砂玻璃：实时模糊与玻璃膜（Android 13+），低版本使用半透明磨砂膜")
+                        } else {
+                            L10n.t("默认是与 FinaSU 一致的干净实底胶囊：无遮罩、无阴影；打开后切换为磨砂玻璃")
                         },
-                        trailing = {
-                            StyleSwitch(
-                                checked = appearance.glassBar,
-                                onCheckedChange = actions::setGlassBar,
-                            )
-                        },
-                        onClick = { actions.setGlassBar(!appearance.glassBar) },
+                        checked = appearance.glassBar,
+                        onChange = actions::setGlassBar,
                     )
                 }
             }
@@ -254,10 +254,11 @@ fun AppearanceScreen(
             item { SectionHeader(L10n.t("其他")) }
             item {
                 GroupCard {
-                    ListRow(
-                        leading = { StyleRowIcon(R.drawable.ic_refresh) },
-                        headline = { RowTitle(L10n.t("恢复默认外观")) },
-                        supporting = { RowSummary(L10n.t("皮肤、首页布局、配色与底栏全部回到初始值")) },
+                    SettingsActionRow(
+                        icon = R.drawable.ic_refresh,
+                        title = L10n.t("恢复默认外观"),
+                        summary = L10n.t("皮肤、首页布局、配色与底栏全部回到初始值"),
+                        trailingIcon = R.drawable.ic_chevron_right,
                         onClick = actions::resetAppearance,
                     )
                 }
@@ -265,54 +266,6 @@ fun AppearanceScreen(
             item { Spacer(Modifier.size(8.dp)) }
         }
     }
-}
-
-/**
- * FinaSU's `SegmentedDropdownItem` in our skin-aware row: title + summary on the left, the current
- * value in primary on the trailing side, tap opens a menu with the options and a check mark.
- */
-@Composable
-private fun DropdownRow(
-    title: String,
-    value: String,
-    options: List<String>,
-    selectedIndex: Int,
-    onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    summary: String? = null,
-    icon: Int? = null,
-    leading: (@Composable () -> Unit)? = null,
-    leadingSize: Dp = 24.dp,
-) {
-    FolkDropdownRow(
-        title = title,
-        value = value,
-        options = options,
-        selectedIndex = selectedIndex,
-        onSelect = onSelect,
-        modifier = modifier,
-        summary = summary,
-        icon = icon,
-        leading = leading,
-        leadingSize = leadingSize,
-    )
-}
-
-@Composable
-private fun AppearanceSwitchRow(
-    icon: Int,
-    title: String,
-    summary: String,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    ListRow(
-        leading = { StyleRowIcon(icon) },
-        headline = { RowTitle(title) },
-        supporting = { RowSummary(summary) },
-        trailing = { StyleSwitch(checked = checked, onCheckedChange = onChange) },
-        onClick = { onChange(!checked) },
-    )
 }
 
 private fun colorModeSummary(mode: ColorMode): String = when (mode) {
@@ -331,31 +284,6 @@ private fun colorSpecSummary(spec: ColorSpecOption, style: PaletteStyleOption): 
     } else {
         L10n.t(spec.description)
     }
-
-/** A seed colour swatch with a selection ring. */
-@Composable
-private fun KeyColorSwatch(option: KeyColor, selected: Boolean, onClick: () -> Unit) {
-    val ring = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent
-    Box(
-        Modifier
-            .size(44.dp)
-            .border(2.dp, ring, CircleShape)
-            .padding(4.dp)
-            .clip(CircleShape)
-            .background(option.color)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (selected) {
-            Box(
-                Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.9f)),
-            )
-        }
-    }
-}
 
 /** Schematic miniature of a home layout (FinaSU's layout previews), drawn with rounded blocks. */
 @Composable

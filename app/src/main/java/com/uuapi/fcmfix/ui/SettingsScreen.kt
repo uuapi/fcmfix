@@ -1,12 +1,17 @@
 package com.uuapi.fcmfix.ui
 
-import com.uuapi.uikit.*
+import com.uuapi.apkuikit.*
 
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.AlertDialog
@@ -21,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -164,68 +170,80 @@ fun SettingsScreen(
         }
     }
 
-    if (confirmRestart) {
-        AlertDialog(
-            onDismissRequest = { confirmRestart = false },
-            title = { Text(L10n.t("重启系统框架？")) },
-            text = { Text(L10n.t("会短暂黑屏并重启系统界面（约 30 秒），已打开的应用会被关闭，但不会重启整机。")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmRestart = false
-                    actions.restartSystemServer()
-                }) { Text(L10n.t("重启")) }
+    // Skin-aware ApkUiKit confirmation dialogs replace Material-only AlertDialogs so destructive
+    // actions keep the active skin's shape, typography, motion and error colour.
+    ConfirmDialog(
+        visible = confirmRestart,
+        title = L10n.t("重启系统框架？"),
+        message = L10n.t("会短暂黑屏并重启系统界面（约 30 秒），已打开的应用会被关闭，但不会重启整机。"),
+        confirmLabel = L10n.t("重启"),
+        dismissLabel = L10n.t("取消"),
+        destructive = true,
+        onConfirm = {
+            confirmRestart = false
+            actions.restartSystemServer()
+        },
+        onDismiss = { confirmRestart = false },
+    )
+    ConfirmDialog(
+        visible = confirmClearAll,
+        title = L10n.t("清除全部放行？"),
+        message = L10n.t("将取消所有手动放行，并关闭自动放行。之后只有系统原本的启动策略生效。"),
+        confirmLabel = L10n.t("清除"),
+        dismissLabel = L10n.t("取消"),
+        destructive = true,
+        onConfirm = {
+            confirmClearAll = false
+            actions.clearAllowed()
+        },
+        onDismiss = { confirmClearAll = false },
+    )
+    if (confirmAllowAll && fcmApps != null) {
+        ConfirmDialog(
+            visible = true,
+            title = L10n.t("放行所有包含 FCM 的应用？"),
+            message = L10n.f("将放行 %s 个应用。之后安装的应用需要再手动放行，或开启“自动放行包含 FCM 的应用”。", fcmApps.size),
+            confirmLabel = L10n.t("放行"),
+            dismissLabel = L10n.t("取消"),
+            onConfirm = {
+                confirmAllowAll = false
+                actions.allowAllFcm()
             },
-            dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text(L10n.t("取消")) } },
+            onDismiss = { confirmAllowAll = false },
         )
     }
     if (editingUrl) {
-        AlertDialog(
+        StyleBottomSheet(
+            title = L10n.t("FCM Hosts 数据源"),
             onDismissRequest = { editingUrl = false },
-            title = { Text(L10n.t("FCM Hosts 数据源")) },
-            text = {
-                OutlinedTextField(
-                    value = urlDraft,
-                    onValueChange = { urlDraft = it },
-                    singleLine = true,
-                    label = { Text(L10n.t("列表地址")) },
+        ) {
+            StyleTextField(
+                value = urlDraft,
+                onValueChange = { urlDraft = it },
+                label = L10n.t("列表地址"),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StyleButton(
+                    text = L10n.t("取消"),
+                    onClick = { editingUrl = false },
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    editingUrl = false
-                    actions.setHostsUrl(urlDraft.trim())
-                }) { Text(L10n.t("保存")) }
-            },
-            dismissButton = { TextButton(onClick = { editingUrl = false }) { Text(L10n.t("取消")) } },
-        )
-    }
-    if (confirmClearAll) {
-        AlertDialog(
-            onDismissRequest = { confirmClearAll = false },
-            title = { Text(L10n.t("清除全部放行？")) },
-            text = { Text(L10n.t("将取消所有手动放行，并关闭自动放行。之后只有系统原本的启动策略生效。")) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClearAll = false
-                    actions.clearAllowed()
-                }) { Text(L10n.t("清除")) }
-            },
-            dismissButton = { TextButton(onClick = { confirmClearAll = false }) { Text(L10n.t("取消")) } },
-        )
-    }
-    if (confirmAllowAll && fcmApps != null) {
-        AlertDialog(
-            onDismissRequest = { confirmAllowAll = false },
-            title = { Text(L10n.t("放行所有包含 FCM 的应用？")) },
-            text = { Text(L10n.f("将放行 %s 个应用。之后安装的应用需要再手动放行，或开启“自动放行包含 FCM 的应用”。", fcmApps.size)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmAllowAll = false
-                    actions.allowAllFcm()
-                }) { Text(L10n.t("放行")) }
-            },
-            dismissButton = { TextButton(onClick = { confirmAllowAll = false }) { Text(L10n.t("取消")) } },
-        )
+                StyleButton(
+                    text = L10n.t("保存"),
+                    onClick = {
+                        editingUrl = false
+                        actions.setHostsUrl(urlDraft.trim())
+                    },
+                    primary = true,
+                )
+            }
+        }
     }
 }
 
@@ -463,20 +481,16 @@ private fun LazyListScope.aboutItems(
     item { NoteText(L10n.t("FCMFix 通过 LSPosed 作用于系统框架；未接通时设置项仍可查看，但无法写入。")) }
 }
 
-@Composable
-private fun SettingIcon(icon: Int) {
-    StyleRowIcon(icon)
-}
-
+/** Thin FCMFix aliases so existing call sites keep their compact DSL while rows come from ApkUiKit. */
 @Composable
 private fun SwitchRow(icon: Int, title: String, summary: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
-    ListRow(
-        leading = { SettingIcon(icon) },
-        headline = { RowTitle(title) },
-        supporting = { RowSummary(summary) },
-        trailing = { StyleSwitch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
-        onClick = { onChange(!checked) },
+    SettingsSwitchRow(
+        icon = icon,
+        title = title,
+        summary = summary,
+        checked = checked,
         enabled = enabled,
+        onChange = onChange,
     )
 }
 
@@ -489,13 +503,12 @@ private fun ActionRow(
     trailing: Int? = null,
     onClick: () -> Unit,
 ) {
-    val alpha = if (enabled) 1f else 0.38f
-    ListRow(
-        leading = { SettingIcon(icon) },
-        headline = { RowTitle(title, color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)) },
-        supporting = { RowSummary(summary, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha)) },
-        trailing = trailing?.let { { SettingIcon(it) } },
-        onClick = onClick,
+    SettingsActionRow(
+        icon = icon,
+        title = title,
+        summary = summary,
         enabled = enabled,
+        trailingIcon = trailing,
+        onClick = onClick,
     )
 }

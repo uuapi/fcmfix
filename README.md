@@ -8,7 +8,7 @@
 [![Release](https://img.shields.io/github/v/release/uuapi/fcmfix?color=4338CA&label=release)](https://github.com/uuapi/fcmfix/releases)
 [![Platform](https://img.shields.io/badge/platform-Android%2012%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
-[![UI](https://img.shields.io/badge/UI-UiKit%20%2B%20Compose-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
+[![UI](https://img.shields.io/badge/UI-ApkUiKit%200.12%20%2B%20Compose-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
 [![Tests](https://img.shields.io/badge/tests-168%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-31-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
@@ -226,9 +226,9 @@ flowchart LR
 
 ## 界面
 
-Jetpack Compose + UiKit 0.5.3 打底，参考 FinaSU 的外观体系：**皮肤**（组件语言）、**首页布局**、**调色板**与**悬浮底栏**是相互独立的维度，全部在底栏「设置 → 外观与配色」里切换并持久化、实时生效。底栏共四项：**状态 / 应用 / 时间线 / 设置**，设置不再占用顶部按钮或独立全屏页。
+Jetpack Compose + **ApkUiKit 0.12.0** 打底，参考 FinaSU 的外观体系：**皮肤**（组件语言）、**首页布局**、**调色板**与**悬浮底栏**是相互独立的维度，全部在底栏「设置 → 外观与配色」里切换并持久化、实时生效。底栏共四项：**状态 / 应用 / 时间线 / 设置**，设置不再占用顶部按钮或独立全屏页。
 
-**皮肤（UiKit 0.5.3 四套）**
+**皮肤（ApkUiKit 0.12.0 四套）**
 
 | 皮肤 | 实现 | 特征 |
 |---|---|---|
@@ -241,7 +241,14 @@ Jetpack Compose + UiKit 0.5.3 打底，参考 FinaSU 的外观体系：**皮肤*
 
 **调色板（MaterialKolor）**：7 种配色模式（跟随系统 / 浅色 / 深色 / 壁纸取色 × 3 / AMOLED 纯黑）、15 个主色种子、9 种调色板样式（`TonalSpot` / `Neutral` / `Vibrant` / `Expressive` / `Rainbow` / `FruitSalad` / `Monochrome` / `Fidelity` / `Content`，保留 Material 原始名称）、`MD3 2021` 与 `M3e 2025` 两版颜色规范、`Standard` / `Medium` / `High` 三档对比度；错误色固定为语义红、AMOLED 纯黑模式压平整块中性表面。四套皮肤共用这套配色。
 
-**悬浮底栏（FinaSU 式）**：72dp 胶囊 + 滑动选中指示器（`secondaryContainer` 选中态）。默认是与 FinaSU 一致的**干净实底胶囊**（`surfaceContainerHigh`，无遮罩、无额外玻璃膜、无阴影）；打开「磨砂玻璃」开关后才切换为实时模糊的磨砂面板（Android 13+ 用 Liquid 重霜模糊 + 玻璃膜/顶部高光/镜面光斑/内发光/1px 描边，低版本降级半透明膜），并让指示器轻微膨胀。**页面上滑时底栏自动隐藏，下滑、回到顶部或切换页签时滑回**（与 FinaSU 的 swipe-hide 一致，仅在正文真实滚动时触发）。COUI 皮肤 Android 14+ 在默认（未开磨砂）时继续用真 COUI 悬浮 `NavigationBar`。四套皮肤统一由 `UiKitTheme` 提供 Provider 与色板；`FcmFixTheme` 只把共享外观转为 UiKit 模型，并额外保留 FCMFix 的首页布局与玻璃底栏开关。`Application.onCreate()` 仍调用一次 `Coui.initialize(defaultStyle = CouiMaterial3Style())`，COUI 组件跟随应用的 Material 配色与深浅色。语义状态色独立于主题、**宽屏内容限宽 900dp 居中**、宽屏用左侧导航栏；底部四 Tab（状态 / 应用 / 时间线 / 设置）+ 外观与配色子页 + 应用详情底部弹层。
+**悬浮底栏（FinaSU 式）**：72dp 胶囊 + 滑动选中指示器（`secondaryContainer` 选中态）。默认是与 FinaSU 一致的**干净实底胶囊**（`surfaceContainerHigh`，无遮罩、无额外玻璃膜、无阴影）；打开「磨砂玻璃」开关后才切换为实时模糊的磨砂面板（Android 13+ 用 Liquid 重霜模糊 + 玻璃膜/顶部高光/镜面光斑/内发光/1px 描边，低版本降级半透明膜），并让指示器轻微膨胀。**页面上滑时底栏自动隐藏，下滑、回到顶部或切换页签时滑回**（与 FinaSU 的 swipe-hide 一致，仅在正文真实滚动时触发）。COUI 皮肤 Android 14+ 在默认（未开磨砂）时继续用真 COUI 悬浮 `NavigationBar`。四套皮肤统一由 `ApkUiKitTheme` 提供 Provider 与色板；`FcmFixTheme` 只把共享外观转为 `ApkUiKit` 模型（`toApkUiKit()`），并额外保留 FCMFix 的首页布局与玻璃底栏开关。`Application.onCreate()` 仍调用一次 `Coui.initialize(defaultStyle = CouiMaterial3Style())`，COUI 组件跟随应用的 Material 配色与深浅色。语义状态色独立于主题、**宽屏内容限宽 900dp 居中**、宽屏用左侧导航栏；底部四 Tab（状态 / 应用 / 时间线 / 设置）+ 外观与配色子页 + 应用详情底部弹层。
+
+**ApkUiKit 0.12.0 重构接入**：FCMFix 不再保留与库重复的视图实现，直接复用 ApkUiKit 的皮肤组件与交互语义——
+
+- **外观与配色**：主色选择升级为 0.12.0 的 `StyleColorPicker`（HSV 饱和度/明度面板 + 色相滑杆 + 15 个 `KeyColors` 预设；拖动/点选任意主色会自动退出壁纸取色模式，立即生效）；皮肤/布局/配色/调色板/颜色规格/对比度均为 `FolkDropdownRow`，首页内容开关与磨砂底栏为 `SettingsSwitchRow`，恢复默认与设置动作使用 `SettingsActionRow`，设置分类网格映射到库的 `SettingsCategoryGrid`。
+- **导航与反馈**：手写悬浮胶囊栏替换为 `FloatingCapsuleBar`（保留 FinaSU 式默认干净实底 / 磨砂切换、角标与滑动指示器）；底部 Snackbar 替换为 `ToastHost`（`rememberToastHostState` + `success` 等语气）；`RecheckButton` 使用 `StyleButton(loading=…)`；应用详情、Hosts 数据源编辑使用 `StyleBottomSheet`；破坏性确认（重启系统框架、清除全部放行等）使用 `ConfirmDialog`。
+- **列表与输入**：应用搜索使用 `StyleSearchField`，筛选胶囊使用 `StyleChip`，下拉刷新使用 `ApkUiPullRefresh`，通知被关闭提醒使用 `ApkUiNotice`，应用占位图标使用 `ApkUiAvatar`；分组卡片、分割线、标题、状态标签、空状态、`MorphDigits` 数字滚动与 `PageColumn` 全部改为库实现，不再在 `Components.kt` 中维护副本。
+- **主题迁移**：包名 `com.uuapi.uikit` → `com.uuapi.apkuikit`，`UiStyle` → `ApkUiStyle`，`UiKitTheme` → `ApkUiKitTheme`，`LocalUiStyle` → `LocalApkUiStyle`；FCMFix 自己的 `AppearanceSettings` 继续保存首页布局、玻璃底栏与首页内容开关，并通过 `toApkUiKit()` 映射到库外观模型。
 
 **中英文界面**：界面文案、状态判定、自查报告、时间线事件与系统通知都通过同一套 `L10n` 文案表跟随系统语言（简体中文 / English），英文模式下 `FcmFix` 的页面、诊断结论和提示与中文一一对应；中文仍是源码文案与单元测试基准，不改变现有行为。
 
@@ -403,8 +410,8 @@ allow=com.example.app
 | 项 | 现状 |
 |---|---|
 | 单元测试 | **191 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码 |
-| 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（18 个固有 warning：反射访问、OldTargetApi、DefaultLocale） |
-| 体积 | R8 + `shrinkResources` 后 **2.9 MB**；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
+| 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（29 个 warning：反射访问、OldTargetApi、DefaultLocale、UseKtx 等，均非阻断） |
+| 体积 | R8 + `shrinkResources` 后约 **5.5 MB**（ApkUiKit 0.12.0 更完整组件/图标/字体依赖）；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
 | 版本号 | 自 **1.0.0** 起 `versionName` 读根目录 `VERSION`（语义化版本，发版手动递增）；`versionCode` 仍由 tag 驱动（`git tag --list '[0-9]*-*'` 取最大 + 1）。两者通过 `-PfcmfixVersionCode` / `-PfcmfixVersionName` 传给 Gradle，`build.gradle` 不留硬编码版本号（本地构建回退 `1` / `dev-local`）；release tag 为 `<versionCode>-<versionName>` |
 | 签名 | CI 用 [`uuapi/apkautosign@v1`](https://github.com/uuapi/apkautosign)，密钥只存在于 runner 临时目录；`SIGNING_CERT_SHA256` 指纹不符直接失败 |
@@ -420,8 +427,8 @@ allow=com.example.app
 | Android SDK | platform **37.2**（`platforms;android-37.2`）· build-tools **37.0.0** |
 | Gradle | 9.7.1（wrapper 自带） |
 | AGP / Kotlin | 9.1.0 / 2.4.20（AGP 9 内置 Kotlin，+ Compose compiler 插件） |
-| UiKit | `com.github.uuapi:uikit` 0.5.3（JitPack，四套皮肤 / 配色 / 控件 / 弹层 / 底栏） |
-| Compose / COUI | Compose BOM 2026.09.00 · Material3 1.5.0 · `io.github.itoseo:coui-material3` / `coui-icons` 17.0.1（由 UiKit 传递） |
+| ApkUiKit | `com.github.uuapi:apkuikit` 0.12.0（JitPack，四套皮肤 / 配色 / 控件 / 弹层 / 底栏 / 选色器 / 模板） |
+| Compose / COUI | Compose BOM 2026.09.00 · Material3 1.5.0 · `io.github.itoseo:coui-material3` / `coui-icons` 17.0.1（由 ApkUiKit 传递） |
 | 配色 / 玻璃 | `com.materialkolor:material-kolor` 5.0.1 · `io.github.fletchmckee.liquid:liquid-android` 1.1.1 |
 | libxposed | `api` 102.0.0（compileOnly）· `interface`/`service` 101.0.0 |
 

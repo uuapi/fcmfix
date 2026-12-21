@@ -4,19 +4,19 @@ import androidx.compose.runtime.Immutable
 import com.uuapi.fcmfix.util.L10n
 
 /**
- * FCMFix keeps its FinaSU-specific home layout and glass switches alongside the shared UiKit
- * appearance model. Shared enums are aliased to UiKit so screens and persistence keep their
+ * FCMFix keeps its FinaSU-specific home layout and glass switches alongside the shared ApkUiKit
+ * appearance model. Shared enums are aliased to ApkUiKit so screens and persistence keep their
  * existing names while all palette, skin and accessibility resources come from the library.
  */
-typealias ColorMode = com.uuapi.uikit.theme.ColorMode
-typealias PaletteStyleOption = com.uuapi.uikit.theme.PaletteStyleOption
-typealias ColorSpecOption = com.uuapi.uikit.theme.ColorSpecOption
-typealias ContrastOption = com.uuapi.uikit.theme.ContrastOption
-typealias UiStyle = com.uuapi.uikit.theme.UiStyle
-typealias KeyColor = com.uuapi.uikit.theme.KeyColor
+typealias ColorMode = com.uuapi.apkuikit.theme.ColorMode
+typealias PaletteStyleOption = com.uuapi.apkuikit.theme.PaletteStyleOption
+typealias ColorSpecOption = com.uuapi.apkuikit.theme.ColorSpecOption
+typealias ContrastOption = com.uuapi.apkuikit.theme.ContrastOption
+typealias ApkUiStyle = com.uuapi.apkuikit.theme.ApkUiStyle
+typealias KeyColor = com.uuapi.apkuikit.theme.KeyColor
 
-/** UiKit's key-colour catalog, exposed under the FCMFix theme package for existing imports. */
-val KeyColors: com.uuapi.uikit.theme.KeyColors get() = com.uuapi.uikit.theme.KeyColors
+/** ApkUiKit's key-colour catalog, exposed under the FCMFix theme package for existing imports. */
+val KeyColors: com.uuapi.apkuikit.theme.KeyColors get() = com.uuapi.apkuikit.theme.KeyColors
 
 /**
  * Selectable home (status tab) layouts, mirroring FinaSU's five HomeLayoutStyle tokens. The
@@ -48,13 +48,13 @@ data class HomeDisplaySettings(
 )
 
 /**
- * FCMFix appearance = shared UiKit appearance (skin, palette, contrast) + FCMFix-only home layout,
- * glass bar switch and home content toggles. [toUiKit] drops the app-only fields when handing the
- * shared part to UiKitTheme.
+ * FCMFix appearance = shared ApkUiKit appearance (skin, palette, contrast) + FCMFix-only home layout,
+ * glass bar switch and home content toggles. [toApkUiKit] drops the app-only fields when handing the
+ * shared part to ApkUiKitTheme.
  */
 @Immutable
 data class AppearanceSettings(
-    val uiStyle: UiStyle = UiStyle.COUI,
+    val uiStyle: ApkUiStyle = ApkUiStyle.COUI,
     val homeLayout: HomeLayout = HomeLayout.CIRCLE,
     val colorMode: ColorMode = ColorMode.MONET_SYSTEM,
     val keyColor: Int = KeyColors.DEFAULT_SEED,
@@ -65,9 +65,9 @@ data class AppearanceSettings(
     val glassBar: Boolean = false,
     val homeDisplay: HomeDisplaySettings = HomeDisplaySettings(),
 ) {
-    fun toUiKit(): com.uuapi.uikit.theme.AppearanceSettings =
-        com.uuapi.uikit.theme.AppearanceSettings(
-            uiStyle = uiStyle,
+    fun toApkUiKit(): com.uuapi.apkuikit.theme.AppearanceSettings =
+        com.uuapi.apkuikit.theme.AppearanceSettings(
+            apkUiStyle = uiStyle,
             colorMode = colorMode,
             keyColor = keyColor,
             paletteStyle = paletteStyle,

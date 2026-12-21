@@ -1,6 +1,6 @@
 package com.uuapi.fcmfix.ui
 
-import com.uuapi.uikit.*
+import com.uuapi.apkuikit.*
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -66,8 +66,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -123,16 +121,16 @@ import com.uuapi.fcmfix.ui.model.StatusReport
 import com.uuapi.fcmfix.ui.data.StyleStore
 import com.uuapi.fcmfix.ui.theme.AppearanceSettings
 import com.uuapi.fcmfix.ui.theme.HomeDisplaySettings
-import com.uuapi.uikit.theme.ColorMode
-import com.uuapi.uikit.theme.ColorSpecOption
-import com.uuapi.uikit.theme.ContrastOption
+import com.uuapi.apkuikit.theme.ColorMode
+import com.uuapi.apkuikit.theme.ColorSpecOption
+import com.uuapi.apkuikit.theme.ContrastOption
 import com.uuapi.fcmfix.ui.theme.FcmFixTheme
 import com.uuapi.fcmfix.ui.theme.HomeLayout
-import com.uuapi.uikit.theme.LocalUiStyle
-import com.uuapi.uikit.theme.PaletteStyleOption
-import com.uuapi.uikit.theme.UiStyle
-import com.uuapi.uikit.theme.styleAnimatedColor
-import com.uuapi.uikit.theme.styleSurface
+import com.uuapi.apkuikit.theme.LocalApkUiStyle
+import com.uuapi.apkuikit.theme.PaletteStyleOption
+import com.uuapi.apkuikit.theme.ApkUiStyle
+import com.uuapi.apkuikit.theme.styleAnimatedColor
+import com.uuapi.apkuikit.theme.styleSurface
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -291,7 +289,7 @@ interface AppActions {
     /** Hide installed package names in exported and copied reports. */
     fun setMaskReport(enabled: Boolean)
     /** Select the UI design language (COUI / MIUIX / MATERIAL). */
-    fun setUiStyle(style: com.uuapi.fcmfix.ui.theme.UiStyle)
+    fun setUiStyle(style: com.uuapi.fcmfix.ui.theme.ApkUiStyle)
     fun setHomeLayout(layout: HomeLayout)
     fun setColorMode(mode: ColorMode)
     fun setKeyColor(argb: Int)
@@ -339,7 +337,7 @@ interface AppActions {
         override fun dismissLogs() = Unit
         override fun copyToClipboard(text: String) = Unit
         override fun setMaskReport(enabled: Boolean) = Unit
-        override fun setUiStyle(style: com.uuapi.fcmfix.ui.theme.UiStyle) = Unit
+        override fun setUiStyle(style: com.uuapi.fcmfix.ui.theme.ApkUiStyle) = Unit
         override fun setHomeLayout(layout: HomeLayout) = Unit
         override fun setColorMode(mode: ColorMode) = Unit
         override fun setKeyColor(argb: Int) = Unit
@@ -385,7 +383,7 @@ private fun FcmFixAppContent(viewModel: MainViewModel) {
     val otaKnown by viewModel.otaKnown.collectAsStateWithLifecycle()
     val exportedConfig by viewModel.exportedConfig.collectAsStateWithLifecycle()
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
-    val snackbar = remember { SnackbarHostState() }
+    val toast = rememberToastHostState()
 
     // Re-check on return: pushes may have arrived, or notifications were turned on in settings.
     val tickerScope = rememberCoroutineScope()
@@ -402,7 +400,7 @@ private fun FcmFixAppContent(viewModel: MainViewModel) {
         onPauseOrDispose { ticker.cancel() }
     }
     LaunchedEffect(viewModel) {
-        viewModel.messages.collect { snackbar.showSnackbar(it) }
+        viewModel.messages.collect { toast.info(it) }
     }
 
     val state = AppUiState(
@@ -411,7 +409,7 @@ private fun FcmFixAppContent(viewModel: MainViewModel) {
         exportedConfig, appearance,
     )
     CompositionLocalProvider(LocalIconSource provides viewModel.icons) {
-        FcmFixScreen(state, viewModel, snackbar)
+        FcmFixScreen(state, viewModel, toast)
     }
 
     configError?.let { error ->
@@ -567,7 +565,7 @@ private fun shareReport(context: Context, report: File, title: String = L10n.t("
 fun FcmFixScreen(
     state: AppUiState,
     actions: AppActions,
-    snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    toast: ToastHostState = rememberToastHostState(),
     startTab: Tab = Tab.STATUS,
     startInSettings: Boolean = false,
 ) {
@@ -575,7 +573,6 @@ fun FcmFixScreen(
     var appearance by rememberSaveable { mutableStateOf(false) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var guide by rememberSaveable { mutableStateOf(StyleStore.shouldShowGuide(context)) }
     // A config backup is written by the ViewModel; hand it to the system share sheet here.
     LaunchedEffect(state.exportedConfig) {
@@ -594,7 +591,7 @@ fun FcmFixScreen(
                 if (text != null) {
                     val clipboard = context.getSystemService(ClipboardManager::class.java)
                     clipboard.setPrimaryClip(ClipData.newPlainText(L10n.t("FCMFix 自查"), text))
-                    scope.launch { snackbar.showSnackbar(L10n.t("已复制")) }
+                    toast.success(L10n.t("已复制"))
                 }
             },
         )
@@ -604,9 +601,10 @@ fun FcmFixScreen(
         BackHandler { appearance = false }
         Box(Modifier.fillMaxSize()) {
             AppearanceScreen(state, actions, onBack = { appearance = false })
-            SnackbarHost(
-                snackbar,
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
+            ToastHost(
+                state = toast,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                bottomPadding = 16.dp,
             )
         }
         return
@@ -629,7 +627,6 @@ fun FcmFixScreen(
                     modifier = Modifier.weight(1f),
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     contentWindowInsets = WindowInsets(0),
-                    snackbarHost = { SnackbarHost(snackbar) },
                 ) { padding ->
                     TabContent(state, actions, nav, Modifier.padding(padding), tab, onOpenAppearance = { appearance = true }) { tab = it }
                 }
@@ -642,10 +639,10 @@ fun FcmFixScreen(
                 barVisibility.reset()
                 onPauseOrDispose {}
             }
-            if (LocalUiStyle.current == UiStyle.COUI && Build.VERSION.SDK_INT >= 34 && !frosted) {
+            if (LocalApkUiStyle.current == ApkUiStyle.COUI && Build.VERSION.SDK_INT >= 34 && !frosted) {
                 // COUI skin, liquid glass (default): the real COUI floating NavigationBar over a
                 // backdrop source, so the capsule gets ColorOS's own glass material.
-                CouiPhoneScaffold(tab, attention, snackbar, barVisibility, onSelect = { tab = it }) { modifier ->
+                CouiPhoneScaffold(tab, attention, barVisibility, onSelect = { tab = it }) { modifier ->
                     TabContent(state, actions, nav, modifier, tab, onOpenAppearance = { appearance = true }) { tab = it }
                 }
             } else {
@@ -671,10 +668,6 @@ fun FcmFixScreen(
                             TabContent(state, actions, nav, Modifier.fillMaxSize(), tab, onOpenAppearance = { appearance = true }) { tab = it }
                         }
                     }
-                    SnackbarHost(
-                        snackbar,
-                        Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 92.dp),
-                    )
                     AnimatedVisibility(
                         visible = barVisibility.visible,
                         modifier = Modifier.align(Alignment.BottomCenter),
@@ -692,6 +685,11 @@ fun FcmFixScreen(
                 }
             }
         }
+        ToastHost(
+            state = toast,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+            bottomPadding = if (wide) 16.dp else 92.dp,
+        )
     }
 
     detail?.let { packageName ->
@@ -759,7 +757,7 @@ private fun AppRail(
     attention: Int,
     onSelect: (Tab) -> Unit,
 ) {
-    val style = LocalUiStyle.current
+    val style = LocalApkUiStyle.current
     Column(
         Modifier
             .fillMaxHeight()
@@ -800,21 +798,21 @@ private fun RailItem(
     badge: Int = 0,
     onClick: () -> Unit,
 ) {
-    val style = LocalUiStyle.current
+    val style = LocalApkUiStyle.current
     val activeContainer = when (style) {
-        UiStyle.MIUIX -> MaterialTheme.colorScheme.primaryContainer
+        ApkUiStyle.MIUIX -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.primary
     }
     val container by styleAnimatedColor(if (selected) activeContainer else Color.Transparent)
     val contentColor = if (selected) {
         when (style) {
-            UiStyle.MIUIX -> MaterialTheme.colorScheme.onPrimaryContainer
+            ApkUiStyle.MIUIX -> MaterialTheme.colorScheme.onPrimaryContainer
             else -> MaterialTheme.colorScheme.onPrimary
         }
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant
     }
-    val shape = if (style == UiStyle.COUI) CuiShapesPill else RoundedCornerShape(16.dp)
+    val shape = if (style == ApkUiStyle.COUI) CuiShapesPill else RoundedCornerShape(16.dp)
     Column(
         Modifier
             .fillMaxWidth()
@@ -845,7 +843,6 @@ private val CuiShapesPill: Shape = RoundedCornerShape(50)
 private fun CouiPhoneScaffold(
     tab: Tab,
     attention: Int,
-    snackbar: SnackbarHostState,
     visibility: BottomBarVisibility,
     onSelect: (Tab) -> Unit,
     content: @Composable (Modifier) -> Unit,
@@ -885,7 +882,6 @@ private fun CouiPhoneScaffold(
         Scaffold(
             containerColor = Color.Transparent,
             contentWindowInsets = WindowInsets(0),
-            snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = bottomInset)) },
         ) { padding ->
             // The page is the backdrop source: the bar samples it from the side, never itself.
             Box(
@@ -939,125 +935,26 @@ private fun FloatingNavBar(
     frosted: Boolean = false,
     liquidState: LiquidState? = null,
 ) {
-    val tabs = Tab.entries
-    val itemSize = 56.dp
-    val itemSpacing = 4.dp
-    val containerPadding = 7.dp
-    val barHeight = 72.dp
-    val density = LocalDensity.current
-    val selectedIndex = tab.ordinal
-    val animatedIndex by animateFloatAsState(
-        targetValue = selectedIndex.toFloat(),
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "floatingBarIndex",
-    )
-    val indicatorScale by animateFloatAsState(
-        targetValue = if (frosted) 1.06f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
-        label = "floatingBarScale",
-    )
-    val barWidth = itemSize * tabs.size + itemSpacing * (tabs.size - 1) + containerPadding * 2
-    Box(
-        modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(vertical = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        // FinaSU's floating bar: a clean opaque capsule (surfaceContainerHigh, no scrim, no
-        // shadow) by default; turning the frosted switch on swaps in the blurred glass panel.
-        val barModifier = if (frosted) {
-            Modifier.glassEffect(shape = CircleShape, liquidState = liquidState)
-        } else {
-            Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
-        }
-        Box(
-            Modifier
-                .width(barWidth)
-                .height(barHeight)
-                .then(barModifier),
-        ) {
-            val itemSizePx = with(density) { itemSize.toPx() }
-            val spacingPx = with(density) { itemSpacing.toPx() }
-            Box(
-                Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = containerPadding)
-                    .offset {
-                        IntOffset(
-                            (((itemSizePx + spacingPx) * animatedIndex) + with(density) { 2.dp.toPx() }).roundToInt(),
-                            0,
-                        )
-                    }
-                    .width(itemSize - 4.dp)
-                    .height(itemSize - 4.dp)
-                    .graphicsLayer {
-                        scaleX = indicatorScale
-                        scaleY = indicatorScale
-                    }
-                    .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+    // ApkUiKit's FloatingCapsuleBar owns the 72dp capsule, sliding indicator, motion switch,
+    // haptic guard and frosted/liquid glass; FCMFix only maps its tabs and attention badge.
+    val items = remember(attention) {
+        Tab.entries.map { entry ->
+            FloatingNavItem(
+                icon = tabIcon(entry, selected = false),
+                label = entry.label,
+                selectedIcon = tabIcon(entry, selected = true),
+                badge = if (entry == Tab.APPS) attention else 0,
             )
-            Row(
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = containerPadding),
-                horizontalArrangement = Arrangement.spacedBy(itemSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEachIndexed { index, entry ->
-                    val selected = index == selectedIndex
-                    val tint = if (selected) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    val label = entry.label
-                    val icon = tabIcon(entry, selected)
-                    Box(
-                        Modifier
-                            .size(itemSize)
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                            ) {
-                                if (!selected) onSelect(entry)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(1.dp),
-                        ) {
-                            if (attention > 0 && entry == Tab.APPS) {
-                                BadgedBox(badge = { Badge { Text(attention.toString()) } }) {
-                                    Icon(
-                                        painterResource(icon),
-                                        contentDescription = label,
-                                        tint = tint,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
-                            } else {
-                                Icon(
-                                    painterResource(icon),
-                                    contentDescription = label,
-                                    tint = tint,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                            Text(
-                                label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
-                                color = tint,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
+    FloatingCapsuleBar(
+        items = items,
+        selectedIndex = tab.ordinal,
+        onSelect = { onSelect(Tab.entries[it]) },
+        modifier = modifier,
+        frosted = frosted,
+        liquidState = liquidState,
+    )
 }
 
 /** Things that leave the app or open another page. */

@@ -3,8 +3,8 @@ package com.uuapi.fcmfix.ui
 import androidx.compose.runtime.Composable
 import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.model.Row
-import com.uuapi.uikit.ActionBottomSheet
-import com.uuapi.uikit.SheetAction
+import com.uuapi.apkuikit.ActionBottomSheet
+import com.uuapi.apkuikit.SheetAction
 import com.uuapi.fcmfix.util.L10n
 
 /** FCMFix's feedback entry: one action sheet for copy, export and the module log ring. */

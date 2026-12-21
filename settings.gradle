@@ -11,7 +11,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         google()
-        // UiKit's Mochi dependency comes from this group; keep an independent Central mirror
+        // ApkUiKit's Mochi dependency comes from this group; keep an independent Central mirror
         // ahead of JitPack's own mirror so new releases resolve promptly.
         maven {
             url = uri("https://mirrors.cloud.tencent.com/nexus/repository/maven-public")

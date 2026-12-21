@@ -2,14 +2,14 @@ package com.uuapi.fcmfix.ui.data
 
 import android.content.Context
 import com.uuapi.fcmfix.ui.theme.AppearanceSettings
-import com.uuapi.uikit.theme.ColorMode
-import com.uuapi.uikit.theme.ColorSpecOption
-import com.uuapi.uikit.theme.ContrastOption
+import com.uuapi.apkuikit.theme.ColorMode
+import com.uuapi.apkuikit.theme.ColorSpecOption
+import com.uuapi.apkuikit.theme.ContrastOption
 import com.uuapi.fcmfix.ui.theme.HomeDisplaySettings
 import com.uuapi.fcmfix.ui.theme.HomeLayout
-import com.uuapi.uikit.theme.KeyColors
-import com.uuapi.uikit.theme.PaletteStyleOption
-import com.uuapi.uikit.theme.UiStyle
+import com.uuapi.apkuikit.theme.KeyColors
+import com.uuapi.apkuikit.theme.PaletteStyleOption
+import com.uuapi.apkuikit.theme.ApkUiStyle
 
 /** App-local appearance preferences (skin, home layout, palette, glass bar), persisted like the other UI-only preferences. */
 object StyleStore {
@@ -40,7 +40,7 @@ object StyleStore {
     fun appearance(context: Context): AppearanceSettings {
         val p = prefs(context)
         return AppearanceSettings(
-            uiStyle = UiStyle.from(p.getString(KEY_STYLE, null)),
+            uiStyle = ApkUiStyle.from(p.getString(KEY_STYLE, null)),
             homeLayout = HomeLayout.from(p.getString(KEY_HOME_LAYOUT, null)),
             colorMode = ColorMode.from(p.getString(KEY_COLOR_MODE, null)),
             keyColor = p.getInt(KEY_SEED, KeyColors.DEFAULT_SEED),

@@ -1,6 +1,6 @@
 package com.uuapi.fcmfix.ui
 
-import com.uuapi.uikit.*
+import com.uuapi.apkuikit.*
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -64,6 +64,8 @@ import com.uuapi.fcmfix.ui.data.ModuleConnection
 import com.uuapi.fcmfix.ui.model.AppCheck
 import com.uuapi.fcmfix.ui.model.AppVerdict
 import com.uuapi.fcmfix.ui.theme.levelColor
+import com.uuapi.apkuikit.theme.ApkUiStyle
+import com.uuapi.apkuikit.theme.LocalApkUiStyle
 import com.uuapi.fcmfix.util.SelfCheck.Level
 import java.util.Locale
 import com.uuapi.fcmfix.util.L10n
@@ -166,19 +168,11 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
         title = {
             if (searching) {
                 LaunchedEffect(Unit) { focus.requestFocus() }
-                TextField(
-                    value = query,
-                    onValueChange = { query = it },
+                StyleSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
-                    placeholder = { Text(L10n.t("搜索应用名称或包名")) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                    ),
+                    placeholder = L10n.t("搜索应用名称或包名"),
                 )
             } else {
                 TopBarTitle(L10n.t("应用"), subtitle)
@@ -195,18 +189,14 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
             }
         },
         actions = {
-            if (searching) {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) { Icon(painterResource(R.drawable.ic_close), contentDescription = L10n.t("清除搜索")) }
-                }
-            } else {
+            if (!searching) {
                 IconButton(onClick = { searching = true }) {
                     Icon(painterResource(R.drawable.ic_search), contentDescription = L10n.t("搜索应用名称或包名"))
                 }
             }
         },
     ) { padding ->
-        PullToRefreshBox(
+        ApkUiPullRefresh(
             isRefreshing = state.scanning && state.apps != null,
             onRefresh = actions::scanApps,
             modifier = Modifier.padding(padding).fillMaxSize(),
@@ -221,16 +211,14 @@ fun AppsTab(state: AppUiState, actions: AppActions, nav: Navigation, modifier: M
                 }
                 if (notifyOff.isNotEmpty() && editable) {
                     item {
-                        GroupCard(Modifier.padding(top = 8.dp)) {
-                            ListRow(
-                                leading = { LevelIcon(Level.FAIL) },
-                                leadingSize = 40.dp,
-                                headline = { RowTitle(L10n.f("%s 个已放行应用的通知被关闭", notifyOff.size)) },
-                                supporting = { RowSummary(L10n.t("推送能到达，但系统不会弹出通知；点此一键开启这些应用的通知权限")) },
-                                trailing = { StyleRowIcon(R.drawable.ic_chevron_right) },
-                                onClick = { enableAllOffNotifications() },
-                            )
-                        }
+                        ApkUiNotice(
+                            title = L10n.f("%s 个已放行应用的通知被关闭", notifyOff.size),
+                            message = L10n.t("推送能到达，但系统不会弹出通知；点此一键开启这些应用的通知权限"),
+                            tone = NoticeTone.WARNING,
+                            actionLabel = L10n.t("一键开启"),
+                            onAction = { enableAllOffNotifications() },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
                     }
                 }
                 item {
@@ -327,10 +315,10 @@ private fun FilterRow(selected: AppFilter, items: List<AppItem>, onSelect: (AppF
         for (filter in AppFilter.entries) {
             val count = items.count { filter.matches(it) }
             if (filter == AppFilter.ATTENTION && count == 0) continue
-            FilterChip(
+            StyleChip(
+                text = if (items.isEmpty()) filter.label else "${filter.label} $count",
                 selected = filter == selected,
                 onClick = { onSelect(filter) },
-                label = { Text(if (items.isEmpty()) filter.label else "${filter.label} $count") },
             )
         }
     }
@@ -378,13 +366,20 @@ fun AppRowItem(item: AppItem, enabled: Boolean, onToggle: (Boolean) -> Unit, onC
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDetailSheet(item: AppItem, state: AppUiState, actions: AppActions, nav: Navigation, onDismiss: () -> Unit) {
-    ModalBottomSheet(
+    val style = LocalApkUiStyle.current
+    // StyleBottomSheet scrolls its body on COUI / Material; the Miuix and Mochi native sheet
+    // hosts use their own layout, so keep the detail body scrollable there instead.
+    val detailModifier = if (style == ApkUiStyle.MIUIX || style == ApkUiStyle.MOCHI) {
+        Modifier.verticalScroll(rememberScrollState())
+    } else {
+        Modifier
+    }
+    StyleBottomSheet(
+        title = L10n.t("应用详情"),
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        skipPartiallyExpanded = true,
     ) {
         AppDetailContent(
             item,
@@ -401,6 +396,7 @@ fun AppDetailSheet(item: AppItem, state: AppUiState, actions: AppActions, nav: N
             },
             onLoadCheck = { actions.loadAppCheck(item.app.packageName) },
             exportable = state.connection is ModuleConnection.State.Bound,
+            modifier = detailModifier,
         )
     }
 }
@@ -418,7 +414,7 @@ fun AppDetailContent(
     onLoadCheck: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+    Column(modifier.padding(bottom = 24.dp)) {
         Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             AppIcon(item.app.packageName, item.app.label, size = 56.dp)
             Spacer(Modifier.width(16.dp))
