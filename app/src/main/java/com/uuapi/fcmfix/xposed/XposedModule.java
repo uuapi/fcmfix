@@ -40,6 +40,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static android.content.Context.NOTIFICATION_SERVICE;
 
+// Hooks read hidden framework state (e.g. SystemProperties) through reflection.
+@SuppressLint("PrivateApi")
 public abstract class XposedModule {
     static {
         // Hooked processes do not run the module app's Application; follow the system locale here.

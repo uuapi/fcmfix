@@ -1,6 +1,7 @@
 package com.uuapi.fcmfix.ui.data
 
 import android.content.Context
+import androidx.core.content.edit
 
 /** App-local preferences for the optional FCM hosts feature. */
 object HostsStore {
@@ -14,13 +15,13 @@ object HostsStore {
     fun enabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
 
     fun setEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+        prefs(context).edit { putBoolean(KEY_ENABLED, enabled) }
     }
 
     fun url(context: Context): String = prefs(context).getString(KEY_URL, null) ?: DEFAULT_URL
 
     fun setUrl(context: Context, url: String) {
-        prefs(context).edit().putString(KEY_URL, url).apply()
+        prefs(context).edit { putString(KEY_URL, url) }
     }
 
     private fun prefs(context: Context) =

@@ -100,11 +100,19 @@ jobs:
     # versionCode/versionName have exactly one source: these Gradle properties. The build file no
     # longer carries a literal versionCode that a local build could ship by accident (64 was left
     # behind once and outranked every CI release).
-    - name: Unit tests
-      run: ./gradlew testDebugUnitTest -PfcmfixVersionCode=${{ env.VERSION_CODE }} -PfcmfixVersionName=${{ env.VERSION_NAME }} ${{ inputs.app_id != '' && format('-PfcmfixAppId={0}', inputs.app_id) || '' }}
+    - name: Unit tests, coverage and UI test build
+      run: ./gradlew testDebugUnitTest :app:koverXmlReportDebug :app:koverHtmlReportDebug :app:koverVerifyDebug :app:assembleDebugAndroidTest -PfcmfixVersionCode=${{ env.VERSION_CODE }} -PfcmfixVersionName=${{ env.VERSION_NAME }} ${{ inputs.app_id != '' && format('-PfcmfixAppId={0}', inputs.app_id) || '' }}
 
-    # Errors fail the run; warnings (PrivateApi reflection, OldTargetApi) are expected for a
-    # hooking module and stay visible in the report.
+    - name: Upload coverage report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage
+        retention-days: 14
+        path: app/build/reports/kover/**
+        if-no-files-found: ignore
+
+    # Lint must stay at zero warnings; intentional hook-side reflection is annotated in source.
     - name: Android Lint
       run: ./gradlew lintDebug lintRelease
 

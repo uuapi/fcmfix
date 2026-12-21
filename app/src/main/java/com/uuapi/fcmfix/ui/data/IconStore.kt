@@ -3,6 +3,7 @@ package com.uuapi.fcmfix.ui.data
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.core.content.edit
 
 /**
  * Hides the launcher entry by disabling the `.Launcher` activity-alias. The activity itself stays
@@ -16,9 +17,9 @@ object IconStore {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_HIDDEN, false)
 
     fun setHidden(context: Context, hidden: Boolean) {
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-            .putBoolean(KEY_HIDDEN, hidden)
-            .apply()
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit {
+            putBoolean(KEY_HIDDEN, hidden)
+        }
         apply(context, hidden)
     }
 

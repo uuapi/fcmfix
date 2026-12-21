@@ -1,6 +1,7 @@
 package com.uuapi.fcmfix.ui.data
 
 import android.content.Context
+import androidx.core.content.edit
 import com.uuapi.fcmfix.util.L10n
 
 /**
@@ -33,6 +34,9 @@ object TileStore {
         ) {
             return
         }
-        prefs.edit().putInt(KEY_STATE, state).putString(KEY_LABEL, label).apply()
+        prefs.edit {
+            putInt(KEY_STATE, state)
+            putString(KEY_LABEL, label)
+        }
     }
 }

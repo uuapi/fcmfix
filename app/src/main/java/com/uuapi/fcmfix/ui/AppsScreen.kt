@@ -45,6 +45,7 @@ import com.uuapi.apkuikit.RowTitle
 import com.uuapi.apkuikit.SectionHeader
 import com.uuapi.apkuikit.SegmentedTabs
 import com.uuapi.apkuikit.SkeletonList
+import com.uuapi.apkuikit.SkeletonList
 import com.uuapi.apkuikit.StyleBottomSheet
 import com.uuapi.apkuikit.StyleButton
 import com.uuapi.apkuikit.StyleRowIcon
@@ -363,8 +364,8 @@ fun AppDetailContent(
     onOpenSettings: () -> Unit,
     onExport: () -> Unit,
     exportable: Boolean,
-    onLoadCheck: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onLoadCheck: () -> Unit = {},
 ) {
     Column(modifier.padding(bottom = 24.dp)) {
         Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -461,14 +462,20 @@ fun AppDetailContent(
                 )
             }
         } else {
-            NoteText(
-                when {
-                    !item.allowed -> L10n.t("放行后显示通知状态与推送记录。")
-                    item.pending -> L10n.t("正在查询…")
-                    else -> L10n.t("系统框架暂时没有返回状态，请重新检测后再试。")
-                },
-                Modifier.padding(top = 8.dp),
-            )
+            when {
+                !item.allowed -> NoteText(
+                    L10n.t("放行后显示通知状态与推送记录。"),
+                    Modifier.padding(top = 8.dp),
+                )
+                item.pending -> {
+                    SectionHeader(L10n.t("开机以来"))
+                    GroupCard { SkeletonList(rows = 2) }
+                }
+                else -> NoteText(
+                    L10n.t("系统框架暂时没有返回状态，请重新检测后再试。"),
+                    Modifier.padding(top = 8.dp),
+                )
+            }
         }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),

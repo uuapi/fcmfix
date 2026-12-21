@@ -1,6 +1,7 @@
 apply plugin: 'com.android.application'
 // AGP 9 has built-in Kotlin support; 'org.jetbrains.kotlin.android' must NOT be applied.
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+apply plugin: 'org.jetbrains.kotlinx.kover'
 
 // The fork's own signing key, kept out of the repository (see keystore.properties in .gitignore).
 // Without the file (e.g. a fresh clone or CI) builds fall back to the default debug signature.
@@ -38,7 +39,7 @@ android {
         // COUI-Kit minSdk is 31 (Android 12): high-version effects are gated at runtime,
         // but the library cannot be installed below API 31.
         minSdkVersion 31
-        targetSdkVersion 35
+        targetSdkVersion 36
         versionCode resolvedVersionCode
         versionName resolvedVersionName
 
@@ -87,13 +88,30 @@ android {
 
     lint {
         checkReleaseBuilds = false
+        // API 37 is still a preview compile SDK; targetSdk stays on the latest stable (36).
+        disable 'OldTargetApi'
+    }
+}
+
+kover {
+    reports {
+        filters {
+            excludes {
+                classes('*.BuildConfig', '*.R', '*.R$*')
+            }
+        }
+        verify {
+            rule("JVM line coverage") {
+                minBound(25)
+            }
+        }
     }
 }
 
 dependencies {
     compileOnly 'io.github.libxposed:api:102.0.0'
-    implementation 'io.github.libxposed:interface:101.0.0'
-    implementation 'io.github.libxposed:service:101.0.0'
+    implementation 'io.github.libxposed:interface:102.0.0'
+    implementation 'io.github.libxposed:service:102.0.0'
     implementation fileTree(dir: "libs", include: ["*.jar"])
 
     // The hook-side helpers (ConfigSnapshot, FcmTrust, SelfCheck, LogRing, …) are plain Java with
@@ -101,6 +119,13 @@ dependencies {
     testImplementation 'junit:junit:4.13.2'
 
     def composeBom = platform('androidx.compose:compose-bom:2026.09.00')
+    androidTestImplementation composeBom
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.compose.ui:ui-test-junit4'
+    debugImplementation composeBom
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
+
     implementation composeBom
     implementation 'androidx.compose.material3:material3:1.5.0'
     implementation 'androidx.activity:activity-compose:1.13.0'
@@ -108,7 +133,7 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.10.0'
     implementation 'androidx.core:core-ktx:1.19.1'
 
-    // ApkUiKit 0.12.0: shared four-skin design system (COUI / MIUIX / Mochi / Material),
-    // palette engine, glass effects, cross-skin controls, page templates and color picker.
+    // ApkUiKit 0.12.0: shared design system with palette engine, glass effects,
+    // controls, page templates and color picker.
     implementation 'com.github.uuapi:apkuikit:0.12.0'
 }

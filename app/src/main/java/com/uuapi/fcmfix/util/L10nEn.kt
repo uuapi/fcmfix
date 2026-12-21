@@ -762,5 +762,6 @@ internal object L10nEn {
         "重新测速并更新列表" to "Re-test speeds and refresh the list",
         "重置" to "Reset",
         "顶部是自查结论与通过率，下方是 FCM 连接、放行应用、Hook 与配置同步指标。" to "The top shows the verdict and pass rate; below are FCM, allowed apps, hooks and config sync.",
+        "当前已是 %s" to "Already on %s",
     )
 }

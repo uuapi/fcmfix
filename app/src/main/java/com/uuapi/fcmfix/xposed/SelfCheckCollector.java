@@ -2,6 +2,7 @@ package com.uuapi.fcmfix.xposed;
 
 import com.uuapi.fcmfix.util.L10n;
 
+import android.annotation.SuppressLint;
 import android.app.ActivityManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -39,6 +40,8 @@ import java.util.TreeSet;
  * apps' notification and standby state. Every item is read-only and degrades to UNKNOWN on
  * firmware that lacks it; nothing here can affect delivery.
  */
+// Reads hidden framework services to answer the self-check; reflection is the only route here.
+@SuppressLint("PrivateApi")
 final class SelfCheckCollector {
     private static final String GMS = "com.google.android.gms";
     /** Third-party freezer whose broadcast hook drops FCM deliveries to frozen processes. */

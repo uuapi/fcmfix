@@ -389,9 +389,10 @@ allow=com.example.app
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **191 个**（纯 JVM，无 Robolectric）：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码 |
-| 静态检查 | CI 跑 `lintDebug`，当前 **0 error**（29 个 warning：反射访问、OldTargetApi、DefaultLocale、UseKtx 等，均非阻断） |
-| 体积 | R8 + `shrinkResources` 后约 **5.5 MB**（ApkUiKit 0.12.0 更完整组件/图标/字体依赖）；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
+| 单元测试 | **200 个 JVM 单测**：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码，以及外观模式映射、时间线/检查分组、应用筛选等 UI 纯逻辑；另有 **8 个 Compose UI 语义测试**（`androidTest`，CI 编译，本地无设备未执行） |
+| 覆盖率 | Kover 0.9.11：JVM 行覆盖率约 **25.4%**，CI 跑 `koverXmlReportDebug` / `koverHtmlReportDebug` / `koverVerifyDebug`，门禁 **≥ 25%**，报告作为构建产物上传 |
+| 静态检查 | CI 跑 `lintDebug` / `lintRelease`，当前 **0 error / 0 warning**（hook 侧反射与 `commit()` 属有意行为，已用 `@SuppressLint` 加注释说明；`OldTargetApi` 因 targetSdk 停在稳定的 36 而抑制） |
+| 体积 | R8 + `shrinkResources` 后约 **4.93 MB**（精简 UI 后较重构前缩小约 0.6 MB）；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
 | 版本号 | 自 **1.0.0** 起 `versionName` 读根目录 `VERSION`（语义化版本，发版手动递增）；`versionCode` 仍由 tag 驱动（`git tag --list '[0-9]*-*'` 取最大 + 1）。两者通过 `-PfcmfixVersionCode` / `-PfcmfixVersionName` 传给 Gradle，`build.gradle` 不留硬编码版本号（本地构建回退 `1` / `dev-local`）；release tag 为 `<versionCode>-<versionName>` |
 | 签名 | CI 用 [`uuapi/apkautosign@v1`](https://github.com/uuapi/apkautosign)，密钥只存在于 runner 临时目录；`SIGNING_CERT_SHA256` 指纹不符直接失败 |
@@ -404,18 +405,20 @@ allow=com.example.app
 | 依赖 | 版本 |
 |---|---|
 | JDK | 17+（CI 与本仓库验证使用 21） |
-| Android SDK | platform **37.2**（`platforms;android-37.2`）· build-tools **37.0.0** |
+| Android SDK | platform **37.2**（`platforms;android-37.2`）· build-tools **37.0.0** · minSdk 31 / targetSdk 36 |
 | Gradle | 9.7.1（wrapper 自带） |
 | AGP / Kotlin | 9.1.0 / 2.4.20（AGP 9 内置 Kotlin，+ Compose compiler 插件） |
 | ApkUiKit | `com.github.uuapi:apkuikit` 0.12.0（JitPack，组件 / 配色 / 控件 / 弹层 / 底栏 / 选色器 / 模板） |
 | Compose / COUI | Compose BOM 2026.09.00 · Material3 1.5.0 · `io.github.itoseo:coui-material3` / `coui-icons` 17.0.1（由 ApkUiKit 传递） |
 | 配色 / 玻璃 | `com.materialkolor:material-kolor` 5.0.1 · `io.github.fletchmckee.liquid:liquid-android` 1.1.1 |
-| libxposed | `api` 102.0.0（compileOnly）· `interface`/`service` 101.0.0 |
+| libxposed | `api` 102.0.0（compileOnly）· `interface`/`service` 102.0.0 |
 
 ```bash
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleRelease      # 同签名 release 包
-./gradlew testDebugUnitTest lintDebug   # 本地跑一遍 CI 的检查
+./gradlew testDebugUnitTest lintDebug lintRelease   # 本地跑一遍 CI 的静态检查
+./gradlew :app:koverXmlReportDebug :app:koverHtmlReportDebug :app:koverVerifyDebug   # 覆盖率报告与 25% 门禁
+./gradlew :app:assembleDebugAndroidTest   # 编译 Compose UI 语义测试（真机执行用 connectedDebugAndroidTest）
 ```
 
 **签名**：CI 与本地构建共用同一把密钥（`~/.android-keys/personal.keystore`）。本地构建时在项目根放一个 `keystore.properties`（已 gitignore）：

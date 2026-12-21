@@ -1,5 +1,6 @@
 package com.uuapi.fcmfix.xposed;
 
+import android.annotation.SuppressLint;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.content.Context;
@@ -19,6 +20,9 @@ import com.uuapi.fcmfix.util.NotifyRestore;
  * <p>Every entry point is idempotent and logs what it changed; nothing here runs unless the state it
  * repairs is actually present.
  */
+// Reflection targets hidden framework APIs, and commit() is required so toggle records survive
+// the hooked process dying right after the notification state changes.
+@SuppressLint({"PrivateApi", "ApplySharedPref"})
 final class DeviceRestore {
 
     private DeviceRestore() {

@@ -1,5 +1,6 @@
 package com.uuapi.fcmfix.xposed;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -30,6 +31,8 @@ import static com.uuapi.fcmfix.xposed.OplusHooks.*;
  * <p>Off by default: it changes alarm timing system-wide for one package, so it is opt-in and its
  * two groups report themselves on the status page like every other gate.
  */
+// One instance lives for the hooked system_server process; its context is the system context.
+@SuppressLint("StaticFieldLeak")
 public class WifiHeartbeatFix extends XposedModule {
 
     private static final String POWER_MANAGER_SERVICE = "com.android.server.power.PowerManagerService";

@@ -1,6 +1,7 @@
 package com.uuapi.fcmfix.ui.data
 
 import android.content.Context
+import androidx.core.content.edit
 import com.uuapi.fcmfix.ui.theme.AppearanceSettings
 import com.uuapi.apkuikit.theme.ColorMode
 import com.uuapi.apkuikit.theme.KeyColors
@@ -12,6 +13,12 @@ object StyleStore {
     private const val KEY_SEED = "keyColor"
     private const val KEY_GLASS_BAR = "glassBar"
     private const val KEY_GUIDE_SEEN = "guideSeen"
+
+    /** Removed in the 1.0.1 UI cleanup; dropped on the next save so no stale skin/layout data stays. */
+    private val LEGACY_KEYS = listOf(
+        "uiStyle", "homeLayout", "paletteStyle", "colorSpec", "contrast",
+        "showMetrics", "showChecks", "showStamp", "showFeedback",
+    )
 
     private fun prefs(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -25,11 +32,12 @@ object StyleStore {
     }
 
     fun save(context: Context, settings: AppearanceSettings) {
-        prefs(context).edit()
-            .putString(KEY_COLOR_MODE, settings.colorMode.key)
-            .putInt(KEY_SEED, settings.keyColor)
-            .putBoolean(KEY_GLASS_BAR, settings.glassBar)
-            .apply()
+        prefs(context).edit {
+            putString(KEY_COLOR_MODE, settings.colorMode.key)
+            putInt(KEY_SEED, settings.keyColor)
+            putBoolean(KEY_GLASS_BAR, settings.glassBar)
+            LEGACY_KEYS.forEach(::remove)
+        }
     }
 
     /** Show the short first-run guide once on a fresh install; upgrades are not interrupted. */
@@ -39,6 +47,6 @@ object StyleStore {
     }
 
     fun markGuideSeen(context: Context) {
-        prefs(context).edit().putBoolean(KEY_GUIDE_SEEN, true).apply()
+        prefs(context).edit { putBoolean(KEY_GUIDE_SEEN, true) }
     }
 }

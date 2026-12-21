@@ -14,6 +14,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,8 +31,12 @@ import com.uuapi.apkuikit.motion.SpotlightCard
 import com.uuapi.apkuikit.theme.ColorMode
 import com.uuapi.fcmfix.R
 import com.uuapi.fcmfix.ui.theme.AppearanceSettings
+import com.uuapi.fcmfix.ui.theme.appearanceSegment
+import com.uuapi.fcmfix.ui.theme.colorModeFor
+import com.uuapi.fcmfix.ui.theme.withoutMonet
 import com.uuapi.fcmfix.util.L10n
 import com.uuapi.fcmfix.util.SelfCheck.Level
+import kotlinx.coroutines.delay
 
 /**
  * Appearance page: a live preview card, a four-way theme switch, wallpaper colour, the accent
@@ -40,6 +49,15 @@ fun AppearanceScreen(
     onBack: () -> Unit,
 ) {
     val appearance = state.appearance
+    // While the picker is being dragged only the local draft changes; the seed is saved once the
+    // finger rests, so a drag does not write SharedPreferences on every pointer event.
+    var draftColor by remember(appearance.keyColor) { mutableStateOf(Color(appearance.keyColor)) }
+    LaunchedEffect(draftColor) {
+        val argb = draftColor.toArgb()
+        if (argb == appearance.keyColor) return@LaunchedEffect
+        delay(180)
+        actions.setKeyColor(argb)
+    }
     TabScaffold(
         title = L10n.t("外观与配色"),
         subtitle = L10n.t("主题、主色与底栏"),
@@ -62,8 +80,8 @@ fun AppearanceScreen(
                                 L10n.t("深色"),
                                 L10n.t("纯黑"),
                             ),
-                            selectedIndex = segmentOf(appearance.colorMode),
-                            onSelect = { actions.setColorMode(modeFor(it, appearance.colorMode.monet)) },
+                            selectedIndex = appearanceSegment(appearance.colorMode),
+                            onSelect = { actions.setColorMode(colorModeFor(it, appearance.colorMode.monet)) },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -75,13 +93,13 @@ fun AppearanceScreen(
                         checked = appearance.colorMode.monet,
                         onChange = { checked ->
                             val next = if (checked) {
-                                when (segmentOf(appearance.colorMode)) {
+                                when (appearanceSegment(appearance.colorMode)) {
                                     0 -> ColorMode.MONET_SYSTEM
                                     1 -> ColorMode.MONET_LIGHT
                                     else -> ColorMode.MONET_DARK
                                 }
                             } else {
-                                nonMonet(appearance.colorMode)
+                                withoutMonet(appearance.colorMode)
                             }
                             actions.setColorMode(next)
                         },
@@ -93,12 +111,12 @@ fun AppearanceScreen(
                 GroupCard {
                     GroupBlock(Modifier.fillMaxWidth().padding(16.dp)) {
                         StyleColorPicker(
-                            color = Color(appearance.keyColor),
+                            color = draftColor,
                             onColorChange = { picked ->
+                                draftColor = picked
                                 if (appearance.colorMode.monet) {
-                                    actions.setColorMode(nonMonet(appearance.colorMode))
+                                    actions.setColorMode(withoutMonet(appearance.colorMode))
                                 }
-                                actions.setKeyColor(picked.toArgb())
                             },
                         )
                     }
@@ -176,18 +194,3 @@ private fun AppearancePreview() {
     }
 }
 
-private fun segmentOf(mode: ColorMode): Int = when (mode) {
-    ColorMode.SYSTEM, ColorMode.MONET_SYSTEM -> 0
-    ColorMode.LIGHT, ColorMode.MONET_LIGHT -> 1
-    ColorMode.DARK, ColorMode.MONET_DARK -> 2
-    ColorMode.DARK_AMOLED -> 3
-}
-
-private fun modeFor(segment: Int, monet: Boolean): ColorMode = when (segment) {
-    0 -> if (monet) ColorMode.MONET_SYSTEM else ColorMode.SYSTEM
-    1 -> if (monet) ColorMode.MONET_LIGHT else ColorMode.LIGHT
-    2 -> if (monet) ColorMode.MONET_DARK else ColorMode.DARK
-    else -> ColorMode.DARK_AMOLED
-}
-
-private fun nonMonet(mode: ColorMode): ColorMode = modeFor(segmentOf(mode), monet = false)

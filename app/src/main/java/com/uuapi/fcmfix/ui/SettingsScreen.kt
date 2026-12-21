@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Icon
@@ -97,7 +98,7 @@ fun SettingsScreen(
                         SettingsCategory.PUSH -> pushItems(config, editable, actions)
                         SettingsCategory.ALLOW -> allowItems(
                             config, editable, fcmApps, actions,
-                            onAllowAll = { confirmAllowAll = true },
+                            onAllowAll = { if (fcmApps != null) confirmAllowAll = true },
                             onClearAll = { confirmClearAll = true },
                         )
                         SettingsCategory.COMPAT -> compatItems(config, editable, actions) {
@@ -196,28 +197,31 @@ fun SettingsScreen(
             title = L10n.t("FCM Hosts 数据源"),
             onDismissRequest = { editingUrl = false },
         ) {
-            StyleTextField(
-                value = urlDraft,
-                onValueChange = { urlDraft = it },
-                label = L10n.t("列表地址"),
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(16.dp))
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StyleButton(text = L10n.t("取消"), onClick = { editingUrl = false })
-                StyleButton(
-                    text = L10n.t("保存"),
-                    onClick = {
-                        editingUrl = false
-                        actions.setHostsUrl(urlDraft.trim())
-                    },
-                    primary = true,
+            // Keep the field and save/cancel above the keyboard while editing the URL.
+            Column(Modifier.fillMaxWidth().imePadding()) {
+                StyleTextField(
+                    value = urlDraft,
+                    onValueChange = { urlDraft = it },
+                    label = L10n.t("列表地址"),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StyleButton(text = L10n.t("取消"), onClick = { editingUrl = false })
+                    StyleButton(
+                        text = L10n.t("保存"),
+                        onClick = {
+                            editingUrl = false
+                            actions.setHostsUrl(urlDraft.trim())
+                        },
+                        primary = true,
+                    )
+                }
             }
         }
     }
@@ -430,7 +434,10 @@ private fun AboutPage(
                 title = L10n.t("系统版本"),
                 summary = versionInfo,
                 icon = R.drawable.ic_refresh,
-            ) { if (state.otaChanged) actions.acknowledgeOta() },
+            ) {
+                if (state.otaChanged) actions.acknowledgeOta()
+                else actions.message(L10n.f("当前已是 %s", Build.DISPLAY))
+            },
             AboutLink(
                 title = L10n.t("上游项目"),
                 summary = "github.com/kooritea/fcmfix",

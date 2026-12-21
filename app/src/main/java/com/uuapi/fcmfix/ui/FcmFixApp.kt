@@ -51,7 +51,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -512,6 +514,9 @@ fun FcmFixScreen(
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var guide by rememberSaveable { mutableStateOf(StyleStore.shouldShowGuide(context)) }
+    // Tab content is disposed once the switch animation ends; keep each tab's own saved state
+    // (list scroll, search text, filters) when returning to it.
+    val tabStateHolder = rememberSaveableStateHolder()
     LaunchedEffect(state.exportedConfig) {
         state.exportedConfig?.let { file ->
             shareReport(context, file, L10n.t("分享配置备份"))
@@ -573,7 +578,11 @@ fun FcmFixScreen(
                 .liquefiableBackdrop(if (frosted && liquidAvailable) liquidState else null),
         ) {
             CompositionLocalProvider(LocalBottomContentInset provides 92.dp) {
-                TabContent(state, actions, nav, Modifier.fillMaxSize(), tab, onOpenAppearance = { appearance = true }) { tab = it }
+                TabContent(
+                    state, actions, nav, Modifier.fillMaxSize(), tab,
+                    stateHolder = tabStateHolder,
+                    onOpenAppearance = { appearance = true },
+                ) { tab = it }
             }
         }
         AnimatedVisibility(
@@ -624,6 +633,7 @@ private fun TabContent(
     nav: Navigation,
     modifier: Modifier,
     tab: Tab,
+    stateHolder: SaveableStateHolder,
     onOpenAppearance: () -> Unit,
     onOpenTab: (Tab) -> Unit,
 ) {
@@ -643,11 +653,13 @@ private fun TabContent(
         },
         label = "tabContent",
     ) { current ->
-        when (current) {
-            Tab.STATUS -> StatusTab(state, actions, nav, modifier, onOpenTab = onOpenTab)
-            Tab.APPS -> AppsTab(state, actions, nav, modifier)
-            Tab.TIMELINE -> TimelineTab(state, actions, nav, modifier)
-            Tab.SETTINGS -> SettingsScreen(state, actions, nav, modifier, onOpenAppearance)
+        stateHolder.SaveableStateProvider(current.name) {
+            when (current) {
+                Tab.STATUS -> StatusTab(state, actions, nav, modifier, onOpenTab = onOpenTab)
+                Tab.APPS -> AppsTab(state, actions, nav, modifier)
+                Tab.TIMELINE -> TimelineTab(state, actions, nav, modifier)
+                Tab.SETTINGS -> SettingsScreen(state, actions, nav, modifier, onOpenAppearance)
+            }
         }
     }
 }

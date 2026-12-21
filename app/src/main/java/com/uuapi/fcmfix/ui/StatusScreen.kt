@@ -253,12 +253,15 @@ private fun StatusHero(
     val style = LocalApkUiStyle.current
     val scheme = MaterialTheme.colorScheme
     val level = summary?.level ?: Level.UNKNOWN
+    // The aurora only drifts while there is a problem to look at; on a healthy device the hero
+    // stays a static gradient so a long-open status page does not keep animating.
+    val animateHero = !loading && summary != null && summary.level != Level.OK
     AuroraBackground(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .clip(styleShapeLg(style)),
-        animate = !loading,
+        animate = animateHero,
     ) {
         Box(Modifier.matchParentSize().background(scheme.surface.copy(alpha = 0.56f)))
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
