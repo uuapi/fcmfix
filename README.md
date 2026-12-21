@@ -226,7 +226,7 @@ flowchart LR
 
 ## 界面
 
-Jetpack Compose + **ApkUiKit 0.12.0** 打底，四个底栏页签：**状态 / 应用 / 时间线 / 设置**；手机上为悬浮胶囊底栏（可切磨砂玻璃），宽屏内容限宽 900dp 居中。
+Jetpack Compose + **ApkUiKit 0.12.1** 打底，四个底栏页签：**状态 / 应用 / 时间线 / 设置**；手机上为悬浮胶囊底栏（可切磨砂玻璃），宽屏内容限宽 900dp 居中。
 
 **视觉与交互**：结论卡用 `AuroraBackground` 极光底 + 半透明遮罩，数字用 `MorphDigits` 平滑滚动；关键指标为 2×2 状态着色瓦片；分组检查使用 `GroupCard` / `ListRow` / 语义 `StatusTag`；设置分类用 `SettingsCategoryGrid`，关于页用 `AboutTemplate`；底栏 `FloatingCapsuleBar`、提示 `ToastHost`、确认 `ConfirmDialog`、底部面板 `StyleBottomSheet`、首次引导 `FirstRunGuide`、加载骨架 `SkeletonList`、趋势图 `WaveChart`、空状态 `EmptyState`。
 
@@ -389,7 +389,7 @@ allow=com.example.app
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **200 个 JVM 单测**：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码，以及外观模式映射、时间线/检查分组、应用筛选等 UI 纯逻辑；另有 **8 个 Compose UI 语义测试**（`androidTest`，CI 编译，本地无设备未执行） |
+| 单元测试 | **200 个 JVM 单测**：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码，以及外观模式映射、时间线/检查分组、应用筛选等 UI 纯逻辑；另有 **10 个 Compose UI 语义测试**（`androidTest`，CI 编译；已在 OPD2415 真机执行通过） |
 | 覆盖率 | Kover 0.9.11：JVM 行覆盖率约 **25.4%**，CI 跑 `koverXmlReportDebug` / `koverHtmlReportDebug` / `koverVerifyDebug`，门禁 **≥ 25%**，报告作为构建产物上传 |
 | 静态检查 | CI 跑 `lintDebug` / `lintRelease`，当前 **0 error / 0 warning**（hook 侧反射与 `commit()` 属有意行为，已用 `@SuppressLint` 加注释说明；`OldTargetApi` 因 targetSdk 停在稳定的 36 而抑制） |
 | 体积 | R8 + `shrinkResources` 后约 **4.93 MB**（精简 UI 后较重构前缩小约 0.6 MB）；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
@@ -408,7 +408,7 @@ allow=com.example.app
 | Android SDK | platform **37.2**（`platforms;android-37.2`）· build-tools **37.0.0** · minSdk 31 / targetSdk 36 |
 | Gradle | 9.7.1（wrapper 自带） |
 | AGP / Kotlin | 9.1.0 / 2.4.20（AGP 9 内置 Kotlin，+ Compose compiler 插件） |
-| ApkUiKit | `com.github.uuapi:apkuikit` 0.12.0（JitPack，组件 / 配色 / 控件 / 弹层 / 底栏 / 选色器 / 模板） |
+| ApkUiKit | `com.github.uuapi:apkuikit` 0.12.1（JitPack，组件 / 配色 / 控件 / 弹层 / 底栏 / 选色器 / 模板） |
 | Compose / COUI | Compose BOM 2026.09.00 · Material3 1.5.0 · `io.github.itoseo:coui-material3` / `coui-icons` 17.0.1（由 ApkUiKit 传递） |
 | 配色 / 玻璃 | `com.materialkolor:material-kolor` 5.0.1 · `io.github.fletchmckee.liquid:liquid-android` 1.1.1 |
 | libxposed | `api` 102.0.0（compileOnly）· `interface`/`service` 102.0.0 |

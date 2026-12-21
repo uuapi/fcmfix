@@ -1,15 +1,23 @@
 package com.uuapi.fcmfix.ui
 
+import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.uuapi.apkuikit.StyleBottomSheet
 import com.uuapi.apkuikit.theme.ColorMode
 import com.uuapi.fcmfix.ui.data.InstalledApp
 import com.uuapi.fcmfix.ui.data.ModuleConnection
+import com.uuapi.fcmfix.ui.data.StyleStore
 import com.uuapi.fcmfix.ui.model.Page
 import com.uuapi.fcmfix.ui.model.Row
 import com.uuapi.fcmfix.ui.model.RowKind
@@ -18,6 +26,7 @@ import com.uuapi.fcmfix.ui.theme.AppearanceSettings
 import com.uuapi.fcmfix.ui.theme.FcmFixTheme
 import com.uuapi.fcmfix.util.SelfCheck
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +35,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class FcmFixUiTest {
     @get:Rule
-    val composeTestRule = createComposeRule()
+    val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
     private class RecordingActions : AppActions by AppActions.None {
         var mode: ColorMode? = null
@@ -54,6 +63,30 @@ class FcmFixUiTest {
     }
 
     @Test
+    fun couiBottomSheetHostsContent() {
+        themed {
+            StyleBottomSheet(title = "底部面板", onDismissRequest = {}) {
+                Text("面板内容")
+            }
+        }
+        composeTestRule.onNodeWithText("底部面板").assertExists()
+        composeTestRule.onNodeWithText("面板内容").assertExists()
+    }
+
+    @Test
+    fun guideFlagIsNotAffectedByStartupPrefsAndRespectsDismiss() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        // TileStore writes at startup; that must not look like an upgraded install.
+        prefs.edit().putInt("tileState", 0).putString("tileLabel", "未接通").commit()
+        assertTrue(StyleStore.shouldShowGuide(context))
+        StyleStore.markGuideSeen(context)
+        assertFalse(StyleStore.shouldShowGuide(context))
+        prefs.edit().clear().commit()
+    }
+
+    @Test
     fun metricTileShowsContentAndHandlesClick() {
         var clicked = false
         themed {
@@ -63,7 +96,8 @@ class FcmFixUiTest {
             )
         }
         composeTestRule.onNodeWithText("FCM 连接").assertExists()
-        composeTestRule.onNodeWithText("已连接").assertExists()
+        // MorphDigits exposes its rolling value through contentDescription.
+        composeTestRule.onNodeWithContentDescription("已连接").assertExists()
         composeTestRule.onNodeWithText("Wi-Fi").assertExists()
         composeTestRule.onNodeWithText("FCM 连接").performClick()
         assertTrue(clicked)
@@ -94,11 +128,15 @@ class FcmFixUiTest {
         var backed = false
         themed { AppearanceScreen(blankState, actions, onBack = { backed = true }) }
         for (text in listOf(
-            "外观与配色", "主题", "跟随系统", "浅色", "深色", "纯黑",
-            "壁纸取色", "磨砂底栏", "恢复默认外观",
+            "外观与配色", "主题", "跟随系统", "浅色", "深色", "纯黑", "壁纸取色",
         )) {
             composeTestRule.onNodeWithText(text).assertExists()
         }
+        // The bottom rows live further down the lazy page.
+        composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("磨砂底栏"))
+        composeTestRule.onNodeWithText("磨砂底栏").assertExists()
+        composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("恢复默认外观"))
+        composeTestRule.onNodeWithText("恢复默认外观").assertExists()
         composeTestRule.onNodeWithContentDescription("返回").performClick()
         assertTrue(backed)
     }

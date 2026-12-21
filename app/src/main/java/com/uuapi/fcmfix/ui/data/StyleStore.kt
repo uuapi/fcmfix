@@ -13,6 +13,7 @@ object StyleStore {
     private const val KEY_SEED = "keyColor"
     private const val KEY_GLASS_BAR = "glassBar"
     private const val KEY_GUIDE_SEEN = "guideSeen"
+    private const val LEGACY_STYLE_KEY = "uiStyle"
 
     /** Removed in the 1.0.1 UI cleanup; dropped on the next save so no stale skin/layout data stays. */
     private val LEGACY_KEYS = listOf(
@@ -40,10 +41,14 @@ object StyleStore {
         }
     }
 
-    /** Show the short first-run guide once on a fresh install; upgrades are not interrupted. */
+    /**
+     * Show the short first-run guide once on a fresh install; upgrades from the old skin-based
+     * build (which stored `uiStyle`) are not interrupted. Other keys in this file (tile state etc.)
+     * are written at startup, so they cannot be used to tell a fresh install apart.
+     */
     fun shouldShowGuide(context: Context): Boolean {
         val p = prefs(context)
-        return !p.getBoolean(KEY_GUIDE_SEEN, false) && p.all.isEmpty()
+        return !p.getBoolean(KEY_GUIDE_SEEN, false) && !p.contains(LEGACY_STYLE_KEY)
     }
 
     fun markGuideSeen(context: Context) {
