@@ -217,7 +217,7 @@ flowchart LR
 ```
 
 - **Hook 组状态**（`HookStatus`）：每组闸门的安装结果（active / failed: 原因 / skipped: 不适用）逐条上报；同时上报**命中计数**（区分"还没收到推送"与"签名不匹配"）、**回调异常次数**、**该进程实际加载的 versionCode**（应用更新后未重启会显示"系统框架运行 vX，当前安装 vY"）；
-- **配置同步**：不只比对放行数量，还比对 `keepNotifications` 等开关（位掩码 `check.configFlags`），避免"显示已同步但其实没生效"；
+- **配置同步**：不只比对放行数量，还比对四个框架侧开关 `keepNotifications` / `adaptiveWifiHeartbeat` / `autoUnstopGms` / `noResponseNotification`（位掩码 `check.configFlags`，本地与框架共用同一套掩码）；不一致时自动请求重载并按 5 秒节流重试，避免"显示已同步但其实没生效"或一次请求丢失后永久告警；
 - **模块日志**：状态页「查看模块日志」直接读取各进程的日志环（无需 Root，不受 logcat 缓冲区限制）；
 - **时间线与推送**：内存环（事件 300 条 / 推送 150 条，重启清空）+ `PushRecords` LRU（256 应用），不落盘；
 - **报告导出**：Root 运行打包在 APK 内的 `collect-report.sh`（只读状态与日志），附自查文本与各进程 GZIP 日志环；失败时会区分"没有 Root"与"脚本执行失败"。
@@ -551,7 +551,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 - **minSdk 31（Android 12）**：由 COUI-Kit 的 `minSdk = 31` 决定；早期（minSdk 29）在 Android 10 上「通知保留」失效的限制随之消失（`cancelAllNotificationsInt` 的 API 30+ 参数位现在始终可用）。
 - **全部 hook 组纳入状态页**：`OplusProxyFix` 的 `OplusProxyBroadcast shouldProxy` 与 `OplusProxyWakeLock`（`unfreezeIfNeed`）已改为 `runHook` 上报，失配也会出现在状态页；`BroadcastFix` 的未响应监听器单独计为 `Broadcast result watcher`。Hans 的 `registerGmsRestrictObserver` / `updateGmsRestrict` / `isGoogleRestricInfoOn` 归 `OplusGoogleServiceFix` 独占（以前两边都挂过一份，后挂的那份在 Xposed 语义下永远不会执行，却照样报「生效」）。
 - **Android 12/13 的生效时机**：这两个版本修改放行或开关后仍需重启手机或重启系统框架；设置页会显示对应提示。Android 14+ 由模块主动请求框架重新读取配置（状态页「配置同步」可确认）。
-- **配置备份与同步**：备份文本已包含 `adaptiveWifiHeartbeat`、`autoUnstopGms` 与 `noResponseNotification`，旧备份未知键（包括已删除的 `noActiveCompat`）会被忽略；配置同步 flags 同样校验自适应 Wi-Fi 心跳开关。
+- **配置备份与同步**：备份文本已包含 `adaptiveWifiHeartbeat`、`autoUnstopGms` 与 `noResponseNotification`，旧备份未知键（包括已删除的 `noActiveCompat`）会被忽略；配置同步 flags 覆盖自适应 Wi-Fi 心跳、保留通知、GMS 自解与未响应提醒四个框架侧开关。
 - 部分框架（模拟器上实测 LSPosed v2.0.0）的 hook 侧远程配置有内存缓存，修改放行后系统框架可能读到旧值——状态页「配置同步」会显示不一致，重启手机后恢复。
 
 ---

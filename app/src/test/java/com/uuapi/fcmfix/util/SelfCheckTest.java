@@ -199,9 +199,9 @@ public class SelfCheckTest {
 
     @Test
     public void configSyncComparesRemoteWithLocal() {
-        assertEquals(SelfCheck.Level.FAIL, SelfCheck.configSync(false, 0, false, 0, false).level);
-        assertEquals(SelfCheck.Level.WARN, SelfCheck.configSync(true, 2, false, 1, false).level);
-        assertEquals(SelfCheck.Level.OK, SelfCheck.configSync(true, 2, true, 2, true).level);
+        assertEquals(SelfCheck.Level.FAIL, SelfCheck.configSync(false, 0, false, 0, false, 0, 0).level);
+        assertEquals(SelfCheck.Level.WARN, SelfCheck.configSync(true, 2, false, 1, false, 0, 0).level);
+        assertEquals(SelfCheck.Level.OK, SelfCheck.configSync(true, 2, true, 2, true, 0, 0).level);
     }
 
     @Test

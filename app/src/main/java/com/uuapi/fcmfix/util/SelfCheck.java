@@ -334,14 +334,12 @@ public final class SelfCheck {
         return new Verdict(Level.OK, L10n.t("Google 服务可达"), null);
     }
 
-    public static Verdict configSync(boolean remoteLoaded, int remoteManual, boolean remoteAuto,
-                                     int localManual, boolean localAuto) {
-        return configSync(remoteLoaded, remoteManual, remoteAuto, localManual, localAuto, 0, 0);
-    }
-
     /** Bit flags of the switches that are not covered by the manual count or auto-allow. */
     public static final int CONFIG_FLAG_KEEP_NOTIFICATIONS = 1;
     public static final int CONFIG_FLAG_ADAPTIVE_WIFI_HEARTBEAT = 2;
+    /** On by default; the flag is set while enabled so the default compares as on both sides. */
+    public static final int CONFIG_FLAG_AUTO_UNSTOP_GMS = 4;
+    public static final int CONFIG_FLAG_NO_RESPONSE_NOTIFICATION = 8;
 
     public static Verdict configSync(boolean remoteLoaded, int remoteManual, boolean remoteAuto,
                                      int localManual, boolean localAuto,

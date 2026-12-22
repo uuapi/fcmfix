@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.uuapi.fcmfix.util.ConfigSnapshot
+import com.uuapi.fcmfix.util.SelfCheck
 import io.github.libxposed.service.XposedService
 import com.uuapi.fcmfix.util.L10n
 
@@ -32,6 +33,20 @@ data class ModuleConfig(
     /** Allowed by the auto-allow switch rather than ticked by hand. */
     fun allowsAutomatically(packageName: String, includeFcm: Boolean): Boolean =
         packageName !in allowList && allows(packageName, includeFcm)
+
+    /**
+     * The same bit mask as system_server's ConfigSnapshot.flags(), so config sync compares every
+     * switch that affects the hooked process rather than only the allow list and auto-allow.
+     */
+    val configFlags: Int
+        get() {
+            var flags = 0
+            if (keepNotifications) flags = flags or SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS
+            if (adaptiveWifiHeartbeat) flags = flags or SelfCheck.CONFIG_FLAG_ADAPTIVE_WIFI_HEARTBEAT
+            if (autoUnstopGms) flags = flags or SelfCheck.CONFIG_FLAG_AUTO_UNSTOP_GMS
+            if (noResponseNotification) flags = flags or SelfCheck.CONFIG_FLAG_NO_RESPONSE_NOTIFICATION
+            return flags
+        }
 
     /**
      * With auto-allow on, an FCM app is ticked by leaving the exclude list and unticked by

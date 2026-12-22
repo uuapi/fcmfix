@@ -238,7 +238,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     private var refreshJob: Job? = null
     private var delayedRefresh: Job? = null
-    private var configResyncRequested = false
+    private var configResyncAt = 0L
     private val autoNotifyRequested = mutableSetOf<String>()
 
     init {
@@ -307,10 +307,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             try {
                 val bundle = queryWithRetry()
                 val local = mutableConfig.value?.let {
-                    LocalConfig(
-                        it.allowList.size, it.autoAllowFcm,
-                        if (it.keepNotifications) SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS else 0,
-                    )
+                    LocalConfig(it.allowList.size, it.autoAllowFcm, it.configFlags)
                 }
                 val snapshot = StatusSnapshot.from(bundle)
                 answer.value = Answer(snapshot, local)
@@ -505,23 +502,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     /**
      * The framework can answer from a cached copy of the remote preferences (a known LSPosed
-     * behaviour after a config write). When the answer disagrees with what we saved, ask for one
-     * reload instead of telling the user to reboot; the next tick shows whether it converged.
+     * behaviour after a config write). When the answer disagrees with what we saved — including
+     * any of the switch flags — ask for a reload instead of telling the user to reboot. A request
+     * can be lost while system_server is busy, so retry at a slow cadence while the drift lasts.
      */
     private fun maybeResyncConfig(snapshot: StatusSnapshot, local: LocalConfig?) {
         if (local == null || !snapshot.answered) return
-        val drift = SelfCheck.configSync(
+        val sync = SelfCheck.configSync(
             snapshot.configLoaded, snapshot.manualCount, snapshot.autoAllow,
-            local.manualCount, local.autoAllow,
-        ).level == SelfCheck.Level.WARN
-        if (!drift) {
-            configResyncRequested = false
+            local.manualCount, local.autoAllow, snapshot.configFlags, local.flags,
+        )
+        if (sync.level == SelfCheck.Level.OK) {
+            configResyncAt = 0L
             return
         }
-        if (configResyncRequested) return
-        configResyncRequested = true
+        val now = System.currentTimeMillis()
+        if (now - configResyncAt < CONFIG_RESYNC_INTERVAL_MS) return
+        configResyncAt = now
         if (ConfigStore.requestReload(app)) {
-            Log.i(TAG, "config drift detected, asked the framework to reload")
+            Log.i(TAG, "config out of sync, asked the framework to reload")
         }
     }
 
@@ -999,5 +998,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     private companion object {
         const val TAG = "FCMFix"
+        const val CONFIG_RESYNC_INTERVAL_MS = 5_000L
     }
 }

@@ -80,6 +80,12 @@ public final class ConfigSnapshot {
         if (Boolean.TRUE.equals(options.get(ADAPTIVE_WIFI_HEARTBEAT))) {
             flags |= SelfCheck.CONFIG_FLAG_ADAPTIVE_WIFI_HEARTBEAT;
         }
+        if (optionOr(AUTO_UNSTOP_GMS, true)) {
+            flags |= SelfCheck.CONFIG_FLAG_AUTO_UNSTOP_GMS;
+        }
+        if (Boolean.TRUE.equals(options.get(NO_RESPONSE_NOTIFICATION))) {
+            flags |= SelfCheck.CONFIG_FLAG_NO_RESPONSE_NOTIFICATION;
+        }
         return flags;
     }
 

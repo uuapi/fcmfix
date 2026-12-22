@@ -92,15 +92,28 @@ public class ConfigSnapshotTest {
     }
 
     @Test
-    public void flagsCoverKeepNotificationsAndAdaptiveHeartbeat() {
+    public void flagsCoverEveryFrameworkSwitch() {
         Map<String, Object> map = values(Set.of(), Set.of(), false);
         map.put("disableAutoCleanNotification", true);
         map.put(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, true);
         map.put(ConfigSnapshot.NO_RESPONSE_NOTIFICATION, true);
         ConfigSnapshot snapshot = new ConfigSnapshot(map);
         assertTrue(snapshot.noResponseNotification());
+        // autoUnstopGms is absent here, so its safe default (on) must still set its flag.
         assertEquals(SelfCheck.CONFIG_FLAG_KEEP_NOTIFICATIONS
-                | SelfCheck.CONFIG_FLAG_ADAPTIVE_WIFI_HEARTBEAT, snapshot.flags());
+                | SelfCheck.CONFIG_FLAG_ADAPTIVE_WIFI_HEARTBEAT
+                | SelfCheck.CONFIG_FLAG_AUTO_UNSTOP_GMS
+                | SelfCheck.CONFIG_FLAG_NO_RESPONSE_NOTIFICATION, snapshot.flags());
+    }
+
+    @Test
+    public void autoUnstopFlagHonoursItsOnByDefaultState() {
+        ConfigSnapshot absent = new ConfigSnapshot(values(Set.of(), Set.of(), false));
+        assertEquals(SelfCheck.CONFIG_FLAG_AUTO_UNSTOP_GMS, absent.flags());
+
+        Map<String, Object> off = values(Set.of(), Set.of(), false);
+        off.put(ConfigSnapshot.AUTO_UNSTOP_GMS, false);
+        assertEquals(0, new ConfigSnapshot(off).flags());
     }
 
     @Test

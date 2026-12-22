@@ -12,12 +12,12 @@ import org.junit.Test
  */
 class StatusReportTest {
 
-    private fun env(versionCode: Int = 100) = ReportEnv(
+    private fun env(versionCode: Int = 100, localConfig: LocalConfig = LocalConfig(1, false)) = ReportEnv(
         module = ModuleInfo("LSPosed 2.0.0", 102, emptyList()),
         sdkInt = 36,
         display = "test",
         versionName = "test",
-        localConfig = LocalConfig(1, false),
+        localConfig = localConfig,
         now = 1_000_000L,
         label = { it },
         relativeTime = { "刚刚" },
@@ -108,6 +108,24 @@ class StatusReportTest {
 
         assertTrue(row.detail, row.detail.contains("命中 1 组，共 3 次"))
         assertEquals(null, row.hint)
+    }
+
+    @Test
+    fun configSyncTileComparesSwitchFlags() {
+        val adaptive = SelfCheck.CONFIG_FLAG_ADAPTIVE_WIFI_HEARTBEAT
+        val status = snapshot().copy(configFlags = adaptive)
+        val synced = StatusReport.build(
+            env(localConfig = LocalConfig(1, false, adaptive)), status,
+        ).summaryTiles().first { it.label == "配置同步" }
+        assertEquals(SelfCheck.Level.OK, synced.level)
+        assertEquals("已同步", synced.value)
+
+        // Local adaptive heartbeat is on but the framework snapshot does not carry the flag.
+        val stale = StatusReport.build(
+            env(localConfig = LocalConfig(1, false, 0)), status,
+        ).summaryTiles().first { it.label == "配置同步" }
+        assertEquals(SelfCheck.Level.WARN, stale.level)
+        assertEquals("系统框架的配置和这里不一致", stale.value)
     }
 
     @Test
