@@ -468,8 +468,13 @@ LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背�
 | 触发 | 正常 `push` 到 `master`（改动落在 `app/src/**`、`app/build.gradle`、`gradle.properties` 或 `VERSION`），签名成功即自动发布 release |
 | 镜像 | release 发布后触发 `.github/workflows/mirror-xposed.yml`，由 `mirror/mirror.py` 把同一份 APK 同步到 `Xposed-Modules-Repo/io.github.uuapi.fcmfix`；另有每 30 分钟兜底扫描和手动 dispatch |
 | 上架条件 | 目标仓库的 **description 非空**（模块显示名）、有 `SUMMARY` 与 `README.md`、至少有一个带 APK 的合规 tag release |
+| 自动同步 | 镜像脚本同步 `SUMMARY` / `README.md` / `SOURCE_URL`；目标 release 缺 APK 或大小/摘要不符时自动补传，不会因半途失败一直跳过 |
 
-> 首次提交工单见 `Xposed-Modules-Repo/submission` 的 `[submission] io.github.uuapi.fcmfix`。仓库 description 需在网页上设置（机器人建仓后维护者为 maintain 角色，API 无足够权限修改仓库元数据）；`SUMMARY` / `README.md` 由镜像脚本从 `mirror/descriptions/io.github.uuapi.fcmfix.txt` 同步。
+> 首次提交工单见 `Xposed-Modules-Repo/submission` 的 `[submission] io.github.uuapi.fcmfix`。机器人建仓后维护者为 `maintain` 角色：**仓库 description 只能在网页仓库主页的 About 齿轮里改**（仓库 Settings 页会 404，REST/GraphQL API 对 maintain 无权限）。请把 Description 设为：
+>
+> `FCMFix — 让 FCM 推送唤醒被「完全停止」的应用，穿透 OxygenOS / ColorOS 16/17 的启动限制（Root + LSPosed）`
+>
+> `SUMMARY` / `README.md` / `SOURCE_URL` 由镜像脚本从 `mirror/descriptions/io.github.uuapi.fcmfix.txt` 与 `mirror/modules.txt` 自动同步；`mirror-xposed.yml` 每次发布后立即触发，并有每 30 分钟兜底扫描。
 >
 > 不要往 `Xposed-Modules-Repo/com.kooritea.fcmfix` 发：那是上游的签名密钥，本分支换过密钥、versionCode 体系独立，发过去等于给上游用户一个装不上的「新版本」。
 

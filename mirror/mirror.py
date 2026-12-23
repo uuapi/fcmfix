@@ -80,6 +80,35 @@ def parse_tag(tag: str) -> tuple[int, str] | None:
     return int(head), name
 
 
+def asset_matches(existing: dict, source: dict) -> bool:
+    """Whether the target release already carries an uploaded copy of the source APK."""
+    if existing.get("state") not in (None, "uploaded"):
+        return False
+    if existing.get("size") != source.get("size"):
+        return False
+    src_digest, dst_digest = source.get("digest"), existing.get("digest")
+    return not (src_digest and dst_digest and src_digest != dst_digest)
+
+
+def upload_apk(upload_url: str, apk: dict) -> bool:
+    """Download the signed source APK and upload it as a release asset."""
+    with urllib.request.urlopen(apk["browser_download_url"], timeout=120) as response:
+        data = response.read()
+    if len(data) != apk.get("size", len(data)):
+        print(f"  下载的 APK 大小不符：{len(data)} != {apk.get('size')}")
+        return False
+    status, result = request(
+        "POST",
+        f"{upload_url}?name={urllib.parse.quote(apk['name'])}",
+        body=data,
+        content_type="application/vnd.android.package-archive",
+    )
+    if status not in (200, 201):
+        print(f"  上传 APK 失败：HTTP {status} {result}")
+        return False
+    return True
+
+
 def latest_release(repo: str):
     status, releases = request("GET", f"{API}/repos/{repo}/releases?per_page=20")
     if status != 200 or not isinstance(releases, list):
@@ -119,10 +148,27 @@ def mirror(module_repo: str, app_id: str) -> bool:
               f"Xposed 的机器人会在推送后自动纠正，先跳过")
         return False
 
-    status, _ = request("GET", f"{API}/repos/{target}/releases/tags/{tag}")
-    if status == 200:
-        print(f"  已镜像过 {tag}，跳过")
-        return False
+    status, existing = request("GET", f"{API}/repos/{target}/releases/tags/{tag}")
+    if status == 200 and isinstance(existing, dict):
+        same = next((a for a in existing.get("assets", []) if a.get("name") == apk["name"]), None)
+        if same is not None and asset_matches(same, apk):
+            print(f"  已镜像过 {tag}，跳过")
+            return False
+        # A previous run may have died between creating the release and uploading the APK.
+        # Leaving it incomplete would fail the LSPosed listing check, so repair it instead of skipping.
+        if DRY_RUN:
+            print(f"  [dry-run] release {tag} 已存在但 APK 缺失或不一致，会补传 {apk['name']}")
+            return False
+        if same is not None:
+            status, _ = request("DELETE", f"{API}/repos/{target}/releases/assets/{same['id']}")
+            if status not in (204, 200, 404):
+                print(f"  删除旧 APK 失败：HTTP {status}")
+                return False
+        upload_url = existing["upload_url"].split("{", 1)[0]
+        if not upload_apk(upload_url, apk):
+            return False
+        print(f"  ✅ {tag} 已补传 APK（{apk['name']}）")
+        return True
     if status not in (404, 200):
         print(f"  查询 {target} 的 tag {tag} 失败：HTTP {status}")
         return False
@@ -144,14 +190,8 @@ def mirror(module_repo: str, app_id: str) -> bool:
         return False
 
     upload_url = created["upload_url"].split("{", 1)[0]
-    status, asset = request(
-        "POST",
-        f"{upload_url}?name={urllib.parse.quote(apk['name'])}",
-        body=urllib.request.urlopen(apk["browser_download_url"], timeout=120).read(),
-        content_type="application/vnd.android.package-archive",
-    )
-    if status not in (200, 201):
-        print(f"  release 已建，但上传 APK 失败：HTTP {status} {asset}")
+    if not upload_apk(upload_url, apk):
+        print(f"  release {tag} 已建，但 APK 未上传成功；下次运行会自动补传")
         return False
     print(f"  ✅ {tag} 已镜像（{apk['name']}）")
     return True
@@ -189,7 +229,7 @@ def put_file(repo: str, path: str, text: str, message: str) -> bool:
     return True
 
 
-def sync_docs(app_id: str) -> None:
+def sync_docs(module_repo: str, app_id: str) -> None:
     """
     A module repository is only shown when it has a SUMMARY and a README, and the repository
     description is used as the module name. SUMMARY/README are files and can be written through the
@@ -206,11 +246,19 @@ def sync_docs(app_id: str) -> None:
 
     target = f"{TARGET_ORG}/{app_id}"
     if DRY_RUN:
-        print(f"  [dry-run] 会同步 SUMMARY（{len(summary.strip())} 字）与 README.md（{len(readme)} 字）")
+        print(f"  [dry-run] 会同步 SUMMARY（{len(summary.strip())} 字）、README.md（{len(readme)} 字）与 SOURCE_URL（https://github.com/{module_repo}）")
     else:
         put_file(target, "SUMMARY", summary.strip() + "\n", f"docs: summary for {app_id}")
         put_file(target, "README.md", readme.strip() + "\n", f"docs: readme for {app_id}")
-    print(f"  仓库描述需在网页设置：{summary.strip()}")
+        put_file(target, "SOURCE_URL", f"https://github.com/{module_repo}\n", f"docs: source url for {app_id}")
+    status, info = request("GET", f"{API}/repos/{target}")
+    current = (info or {}).get("description") if status == 200 and isinstance(info, dict) else None
+    if current and current.strip():
+        print(f"  仓库 description 已设置：{current.strip()}")
+    else:
+        print("  ⚠️ 仓库 description 仍为空（LSPosed 不会收录该模块）。GitHub API 对 maintain 角色无写权限，"
+              "请维护者登录网页打开仓库主页，点 About 旁齿轮，把 Description 设为：")
+        print(f"     {summary.strip()}")
 
 
 def main() -> int:
@@ -227,7 +275,7 @@ def main() -> int:
         try:
             if mirror(module_repo, app_id):
                 mirrored += 1
-            sync_docs(app_id)
+            sync_docs(module_repo, app_id)
         except Exception as error:  # 一个模块出错不能拖垮其它模块
             print(f"  {module_repo} 处理失败：{error}")
     print(f"\n本次镜像 {mirrored} 个模块" + ("（dry-run）" if DRY_RUN else ""))

@@ -1,4 +1,4 @@
-让 FCM 推送唤醒被「完全停止」的应用，穿透 OxygenOS / ColorOS 16/17 的启动限制（Root + LSPosed）
+FCMFix — 让 FCM 推送唤醒被「完全停止」的应用，穿透 OxygenOS / ColorOS 16/17 的启动限制（Root + LSPosed）
 # FCMFix
 
 让 FCM 推送重新唤醒被系统「完全停止」的应用，并穿透 OxygenOS / ColorOS 16/17 的冷启动闸门。

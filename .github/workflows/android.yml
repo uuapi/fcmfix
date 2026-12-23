@@ -212,6 +212,7 @@ jobs:
 
     # 只有签名成功、且改动确实落到源码/构建文件时才发布；只改文档的推送不再产出 release。
     - name: Release
+      id: release
       if: github.event_name == 'push' && steps.sign.outcome == 'success' && steps.changes.outputs.src == 'true'
       uses: softprops/action-gh-release@v2
       with:
@@ -230,7 +231,7 @@ jobs:
     # 而 GitHub 不会为 GITHUB_TOKEN 产生的事件再触发工作流（防循环），`release: published` 永远收不到。
     # 用维护者 PAT 调 dispatch 才会真正创建运行。
     - name: Trigger the Xposed mirror
-      if: steps.sign.outcome == 'success' && steps.changes.outputs.src == 'true'
+      if: steps.release.outcome == 'success'
       continue-on-error: true
       env:
         TOKEN: ${{ secrets.XPOSED_REPO_TOKEN }}
