@@ -389,12 +389,12 @@ allow=com.example.app
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **200 个 JVM 单测**：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码，以及外观模式映射、时间线/检查分组、应用筛选等 UI 纯逻辑；另有 **10 个 Compose UI 语义测试**（`androidTest`，CI 编译；已在 OPD2415 真机执行通过） |
+| 单元测试 | **204 个 JVM 单测**：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码，以及外观模式映射、时间线/检查分组、应用筛选等 UI 纯逻辑；另有 **10 个 Compose UI 语义测试**（`androidTest`，CI 编译；已在 OPD2415 真机执行通过） |
 | 覆盖率 | Kover 0.9.11：JVM 行覆盖率约 **25.4%**，CI 跑 `koverXmlReportDebug` / `koverHtmlReportDebug` / `koverVerifyDebug`，门禁 **≥ 25%**，报告作为构建产物上传 |
 | 静态检查 | CI 跑 `lintDebug` / `lintRelease`，当前 **0 error / 0 warning**（hook 侧反射与 `commit()` 属有意行为，已用 `@SuppressLint` 加注释说明；`OldTargetApi` 因 targetSdk 停在稳定的 36 而抑制） |
 | 体积 | R8 + `shrinkResources` 后约 **4.93 MB**（精简 UI 后较重构前缩小约 0.6 MB）；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
-| 版本号 | 自 **1.0.0** 起 `versionName` 读根目录 `VERSION`（语义化版本，发版手动递增）；`versionCode` 仍由 tag 驱动（`git tag --list '[0-9]*-*'` 取最大 + 1）。两者通过 `-PfcmfixVersionCode` / `-PfcmfixVersionName` 传给 Gradle，`build.gradle` 不留硬编码版本号（本地构建回退 `1` / `dev-local`）；release tag 为 `<versionCode>-<versionName>` |
+| 版本号 | 自 **1.0.0** 起，根目录 `VERSION` 是人工基准：CI 发版时取最新 release tag 的版本，`VERSION` 更新则直接用，否则自动把 patch +1（最新 `45-1.0.0` → 下次 `46-1.0.1`），保证每次发布版本号依次递增不重复；`versionCode` 取最新 tag `<code>-*` 的 code + 1。两者通过 `-PfcmfixVersionCode` / `-PfcmfixVersionName` 传给 Gradle，`build.gradle` 不留硬编码版本号（本地构建回退 `1` / `dev-local`）；release tag 为 `<versionCode>-<versionName>` |
 | 签名 | CI 用 [`uuapi/apkautosign@v1`](https://github.com/uuapi/apkautosign)，密钥只存在于 runner 临时目录；`SIGNING_CERT_SHA256` 指纹不符直接失败 |
 | 发布说明 | `generate_release_notes: true`，按 commit 自动生成 |
 
@@ -456,8 +456,8 @@ LSPosed 管理器的「仓库」页读的是 `modules.lsposed.org`，而它背�
 
 **版本规则（自 1.0.0 起）**：
 
-- 面向用户的版本号写在仓库根目录 [`VERSION`](VERSION)，采用语义化版本（如 `1.0.0`），发版时手动递增；CI 构建时会把它注入 APK 的 `versionName`。
-- `versionCode` 继续由既有 release tag 递增（取最大 `<code>-*` 的 code + 1）；release tag 保持 LSPosed 要求的 `<versionCode>-<versionName>`（1.0.0 对应 `39-1.0.0`），资产为同一份已签名 APK。
+- 面向用户的版本号以仓库根目录 [`VERSION`](VERSION) 为基准（语义化版本，如 `1.0.0`）：`VERSION` 比最新 release 新时直接使用（手动升 minor/major 改这里），否则 CI 自动在最新 release 的 patch 上 +1（`1.0.0` → `1.0.1` → `1.0.2`…）。每个自动发布都有独立递增的版本号，不再出现多个同名 `1.0.0`。
+- `versionCode` 继续由既有 release tag 递增（取最大 `<code>-*` 的 code + 1）；release tag 保持 LSPosed 要求的 `<versionCode>-<versionName>`（例如 `45-1.0.0` 之后是 `46-1.0.1`），资产为同一份已签名 APK。历史重复 release 已清理，仅保留最新 `45-1.0.0`；需要再次整理时可手动运行 `Prune releases` 工作流（默认保留最新 1 个）。
 - 1.0.0 之前的版本使用「日期_短 commit」作为 `versionName`，无需追溯改名。
 
 **发布流程**（CI 已接好，不需要手工传包）：

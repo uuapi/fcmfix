@@ -46,7 +46,7 @@ Signature: 自有密钥签名，指纹见 README「构建」一节
 
 本模块是 MIT 许可的下游分支，继承 kooritea/fcmfix 与 ByteJuno/fcmfix-coloros 的思路，
 但应用 ID、签名与版本历史均为本分支自有（自 1.0.0 起使用语义化版本，release tag 仍为
-<versionCode>-<versionName>，例如 39-1.0.0）。
+<versionCode>-<versionName>，例如当前 45-1.0.0，之后自动递增 1.0.1 / 1.0.2）。
 ```
 
 ## 上架后要确认的四件事

@@ -71,31 +71,39 @@ jobs:
             - 'gradle.properties'
             - 'VERSION'
 
-    # Human-facing semantic version lives in the root VERSION file. Bump it for a release;
-    # the tag stays <versionCode>-<versionName> as required by LSPosed.
-    - name: Retrieve version name
+    # VERSION is the manual base version. If it is newer than the latest released tag it is
+    # used as-is; otherwise the patch is bumped from the latest release, so every push that
+    # produces a release gets a fresh sequential version instead of reusing the same name.
+    # The tag stays <versionCode>-<versionName> as required by LSPosed.
+    - name: Retrieve next version
+      shell: bash
       run: |
-        NAME=$(tr -d ' \r\n' < VERSION)
-        if ! printf '%s' "$NAME" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-          echo "::error::VERSION must be a semantic version like 1.0.0, got: $NAME"
+        set -euo pipefail
+        BASE=$(tr -d ' \r\n' < VERSION)
+        if ! printf '%s' "$BASE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+          echo "::error::VERSION must be a semantic version like 1.0.0, got: $BASE"
           exit 1
         fi
-        echo "VERSION_NAME=$NAME" >> $GITHUB_ENV
-        echo "version name: $NAME"
-
-    # The version code follows the release tags ("<code>-<date>_<sha>") instead of the commit
-    # count: the count jumped from 222 to 228 between two real releases because of CI fix
-    # commits. Tags are available because the checkout uses fetch-depth: 0.
-    - name: Retrieve version code
-      run: |
-        LAST=$(git tag --list '[0-9]*-*' --sort=-v:refname | head -n1)
-        if [ -z "$LAST" ]; then
-          NEXT=1
+        # Newest release tag by its numeric version-code prefix.
+        LAST_TAG=$(git tag --list '[0-9]*-*' | grep -E '^[0-9]+-[0-9]+\.[0-9]+\.[0-9]+$' | sort -t- -k1,1n | tail -n1 || true)
+        if [ -z "$LAST_TAG" ]; then
+          CODE=1
+          NAME="$BASE"
+          LAST_VERSION="none"
         else
-          NEXT=$(( ${LAST%%-*} + 1 ))
+          CODE=$(( ${LAST_TAG%%-*} + 1 ))
+          LAST_VERSION="${LAST_TAG#*-}"
+          NEWEST=$(printf '%s\n%s\n' "$LAST_VERSION" "$BASE" | sort -V | tail -n1)
+          if [ "$NEWEST" = "$BASE" ] && [ "$BASE" != "$LAST_VERSION" ]; then
+            NAME="$BASE"
+          else
+            IFS=. read -r MAJOR MINOR PATCH <<< "$LAST_VERSION"
+            NAME="${MAJOR}.${MINOR}.$((PATCH + 1))"
+          fi
         fi
-        echo "VERSION_CODE=$NEXT" >> $GITHUB_ENV
-        echo "previous tag: ${LAST:-none} -> version code $NEXT"
+        echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+        echo "VERSION_NAME=$NAME" >> "$GITHUB_ENV"
+        echo "previous tag: ${LAST_TAG:-none} (version ${LAST_VERSION}) -> ${CODE}-${NAME}"
 
     # versionCode/versionName have exactly one source: these Gradle properties. The build file no
     # longer carries a literal versionCode that a local build could ship by accident (64 was left

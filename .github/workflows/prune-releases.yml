@@ -1,7 +1,7 @@
 name: Prune releases
 
 # 整理发布记录：CI 每次 push 都会发一个 release，改名之前每个提交都留下一个旧包名构建。
-# 默认保留最新 2 个（旧包最后一个 + 新包第一个），其余 release 与 tag 一并删除。
+# 默认保留最新 1 个，其余 release 与 tag 一并删除。
 #
 # 这是不可逆操作，所以：默认 dry-run，需要显式取消勾选才会真删；先看日志里的删除清单再决定。
 
@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       keep:
-        description: '保留最新的 release 个数（2 = 旧包最后一个 + 新包第一个）'
+        description: '保留最新的 release 个数'
         required: true
-        default: '2'
+        default: '1'
       dry_run:
         description: '只打印计划，不删除（取消勾选才会真删）'
         type: boolean

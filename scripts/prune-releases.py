@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
 """整理发布记录：保留最新的 N 个 release，删掉更早的 release 及其 tag，并清掉没有 release 的孤立 tag。
 
-为什么需要它：CI 每次 push 都会发一个 release，于是改名前的每个提交都留下一个旧包名
-（com.uuapi.fcmfix）的构建。这些构建对新用户没有意义，但**最后一个仍是老用户的重装/回退来源**，
-所以默认保留 2 个（旧包最后一个 + 新包第一个），由调用方决定要不要保留更多。
+为什么需要它：CI 每次 push 都会发一个 release，旧构建与新版本混在一起太乱。
+默认只保留最新 1 个，其余 release 及其 tag 一并删除；调用方可用 --keep 调整。
 
 用法：
-  TOKEN=ghp_xxx python3 scripts/prune-releases.py --keep 2            # 真删
-  TOKEN=ghp_xxx python3 scripts/prune-releases.py --keep 2 --dry-run  # 只打印计划
+  TOKEN=ghp_xxx python3 scripts/prune-releases.py --keep 1            # 真删
+  TOKEN=ghp_xxx python3 scripts/prune-releases.py --keep 1 --dry-run  # 只打印计划
 """
 
 from __future__ import annotations
@@ -84,8 +83,8 @@ def all_tags(repo: str, token: str):
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", default=os.environ.get("REPO", "uuapi/fcmfix"))
-    parser.add_argument("--keep", type=int, default=int(os.environ.get("KEEP", "2")),
-                        help="保留最新的 N 个 release（默认 2：旧包最后一个 + 新包第一个）")
+    parser.add_argument("--keep", type=int, default=int(os.environ.get("KEEP", "1")),
+                        help="保留最新的 N 个 release（默认 1）")
     parser.add_argument("--dry-run", action="store_true",
                         default=os.environ.get("DRY_RUN", "").lower() in {"1", "true", "yes"})
     args = parser.parse_args()
