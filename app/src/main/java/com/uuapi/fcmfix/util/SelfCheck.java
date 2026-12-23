@@ -60,6 +60,27 @@ public final class SelfCheck {
     /** Wall time a connection was last seen up; 0 before the first one. */
     public static final String KEY_FCM_LAST_SEEN = "check.fcmLastSeen";
     public static final String KEY_FCM_MONITOR_START = "check.fcmMonitorStart";
+    /** Automatic self-heal reconnects sent by the monitor and when the last one fired. */
+    public static final String KEY_FCM_AUTO_HEALS = "check.fcmAutoHeals";
+    public static final String KEY_FCM_LAST_AUTOHEAL = "check.fcmLastAutoHeal";
+    public static final String KEY_TREND = "check.trend";
+    /** "package|pushCount" top apps, busiest first. */
+    public static final String KEY_TREND_APPS = "check.trendApps";
+    /** Single-app push test: state, target package, times, steps and measured latency. */
+    public static final String KEY_DIAG_ACTIVE = "check.diagActive";
+    public static final String KEY_DIAG_PKG = "check.diagPkg";
+    /** UID of the tested copy (primary or clone), -1 when unknown. */
+    public static final String KEY_DIAG_UID = "check.diagUid";
+    public static final String KEY_DIAG_STARTED = "check.diagStarted";
+    public static final String KEY_DIAG_ENDS = "check.diagEnds";
+    public static final String KEY_DIAG_STEPS = "check.diagSteps";
+    public static final String KEY_DIAG_LATENCY = "check.diagLatency";
+    /** Overnight diagnostics: active flag, start/end wall time, ready flag and summary lines. */
+    public static final String KEY_NIGHT_ACTIVE = "check.nightActive";
+    public static final String KEY_NIGHT_STARTED = "check.nightStarted";
+    public static final String KEY_NIGHT_ENDS = "check.nightEnds";
+    public static final String KEY_NIGHT_READY = "check.nightReady";
+    public static final String KEY_NIGHT_SUMMARY = "check.nightSummary";
     /** Timeline lines, oldest first: screen, deep Doze, network and FCM connection changes. */
     public static final String KEY_EVENTS = "check.events";
     /** Push lines, oldest first, kept apart so a busy chat cannot push the night out of KEY_EVENTS. */
@@ -71,6 +92,7 @@ public final class SelfCheck {
     public static final String EVENT_FCM_RESTORED = L10n.t("FCM 恢复连接");
     public static final String EVENT_FCM_DOWN = L10n.t("FCM 断线");
     public static final String EVENT_FCM_STALL = L10n.t("FCM 无响应");
+    public static final String EVENT_FCM_AUTOHEAL = L10n.t("FCM 自动重连");
     /** GMS is connected through a path sock_diag cannot classify (eBPF proxy, port 443). */
     public static final String EVENT_FCM_UNOBSERVABLE = L10n.t("FCM 连接无法识别");
     public static final String EVENT_NETWORK = L10n.t("网络");
@@ -340,6 +362,8 @@ public final class SelfCheck {
     /** On by default; the flag is set while enabled so the default compares as on both sides. */
     public static final int CONFIG_FLAG_AUTO_UNSTOP_GMS = 4;
     public static final int CONFIG_FLAG_NO_RESPONSE_NOTIFICATION = 8;
+    /** On by default: self-heal a dead FCM link while the screen is on. */
+    public static final int CONFIG_FLAG_AUTO_HEAL_FCM = 16;
 
     public static Verdict configSync(boolean remoteLoaded, int remoteManual, boolean remoteAuto,
                                      int localManual, boolean localAuto,
@@ -440,7 +464,7 @@ public final class SelfCheck {
     public static EventKind eventKind(String text) {
         if (text.startsWith(EVENT_PUSH)) return EventKind.PUSH;
         if (text.startsWith(EVENT_FCM_UP) || text.startsWith(EVENT_FCM_RESTORED)) return EventKind.FCM_UP;
-        if (text.startsWith(EVENT_FCM_RECONNECT)) return EventKind.FCM_RECONNECT;
+        if (text.startsWith(EVENT_FCM_RECONNECT) || text.startsWith(EVENT_FCM_AUTOHEAL)) return EventKind.FCM_RECONNECT;
         if (text.startsWith(EVENT_FCM_DOWN) || text.startsWith(EVENT_FCM_STALL)) return EventKind.FCM_DOWN;
         if (text.startsWith(EVENT_NETWORK)) return EventKind.NETWORK;
         if (text.startsWith(EVENT_SCREEN_ON) || text.startsWith(EVENT_SCREEN_OFF)) return EventKind.SCREEN;

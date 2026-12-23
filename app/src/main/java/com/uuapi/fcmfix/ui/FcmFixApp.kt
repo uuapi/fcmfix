@@ -75,6 +75,7 @@ import com.uuapi.fcmfix.ui.data.StyleStore
 import com.uuapi.fcmfix.ui.model.HostsState
 import com.uuapi.fcmfix.ui.model.RowAction
 import com.uuapi.fcmfix.ui.model.StatusReport
+import com.uuapi.fcmfix.ui.model.TrendDay
 import com.uuapi.fcmfix.ui.theme.AppearanceSettings
 import com.uuapi.fcmfix.ui.theme.FcmFixTheme
 import com.uuapi.fcmfix.util.L10n
@@ -155,6 +156,8 @@ data class AppUiState(
     val exportedConfig: java.io.File? = null,
     /** Theme mode, accent colour and bottom bar preferences. */
     val appearance: AppearanceSettings = AppearanceSettings(),
+    /** Merged local trend history, oldest first. */
+    val trend: List<TrendDay> = emptyList(),
 ) {
     /** Nothing to show until LSPosed answered (or never will) and the first query returned. */
     val loading: Boolean get() = report == null || connection == ModuleConnection.State.Connecting
@@ -181,6 +184,15 @@ interface AppActions {
     /** Optional: notify when FCM returns without the allowed target app handling it. */
     fun setNoResponseNotification(enabled: Boolean)
 
+    /** On by default: automatically reconnect a dead FCM link while the screen is on. */
+    fun setAutoHealFcm(enabled: Boolean)
+
+    /** Clears the local per-day trend history saved by the app. */
+    fun clearTrend()
+
+    /** Asks the framework to scan for FCM apps again (auto-allow). */
+    fun rescanFcmApps()
+
     /** Root: pulls demoted apps back to the active standby bucket. */
     fun pinStandbyBuckets()
 
@@ -197,6 +209,17 @@ interface AppActions {
 
     /** Marks the current build as checked after an OTA. */
     fun acknowledgeOta()
+
+    /** One-tap GCM_RECONNECT from the status page (Android 14+). */
+    fun reconnectFcm()
+
+    /** Starts the five-minute push test for a package copy; uid -1 targets the primary copy. */
+    fun startPushTest(packageName: String, uid: Int)
+    fun stopPushTest()
+
+    /** Starts/stops (ending early) the overnight diagnostics recording. */
+    fun startNightDiagnostic()
+    fun stopNightDiagnostic()
 
     /** Restarts system_server so a newly installed module build is loaded (soft reboot). */
     fun restartSystemServer()
@@ -244,6 +267,9 @@ interface AppActions {
         override fun setAdaptiveWifiHeartbeat(enabled: Boolean) = Unit
         override fun setAutoUnstopGms(enabled: Boolean) = Unit
         override fun setNoResponseNotification(enabled: Boolean) = Unit
+        override fun setAutoHealFcm(enabled: Boolean) = Unit
+        override fun clearTrend() = Unit
+        override fun rescanFcmApps() = Unit
         override fun pinStandbyBuckets() = Unit
         override fun revokeNotifications() = Unit
         override fun setHideIcon(enabled: Boolean) = Unit
@@ -252,6 +278,11 @@ interface AppActions {
         override fun updateHosts() = Unit
         override fun setHostsUrl(url: String) = Unit
         override fun acknowledgeOta() = Unit
+        override fun reconnectFcm() = Unit
+        override fun startPushTest(packageName: String, uid: Int) = Unit
+        override fun stopPushTest() = Unit
+        override fun startNightDiagnostic() = Unit
+        override fun stopNightDiagnostic() = Unit
         override fun restartSystemServer() = Unit
         override fun exportConfig() = Unit
         override fun clearExportedConfig() = Unit
@@ -308,6 +339,7 @@ private fun FcmFixAppContent(viewModel: MainViewModel) {
     val otaKnown by viewModel.otaKnown.collectAsStateWithLifecycle()
     val exportedConfig by viewModel.exportedConfig.collectAsStateWithLifecycle()
     val appearance by viewModel.appearance.collectAsStateWithLifecycle()
+    val trend by viewModel.trend.collectAsStateWithLifecycle()
     val toast = rememberToastHostState()
 
     // Re-check on return: pushes may have arrived, or notifications were turned on in settings.
@@ -325,11 +357,21 @@ private fun FcmFixAppContent(viewModel: MainViewModel) {
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { toast.info(it) }
     }
+    // While a push test or overnight recording runs, poll faster so steps and summaries show up.
+    val diagActive = report?.status?.diag?.active == true
+    val nightActive = report?.status?.night?.active == true
+    LaunchedEffect(diagActive, nightActive) {
+        if (!diagActive && !nightActive) return@LaunchedEffect
+        while (isActive) {
+            delay(3_000)
+            viewModel.refreshStatusSilently()
+        }
+    }
 
     val state = AppUiState(
         connection, config, apps, report, refreshing, scanning, viewModel.versionName,
         appCheckPending, lastRefresh, maskReport, hideIcon, hosts, otaChanged, otaKnown,
-        exportedConfig, appearance,
+        exportedConfig, appearance, trend,
     )
     CompositionLocalProvider(LocalIconSource provides viewModel.icons) {
         FcmFixScreen(state, viewModel, toast)
@@ -511,6 +553,7 @@ fun FcmFixScreen(
 ) {
     var tab by rememberSaveable { mutableStateOf(if (startInSettings) Tab.SETTINGS else startTab) }
     var appearance by rememberSaveable { mutableStateOf(false) }
+    var diagnostics by rememberSaveable { mutableStateOf(false) }
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var guide by rememberSaveable { mutableStateOf(StyleStore.shouldShowGuide(context)) }
@@ -551,6 +594,18 @@ fun FcmFixScreen(
         }
         return
     }
+    if (diagnostics) {
+        BackHandler { diagnostics = false }
+        Box(Modifier.fillMaxSize()) {
+            DiagnosticsScreen(state, actions, onBack = { diagnostics = false })
+            ToastHost(
+                state = toast,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+                bottomPadding = 16.dp,
+            )
+        }
+        return
+    }
     // Back from the settings tab returns to the status page instead of leaving the app.
     BackHandler(enabled = tab == Tab.SETTINGS) { tab = Tab.STATUS }
 
@@ -582,6 +637,7 @@ fun FcmFixScreen(
                     state, actions, nav, Modifier.fillMaxSize(), tab,
                     stateHolder = tabStateHolder,
                     onOpenAppearance = { appearance = true },
+                    onOpenDiagnostics = { diagnostics = true },
                 ) { tab = it }
             }
         }
@@ -635,6 +691,7 @@ private fun TabContent(
     tab: Tab,
     stateHolder: SaveableStateHolder,
     onOpenAppearance: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     onOpenTab: (Tab) -> Unit,
 ) {
     AnimatedContent(
@@ -655,7 +712,7 @@ private fun TabContent(
     ) { current ->
         stateHolder.SaveableStateProvider(current.name) {
             when (current) {
-                Tab.STATUS -> StatusTab(state, actions, nav, modifier, onOpenTab = onOpenTab)
+                Tab.STATUS -> StatusTab(state, actions, nav, modifier, onOpenTab = onOpenTab, onOpenDiagnostics = onOpenDiagnostics)
                 Tab.APPS -> AppsTab(state, actions, nav, modifier)
                 Tab.TIMELINE -> TimelineTab(state, actions, nav, modifier)
                 Tab.SETTINGS -> SettingsScreen(state, actions, nav, modifier, onOpenAppearance)
@@ -705,6 +762,7 @@ class Navigation(
         when (action) {
             is RowAction.RequestScope -> actions.requestScope(action.scopes)
             is RowAction.AppDetails -> openApp(action.packageName)
+            RowAction.ReconnectFcm -> actions.reconnectFcm()
             RowAction.FcmDiagnostics -> start(
                 Intent(Intent.ACTION_VIEW).setComponent(
                     ComponentName("com.google.android.gms", "com.google.android.gms.gcm.GcmDiagnostics"),

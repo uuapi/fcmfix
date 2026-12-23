@@ -12,16 +12,18 @@ import org.junit.Test
 class ConfigFlagsTest {
     @Test
     fun localAndRemoteFlagsAgreeForEverySwitchCombination() {
-        for (mask in 0..15) {
+        for (mask in 0..31) {
             val keep = mask and 1 != 0
             val adaptive = mask and 2 != 0
             val unstop = mask and 4 != 0
             val noResponse = mask and 8 != 0
+            val autoHeal = mask and 16 != 0
             val stored = hashMapOf<String, Any>(
                 "disableAutoCleanNotification" to keep,
                 ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT to adaptive,
                 ConfigSnapshot.AUTO_UNSTOP_GMS to unstop,
                 ConfigSnapshot.NO_RESPONSE_NOTIFICATION to noResponse,
+                ConfigSnapshot.AUTO_HEAL_FCM to autoHeal,
             )
             val remote = ConfigSnapshot(stored)
             val local = ModuleConfig(
@@ -29,6 +31,7 @@ class ConfigFlagsTest {
                 adaptiveWifiHeartbeat = adaptive,
                 autoUnstopGms = unstop,
                 noResponseNotification = noResponse,
+                autoHealFcm = autoHeal,
             )
             assertEquals("mask=$mask", remote.flags(), local.configFlags)
         }
@@ -36,10 +39,13 @@ class ConfigFlagsTest {
 
     @Test
     fun absentKeysMatchTheirDefaultsOnBothSides() {
-        // Empty prefs: only auto-unstop is on by default; every other switch is off.
+        // Empty prefs: auto-unstop and self-heal are on by default; every other switch is off.
         val remote = ConfigSnapshot(emptyMap<String, Any>())
         val local = ModuleConfig()
-        assertEquals(SelfCheck.CONFIG_FLAG_AUTO_UNSTOP_GMS, remote.flags())
+        assertEquals(
+            SelfCheck.CONFIG_FLAG_AUTO_UNSTOP_GMS or SelfCheck.CONFIG_FLAG_AUTO_HEAL_FCM,
+            remote.flags(),
+        )
         assertEquals(remote.flags(), local.configFlags)
     }
 }

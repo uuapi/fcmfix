@@ -79,18 +79,42 @@ final class SelfCheckCollector {
      * notify. Both kinds can answer a later notification for latency measurement.
      */
     static void recordPush(String packageName, com.uuapi.fcmfix.util.FcmMessageKind.Kind kind) {
+        recordPush(packageName, -1, kind);
+    }
+
+    /**
+     * @param uid exact target UID when known (service path / clone), or -1 to resolve the primary
+     *            copy. Clone pushes are stored under "pkg@uid" so they do not inflate the primary
+     *            app's counters, and the daily trend keeps package and UID separate.
+     */
+    static void recordPush(String packageName, int uid, com.uuapi.fcmfix.util.FcmMessageKind.Kind kind) {
         if (packageName == null || kind == null) return;
         if (kind == com.uuapi.fcmfix.util.FcmMessageKind.Kind.TOKEN) return;
         long now = System.currentTimeMillis();
-        PUSHES.record(packageName, now);
+        int targetUid = uid >= 0 ? uid : XposedModule.getTargetUidFromPackageName(packageName);
+        boolean clone = targetUid >= 0 && targetUid / 100_000 != 0;
+        String key = clone ? packageName + "@" + targetUid : packageName;
+        PUSHES.record(key, now);
         if (kind == com.uuapi.fcmfix.util.FcmMessageKind.Kind.DATA) {
-            DATA_PUSHES.record(packageName, now);
+            DATA_PUSHES.record(key, now);
         }
         // Kept until the app posts the matching notification, so the delay can be measured.
         // A burst queues every push instead of overwriting the previous one.
-        PENDING_PUSHES.push(packageName, now);
-        // Timeline keeps the previous behaviour: every trusted delivery is shown.
-        FcmConnectionMonitor.push(packageName);
+        PENDING_PUSHES.push(key, now);
+        // Timeline keeps the previous behaviour: every trusted delivery is shown. Clone
+        // deliveries are labelled so the timeline can tell them from the primary copy.
+        FcmConnectionMonitor.push(clone ? packageName + L10n.t("（分身）") : packageName);
+        boolean screenOn = true;
+        try {
+            Context hostContext = XposedModule.context;
+            PowerManager power = hostContext == null ? null : hostContext.getSystemService(PowerManager.class);
+            if (power != null) screenOn = power.isInteractive();
+        } catch (Throwable ignored) {
+        }
+        com.uuapi.fcmfix.util.DailyStats.SHARED.recordPush(packageName, targetUid, now, !screenOn);
+        com.uuapi.fcmfix.util.NightDiagnostic.SHARED.recordPush(now, screenOn);
+        com.uuapi.fcmfix.util.PushDiagnostic.SHARED.record(
+                com.uuapi.fcmfix.util.PushDiagnostic.Kind.DELIVERY, packageName, targetUid, now);
     }
 
     /** Called from the notification-post hook for allowlisted apps. */
@@ -99,6 +123,9 @@ final class SelfCheckCollector {
         NOTIFICATIONS.record(packageName, now);
         long pushedAt = PENDING_PUSHES.matchNotification(packageName, now);
         if (pushedAt >= 0) LATENCY.record(packageName, now - pushedAt);
+        com.uuapi.fcmfix.util.DailyStats.SHARED.recordNotification(now);
+        com.uuapi.fcmfix.util.PushDiagnostic.SHARED.record(
+                com.uuapi.fcmfix.util.PushDiagnostic.Kind.NOTIFY, packageName, now);
     }
 
     /** Wall-clock time of the newest notification posted by the package, or 0. */
@@ -194,6 +221,27 @@ final class SelfCheckCollector {
         out.putLong(SelfCheck.KEY_FCM_MONITOR_START, FcmConnectionMonitor.startedAt());
         out.putStringArrayList(SelfCheck.KEY_EVENTS, FcmConnectionMonitor.events());
         out.putStringArrayList(SelfCheck.KEY_PUSH_EVENTS, FcmConnectionMonitor.pushes());
+
+        long nowWall = System.currentTimeMillis();
+        com.uuapi.fcmfix.util.PushDiagnostic diag = com.uuapi.fcmfix.util.PushDiagnostic.SHARED;
+        out.putInt(SelfCheck.KEY_DIAG_ACTIVE, diag.active(nowWall) ? 1 : 0);
+        out.putString(SelfCheck.KEY_DIAG_PKG, diag.packageName());
+        out.putInt(SelfCheck.KEY_DIAG_UID, diag.uid());
+        out.putLong(SelfCheck.KEY_DIAG_STARTED, diag.startedAt());
+        out.putLong(SelfCheck.KEY_DIAG_ENDS, diag.endsAt());
+        out.putStringArrayList(SelfCheck.KEY_DIAG_STEPS, diag.stepLines());
+        out.putLong(SelfCheck.KEY_DIAG_LATENCY, diag.latencyMs());
+        com.uuapi.fcmfix.util.NightDiagnostic.Snapshot night =
+                com.uuapi.fcmfix.util.NightDiagnostic.SHARED.snapshot(nowWall);
+        out.putInt(SelfCheck.KEY_NIGHT_ACTIVE, night.active ? 1 : 0);
+        out.putLong(SelfCheck.KEY_NIGHT_STARTED, night.startedAt);
+        out.putLong(SelfCheck.KEY_NIGHT_ENDS, night.endsAt);
+        out.putInt(SelfCheck.KEY_NIGHT_READY, night.ready ? 1 : 0);
+        out.putStringArrayList(SelfCheck.KEY_NIGHT_SUMMARY, new ArrayList<>(night.summary));
+        out.putStringArrayList(SelfCheck.KEY_TREND, com.uuapi.fcmfix.util.DailyStats.SHARED.lines());
+        out.putStringArrayList(SelfCheck.KEY_TREND_APPS, com.uuapi.fcmfix.util.DailyStats.SHARED.appLines());
+        out.putInt(SelfCheck.KEY_FCM_AUTO_HEALS, FcmConnectionMonitor.autoHeals());
+        out.putLong(SelfCheck.KEY_FCM_LAST_AUTOHEAL, FcmConnectionMonitor.lastAutoHealWall());
 
         ContentResolver resolver = context.getContentResolver();
         ArrayList<String> settings = new ArrayList<>();

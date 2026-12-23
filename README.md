@@ -9,7 +9,7 @@
 [![Platform](https://img.shields.io/badge/platform-Android%2012%2B-3DDC84?logo=android&logoColor=white)](#兼容性)
 [![LSPosed](https://img.shields.io/badge/LSPosed-libxposed%20API%20102-4338CA?logo=x)](#构建)
 [![UI](https://img.shields.io/badge/UI-ApkUiKit%200.12%20%2B%20Compose-7F52FF?logo=jetpackcompose&logoColor=white)](#界面)
-[![Tests](https://img.shields.io/badge/tests-168%20passing-05A14E)](app/src/test)
+[![Tests](https://img.shields.io/badge/tests-236%20passing-05A14E)](app/src/test)
 [![minSdk](https://img.shields.io/badge/minSdk-31-blue)](app/build.gradle)
 [![License](https://img.shields.io/badge/license-MIT-05A14E)](LICENSE)
 
@@ -30,6 +30,10 @@
 - [诊断体系](#诊断体系)
   - [六类自动判定](#六类自动判定)
   - [诊断信道](#诊断信道)
+  - [推送测试、夜间诊断与本地趋势](#推送测试夜间诊断与本地趋势)
+  - [一键重连与投递窗口按需续期](#一键重连与投递窗口按需续期)
+  - [FCM 自愈（本分支特色）](#fcm-自愈本分支特色)
+  - [OTA 后的 Hook 差异对比](#ota-后的-hook-差异对比)
 - [界面](#界面)
 - [可选功能](#可选功能)
   - [FCM Hosts 优选](#fcm-hosts-优选需-root)
@@ -174,7 +178,7 @@ flowchart LR
 - **发送方核验**：广播路径读取 `BroadcastRecord.callingUid`；服务路径按 `OplusAttribution` 中经国行固件核对的 **3 张参数位签名表**定位调用方 UID（未知签名 fail-closed 并记 `Unsupported Oplus delivery signature`）——防止恶意应用伪造 GMS 广播为自己解锁启动闸门；
 - **stopped 广播那条路径也核验发送方**：`BroadcastFix` 补 `FLAG_INCLUDE_STOPPED_PACKAGES` 是无条件的上游修复（只影响投递），但随之而来的解冻与"推送计数"要看 `broadcastIntentLocked` 的 `callerApp.uid` 是否 GMS。否则任意应用只要发一条 action 为 `c2dm.intent.RECEIVE`、显式指向白名单包的广播，就能反复给那个包开冻结豁免、并把伪造的"推送"塞进延迟统计。固件把 `callerApp` 放在读不到的形状时保留旧行为（投递优先）并在日志里记一次 `sender unattributed`；
 - **动作域限定**：只处理 `FcmTrust` 中的 FCM action 集合（`c2dm.intent.RECEIVE` / `MESSAGING_EVENT` / `INSTANCE_ID_EVENT`）；
-- **投递窗口**：可信投递为目标 UID 建立 20 秒窗口（`FcmDeliveryWindow`），供 service 闸门判断"应用自己 bind 自己的 `FirebaseMessagingService`"这类回环场景。
+- **投递窗口**：可信投递为目标 UID 建立 20 秒初始窗口（`FcmDeliveryWindow`），供 service 闸门判断"应用自己 bind 自己的 `FirebaseMessagingService`"这类回环场景；窗口内应用实际启动/绑定自己的消息服务时**按需续期**（每次 +20 秒，自推送起**总上限 45 秒**），轻量应用不续期、不增加额外唤醒时间；广播路径按 `BroadcastRecord.userId` 只给目标用户开窗，主应用与分身互不影响。
 - **例外：MIUI/HyperOS 兼容 hook 不走这套门控**。`AutoStartFix` 里 `BroadcastQueueModernStubImpl` / `AutoStartManagerServiceStubImpl` 两处只判断"目标在放行列表"就放行（上游保留的妥协，FCM action 判定被注释掉），在 Oplus 固件上这些类不存在、不会安装；如果你在 MIUI 上用，请知道它的放行面比本表描述的更宽。
 
 ---
@@ -213,14 +217,52 @@ flowchart LR
     VM -- "远程配置 config<br/>+ update.config 热更新广播" --> HOOK[system_server Hook]
     VM -- "query.status 有序广播<br/>（selfCheck / logs）" --> HOOK
     VM -- "enable.notify 广播" --> HOOK
-    HOOK -- "HookStatus + SelfCheck Bundle<br/>（GZIP 日志环）" --> VM
+    VM -- "reconnect.fcm / push.test<br/>night.start|stop 广播" --> HOOK
+    HOOK -- "HookStatus + SelfCheck Bundle<br/>（GZIP 日志环 + 诊断/趋势键）" --> VM
 ```
 
 - **Hook 组状态**（`HookStatus`）：每组闸门的安装结果（active / failed: 原因 / skipped: 不适用）逐条上报；同时上报**命中计数**（区分"还没收到推送"与"签名不匹配"）、**回调异常次数**、**该进程实际加载的 versionCode**（应用更新后未重启会显示"系统框架运行 vX，当前安装 vY"）；
-- **配置同步**：不只比对放行数量，还比对四个框架侧开关 `keepNotifications` / `adaptiveWifiHeartbeat` / `autoUnstopGms` / `noResponseNotification`（位掩码 `check.configFlags`，本地与框架共用同一套掩码）；不一致时自动请求重载并按 5 秒节流重试，避免"显示已同步但其实没生效"或一次请求丢失后永久告警；
+- **配置同步**：不只比对放行数量，还比对五个框架侧开关 `keepNotifications` / `adaptiveWifiHeartbeat` / `autoUnstopGms` / `noResponseNotification` / `autoHealFcm`（位掩码 `check.configFlags`，本地与框架共用同一套掩码）；不一致时自动请求重载并按 5 秒节流重试，避免"显示已同步但其实没生效"或一次请求丢失后永久告警；
 - **模块日志**：状态页「查看模块日志」直接读取各进程的日志环（无需 Root，不受 logcat 缓冲区限制）；
 - **时间线与推送**：内存环（事件 300 条 / 推送 150 条，重启清空）+ `PushRecords` LRU（256 应用），不落盘；
-- **报告导出**：Root 运行打包在 APK 内的 `collect-report.sh`（只读状态与日志），附自查文本与各进程 GZIP 日志环；失败时会区分"没有 Root"与"脚本执行失败"。
+- **报告导出**：Root 运行打包在 APK 内的 `collect-report.sh`（只读状态与日志），附自查文本与各进程 GZIP 日志环；失败时会区分"没有 Root"与"脚本执行失败"；
+- **诊断、夜间与趋势键**：自查结果额外携带单应用推送测试（`check.diag*`，含目标 `check.diagUid`，步骤行 `"墙钟|相对毫秒|步骤"`）、夜间诊断（`check.night*`）、每日趋势（`check.trend*`，行尾带进程启动 token）与自愈计数（`check.fcmAutoHeals` / `check.fcmLastAutoHeal`），应用据此渲染诊断工具子页。
+
+### 推送测试、夜间诊断与本地趋势
+
+**诊断工具**（状态页 → 反馈 → 诊断工具）提供三种按需诊断；测试或夜间记录进行中时，应用每 3 秒静默刷新一次，结果更新无需手动刷新：
+
+| 工具 | 做什么 | 关键细节 |
+|---|---|---|
+| **单应用推送测试** | 选一个已放行应用或分身，从另一台设备发一条消息，记录 `GMS 投递 → 保护窗口开启 → 按需续期 → 应用请求消息服务 → 发出通知` 每一步与耗时 | 每轮最长 5 分钟；测试绑定具体 UID，只记录该应用/分身的步骤；延迟取首次投递到首次发出通知；无步骤时提示核对放行与消息类型；「清除测试结果」后重测；结果区明确标注最近一次测试的副本 |
+| **夜间诊断** | 睡前开始记录，满 4 小时后首次自查生成摘要（最长 16 小时，可提前结束） | 摘要含记录时长、深度 Doze、采样空白分钟数（设备休眠不采样）、熄屏/总投递、断线/重连次数、退出 Doze 后 60 秒内投递次数（按分钟采样估计）；满 16 小时自动结束；记录期间每次自查实时刷新摘要 |
+| **本地趋势** | 今日 / 近 7 天 / 近 30 天的投递柱状图、总数、熄屏投递、通知、窗口续期、断线/重连、有记录天数与应用排行 | 模块按日累计（`DailyStats`，最多 31 天，按包名+UID 分开统计，行尾带本次启动 token）；应用侧 `TrendStore` 按日期保存「历史总量 + 当前启动计数」：同一次启动只累加增量，重启后在其上继续累加，同一天重启不再丢数据；缺失日期显示为 0；应用排行区分「主应用 / （分身）」；可一键清空本地历史（确认弹窗） |
+
+这些记录只存在内存（system_server）与本机 SharedPreferences，不联网；`SharedPreferences` 中历史最多保留 31 天。
+
+### 一键重连与投递窗口按需续期
+
+- **投递窗口按需续期**（`FcmDeliveryWindow`）：初始仍是 20 秒（`WINDOW_MS`），硬上限 45 秒（`RENEW_CAP_MS`）。广播与服务两条信任路径中，只有**被唤醒应用自己启动/绑定自己的消息服务**（`selfInWindow` 分支）才续期，续期时记录 `FCM 窗口续期` 计数；GMS 发起的投递只开窗、不续期。
+- **状态页一键 GCM_RECONNECT**：当 FCM 处于「没有连接 / 正在连接 / 连接还在但无响应（假死）」时，「FCM 连接（系统框架检测）」行可点击；应用发送 `.reconnect.fcm` 受信任广播（`WRITE_SECURE_SETTINGS` 接收权限 + 发送方身份校验），system_server 向**所有安装 GMS 的用户**（主用户、工作资料、分身）各发一条 `com.google.android.intent.action.GCM_RECONNECT`（与 GMS 诊断页 RECONNECT 相同），5 秒冷却防连点；3.5 秒后自动刷新并结合结果提示「FCM 连接已恢复」或「复查仍异常：请检查代理或切换一次网络」。Android 14+ 无需 Root；Android 13 及以下不显示该操作，改为提示切换网络或飞行模式。
+- **代理 / VPN 保活提示**：FCM 状态非正常且应用侧探测到 TUN 或系统 HTTP 代理时，FCM 连接行追加提醒：确认代理应用本身允许后台运行并关闭电池优化，否则代理断线时 FCM 也会断线。
+- **推送窗口与克隆分离**：广播路径按 `BroadcastRecord.userId` 只给目标用户开窗；推送计数按 UID 分开（分身不污染主应用统计），时间线对分身推送标注 `（分身）`；诊断测试可选主应用或分身。
+
+### FCM 自愈（本分支特色）
+
+上游 13.4 只有手动「一键重连」，本分支新增**自动自愈**（默认开启，设置 → 系统兼容可关）：
+
+- **触发条件**：连接监控连续 **2 个采样周期**（约 2 分钟）都处于「没有连接 / 正在连接 / 连接还在但无响应」（`FCM_UNOBSERVABLE` 不算异常），且**屏幕亮着**、网络未断开、开关开启；
+- **动作**：复用 `OplusGoogleServiceFix.reconnectNow()` 向所有用户的 GMS 发送 `GCM_RECONNECT`；
+- **限速**：两次尝试至少间隔 **10 分钟**，任意滚动 1 小时内最多 **4 次**（`AutoHealPolicy`，纯逻辑可单测）；
+- **零唤醒**：休眠/息屏期间只累计异常样本，不发送、不唤醒设备；亮屏后满足条件才触发；
+- **可观测**：每次触发写入时间线 `FCM 自动重连 <地址/（连接异常）>`（归入时间线「FCM 连接」筛选），状态页 FCM 行与诊断工具 FCM 卡片显示「FCM 自愈已自动重连 N 次，最近 X」，命中次数随开机重置；
+- **配置同步**：`autoHealFcm` 同时进入配置备份与框架侧 flags（`CONFIG_FLAG_AUTO_HEAL_FCM`），默认按开启参与比对。
+
+它与「自适应 Wi-Fi 心跳」互补：心跳在连接被静默老化时提前保活；自愈在连接已经断开或假死后兜底重拨。
+
+### OTA 后的 Hook 差异对比
+
+首次收到自查结果时，应用把每个 hook 组的完整状态（`state|process|group|reason`，含失败/不适用原因）存入 `OtaStore` 作为基线；确认新系统版本（关于 → 系统版本）时以当前状态更新基线。OTA 后 `Build.DISPLAY` 变化，状态页「系统升级」行列出与基线的差异：**新增失配 / 已恢复 / 仍然失配 / 变为不适用**的组与当前（或原）失配原因，以及系统框架生效 Hook 数量的增减；点击确认后差异清零。同样的差异文本会进入「复制结果」与完整报告；诊断工具子页同时出现「Hook 兼容性对比」卡片，可一键「复制兼容性报告」（含系统版本与差异说明）单独反馈。
 
 ---
 
@@ -232,12 +274,14 @@ Jetpack Compose + **ApkUiKit 0.12.1** 打底，四个底栏页签：**状态 / �
 
 | 页面 | 内容 |
 |---|---|
-| **状态** | 标题与上次检测时间；极光结论卡（结论、说明、通过检查进度条）→ FCM 连接 / 放行应用 / 系统框架 Hook / 配置同步 2×2 指标瓦片（可跳应用或时间线）→ 分组检查项（附原因与处理建议）→ 反馈卡（复制结果 / 导出完整报告 / 查看模块日志）；下拉刷新与右上角「重新检测」 |
+| **状态** | 标题与上次检测时间；极光结论卡（结论、说明、通过检查进度条）→ FCM 连接 / 放行应用 / 系统框架 Hook / 配置同步 2×2 指标瓦片（可跳应用或时间线）→ 分组检查项（附原因与处理建议；FCM 行在可重连时可直接点击）→ 反馈卡（复制结果 / 导出完整报告 / 诊断工具 / 查看模块日志）；下拉刷新与右上角「重新检测」 |
 | **应用** | 副标题「已放行 N / 共 M 个」+ 右上角重新扫描；搜索框、自动放行开关、通知被关闭提醒、四段筛选（全部 / 含 FCM / 已放行 / 需要注意）；应用行含图标、FCM 胶囊、语义状态标签与待处理原因/最近推送；详情底部面板展示放行开关、通知状态、被静音渠道、待机分组、推送统计与进程状态 |
 | **时间线** | 事件趋势卡（24 小时分布 `WaveChart`）+ 类型胶囊筛选（全部 / FCM 连接 / 网络 / 亮灭屏与 Doze / 推送，带条数）；按天分组的连接轴列表；空状态按原因给出「重新检测 / 查看全部事件」出口 |
-| **设置** | 顶部模块状态卡（激活状态、版本、已放行数量）；分区卡：外观（外观与配色、隐藏桌面图标）、放行（批量放行 / 清除）、推送（3 个通知开关）、系统兼容（GMS 自解、Wi-Fi 心跳、待机分组、撤销通知、重启系统框架）、网络（FCM Hosts 优选 / 立即更新 / 数据源）、备份（导出 / 导入 / 导出时打码包名）、关于（进入 `AboutTemplate` 子页：版本、系统版本确认、上游与本分支链接） |
+| **设置** | 顶部模块状态卡（激活状态、版本、已放行数量）；分区卡：外观（外观与配色、隐藏桌面图标）、放行（批量放行 / 清除；自动放行开启时显示「重新扫描 FCM 应用」）、推送（3 个通知开关）、系统兼容（GMS 自解、自适应 Wi-Fi 心跳、**FCM 异常自动重连（自愈）**、待机分组、撤销通知、重启系统框架）、网络（FCM Hosts 优选 / 立即更新 / 数据源）、备份（导出 / 导入 / 导出时打码包名）、关于（进入 `AboutTemplate` 子页：版本、系统版本确认、上游与本分支链接） |
 
 **外观与配色**（唯一的外观子页）：顶部 `SpotlightCard` 实时预览主题、主色与胶囊；主题四段切换（跟随系统 / 浅色 / 深色 / 纯黑）与「壁纸取色」开关；主色使用 `StyleColorPicker`（HSV 面板 + 色相滑杆 + 15 个预设，选色自动退出壁纸取色）；另有「磨砂底栏」开关与「恢复默认外观」。只保留对 FCMFix 有实际作用的外观项。
+
+**诊断工具**（状态 → 反馈 → 诊断工具，独立子页）：FCM 连接卡片、自愈次数与「请求重新连接 FCM」按钮；单应用推送测试（应用/分身选择底部面板、目标与最近一次测试分开显示、步骤时间线、投递→通知延迟）；夜间诊断（开始记录 / 提前结束并生成摘要、摘要列表）；本地趋势（今日 / 近 7 天 / 近 30 天分段、柱状图、统计行与应用排行、主/分身分开标注、清空本地趋势）；系统升级后显示「Hook 兼容性对比」卡片与「复制兼容性报告」按钮。Android 13 及以下顶部提示需要 Android 14，相关按钮禁用。
 
 **检测与刷新**：状态页与时间线右上角为带文字的「重新检测」按钮（进行中显示进度环并拦截重复点击）；标题下显示「上次检测 X」；应用页下拉或右上角按钮重新扫描；页面在前台时每 60 秒静默刷新。
 
@@ -379,9 +423,21 @@ allow=com.example.app
 - **运行期同样兜底**：hook 回调在分发层包 try/catch，单个回调抛异常时只限流记录并按未干预处理，不会把异常打进 system_server；
 - **签名表显式声明**：`OplusAttribution` 只收录国行 PLK110（ColorOS 16/17）核对过的 3 张签名，未知 OTA 直接拒绝旁路而不是猜测参数位；
 - **签名表有单测**：`OplusAttributionTest` / `HansSignatureTest` 固定住调用方 UID 下标与两种 `fastFreezeEnter` 形状，手改错一位会在 CI 失败；
-- **诊断先于失效**：状态页把每组的实际安装结果摆在明面上，国际版与国行的类名差异可直接从失配详情定位。
+- **诊断先于失效**：状态页把每组的实际安装结果摆在明面上，国际版与国行的类名差异可直接从失配详情定位；
+- **Android 13 及以下降级**：诊断工具子页仍可打开，但推送测试、夜间诊断与一键重连会提示需要 Android 14 并禁用按钮（模块侧只注册带发送方校验的广播接收器，旧系统上退回原有逻辑）；趋势与 OTA 差异照常显示。
 
 **实测**：一加 15 PLK110（OxygenOS 16 / Android 16）、OnePlus 平板 OPD2415（OxygenOS 16.0.10.600 / Android 16，SDK 36）——推送修复、诊断、时间线全链路。
+
+**1.0.1 新功能真机验证（OPD2415，LSPosed 2.2.3 / API 102，v46 安装重启 + v47 修正重扫）**：
+- 状态页「一切正常」、系统框架 28 项生效 + 1 项不适用、电池 4 项生效、配置同步「已同步」，`autoHealFcm` 默认开启；
+- 一键重连：点按后模块日志 `GCM_RECONNECT sent (user) to 1 user(s)`，3.5 秒自动复查；
+- 推送测试：选择 Chrome → 模块日志 `push test started: pkg=com.android.chrome, uid=10228`，界面显示倒计时与「结束测试」，清除后 `push test cleared`；
+- 夜间诊断：开始/提前结束并生成 6 行摘要（记录时长、深度 Doze、采样空白、推送/熄屏、断线/重连、退出 Doze 60 秒内投递）；
+- 本地趋势：真实数据展示（推送/续期/断线/应用排行），清空弹窗确认后提示「本地趋势历史已清空」；
+- **FCM 自愈**：在真实一次短时 FCM 断线中自动触发，时间线记录 `FCM 自动重连 （连接异常）`，下一次采样恢复为 `FCM 恢复连接`；状态页/诊断卡显示自愈次数；
+- 自愈开关关→开：模块日志两次 `配置已加载`，状态页配置同步保持「已同步」；「重新扫描 FCM 应用」触发 android 与电池进程 `FCM apps scanned for auto-allow: 32`。
+- 验证中发现并修复：`FcmPackages` 扫描成功后未复位 `scanQueued`，手动重扫原本不会真正重扫（已修复为成功后复位）；设置页摘要「已放行 0 个」未计自动放行（改为按 `ModuleConfig.allows` 统计，现显示 32 个）；`relativeTime` 的「0 分钟前」改为「刚刚」。
+- 真机当前安装：debug 包 `47-1.0.1`（与后续 CI 的 `46-1.0.1` 仅 versionCode 测试差异）。
 
 ---
 
@@ -389,10 +445,10 @@ allow=com.example.app
 
 | 项 | 现状 |
 |---|---|
-| 单元测试 | **204 个 JVM 单测**：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码，以及外观模式映射、时间线/检查分组、应用筛选等 UI 纯逻辑；另有 **10 个 Compose UI 语义测试**（`androidTest`，CI 编译；已在 OPD2415 真机执行通过） |
-| 覆盖率 | Kover 0.9.11：JVM 行覆盖率约 **25.4%**，CI 跑 `koverXmlReportDebug` / `koverHtmlReportDebug` / `koverVerifyDebug`，门禁 **≥ 25%**，报告作为构建产物上传 |
+| 单元测试 | **236 个 JVM 单测**：信任模型、闸门签名表、hosts 解析与归属、连通性判定、延迟配对、未响应判定、配置备份、报告打码、投递窗口续期与 45 秒上限、推送测试步骤（含 UID 过滤）、夜间诊断摘要、每日趋势（启动前后合并/重启累加）、OTA Hook 状态差异（含原因/不适用）、**FCM 自愈策略（冷却与每小时上限）**、配置 flags 32 种组合、FCM 重连/代理提示/自愈行，以及外观模式映射、时间线/检查分组、应用筛选等 UI 纯逻辑；另有 **12 个 Compose UI 语义测试**（`androidTest`，CI 编译；已在 OPD2415 真机执行通过） |
+| 覆盖率 | Kover 0.9.11：JVM 行覆盖率约 **28.8%**，CI 跑 `koverXmlReportDebug` / `koverHtmlReportDebug` / `koverVerifyDebug`，门禁 **≥ 25%**，报告作为构建产物上传 |
 | 静态检查 | CI 跑 `lintDebug` / `lintRelease`，当前 **0 error / 0 warning**（hook 侧反射与 `commit()` 属有意行为，已用 `@SuppressLint` 加注释说明；`OldTargetApi` 因 targetSdk 停在稳定的 36 而抑制） |
-| 体积 | R8 + `shrinkResources` 后约 **4.93 MB**（精简 UI 后较重构前缩小约 0.6 MB）；keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed |
+| 体积 | R8 + `shrinkResources` 后约 **5.2 MB**（keep 规则只保留 `XposedMain`、`xposed.**` 与 libxposed） |
 | 产物断言 | CI 在签名前验证 release 包仍含 `META-INF/xposed/java_init.list` 与 `com/uuapi/fcmfix/XposedMain`——R8 掉入口时包能装但一个 hook 都不会装，这个断言把它挡在发布之前 |
 | 版本号 | 自 **1.0.0** 起，根目录 `VERSION` 是人工基准：CI 发版时取最新 release tag 的版本，`VERSION` 更新则直接用，否则自动把 patch +1（最新 `45-1.0.0` → 下次 `46-1.0.1`），保证每次发布版本号依次递增不重复；`versionCode` 取最新 tag `<code>-*` 的 code + 1。两者通过 `-PfcmfixVersionCode` / `-PfcmfixVersionName` 传给 Gradle，`build.gradle` 不留硬编码版本号（本地构建回退 `1` / `dev-local`）；release tag 为 `<versionCode>-<versionName>` |
 | 签名 | CI 用 [`uuapi/apkautosign@v1`](https://github.com/uuapi/apkautosign)，密钥只存在于 runner 临时目录；`SIGNING_CERT_SHA256` 指纹不符直接失败 |
@@ -547,6 +603,12 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 | 开着 TUN 代理时状态页显示「FCM 连接无法识别」 | cgroup eBPF 等透明代理改写了目标地址，系统框架看不到原始连接 | 这是 INFO 不是故障；以实际推送和 FCM Diagnostics 为准，报告里会附 GMS 的回环连接 |
 | 「配置同步」不一致 | 框架侧配置缓存 | 重启系统框架；模块已把加载期间到达的更新排队重跑 |
 | 导出报告失败 | 无 Root / 脚本异常 | 失败信息现在会区分这两种情况 |
+| 状态页 FCM 行可点击 | 状态为没有连接 / 正在连接 / 连接假死，提供一键重连 | 点击即向所有含 GMS 的用户请求 `GCM_RECONNECT`（5 秒冷却），3.5 秒后自动刷新并提示复查结果；Android 13 及以下无此操作 |
+| 亮屏时看到「FCM 自愈已自动重连」 | 连续 2 次检测到断线/假死后自动重连，属预期行为 | 不需要处理；不想自动重连可在设置 → 系统兼容关闭「FCM 异常自动重连（自愈）」 |
+| 推送测试没有记录到步骤 | 目标未放行 / 消息不是 FCM 下发 / 未在 5 分钟内到达 | 确认目标应用已放行且通知已开启；重新选择应用再测一次 |
+| 夜间摘要采样空白较多 | 设备休眠时监控采样暂停（uptime Handler 不唤醒设备） | 属预期，摘要会明确写出空白分钟数；退出 Doze 后 60 秒内投递按分钟采样估计 |
+| 趋势某天显示为 0 | 该天没有记录，或应用当天没刷新过 | 同一天重启后新计数会累加在原总量上；缺失日期如实显示 0；可在诊断工具清空本地趋势 |
+| 自动放行扫描结果为 0 / 失败 | 开机早期 PackageManager 繁忙（模块已重试 3 次） | 状态页「自动放行」行会提示；在设置 → 放行点「重新扫描 FCM 应用」或重启手机 |
 
 已知限制：
 
@@ -556,7 +618,8 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 - **minSdk 31（Android 12）**：由 COUI-Kit 的 `minSdk = 31` 决定；早期（minSdk 29）在 Android 10 上「通知保留」失效的限制随之消失（`cancelAllNotificationsInt` 的 API 30+ 参数位现在始终可用）。
 - **全部 hook 组纳入状态页**：`OplusProxyFix` 的 `OplusProxyBroadcast shouldProxy` 与 `OplusProxyWakeLock`（`unfreezeIfNeed`）已改为 `runHook` 上报，失配也会出现在状态页；`BroadcastFix` 的未响应监听器单独计为 `Broadcast result watcher`。Hans 的 `registerGmsRestrictObserver` / `updateGmsRestrict` / `isGoogleRestricInfoOn` 归 `OplusGoogleServiceFix` 独占（以前两边都挂过一份，后挂的那份在 Xposed 语义下永远不会执行，却照样报「生效」）。
 - **Android 12/13 的生效时机**：这两个版本修改放行或开关后仍需重启手机或重启系统框架；设置页会显示对应提示。Android 14+ 由模块主动请求框架重新读取配置（状态页「配置同步」可确认）。
-- **配置备份与同步**：备份文本已包含 `adaptiveWifiHeartbeat`、`autoUnstopGms` 与 `noResponseNotification`，旧备份未知键（包括已删除的 `noActiveCompat`）会被忽略；配置同步 flags 覆盖自适应 Wi-Fi 心跳、保留通知、GMS 自解与未响应提醒四个框架侧开关。
+- **配置备份与同步**：备份文本已包含 `adaptiveWifiHeartbeat`、`autoUnstopGms`、`noResponseNotification` 与 `autoHealFcm`（旧备份缺该键时按开启恢复），旧备份未知键（包括已删除的 `noActiveCompat`）会被忽略；配置同步 flags 覆盖自适应 Wi-Fi 心跳、保留通知、GMS 自解、未响应提醒与 FCM 自愈五个框架侧开关（`autoHealFcm` 缺省按开启，掩码 `CONFIG_FLAG_AUTO_HEAL_FCM = 16`）。
+- **FCM 自愈的边界**：只在屏幕亮着时触发；连续 2 次异常采样才动作，10 分钟冷却、每小时最多 4 次；系统框架未读到配置前（`config == null`）不触发；广播/服务计数在分身场景按 UID 分开，但通知 hook 只能拿到包名，分身的「发出通知」仍并入该应用的通知计数（`PushRecords` 主/分身推送计数与趋势应用排行已分开）。
 - 部分框架（模拟器上实测 LSPosed v2.0.0）的 hook 侧远程配置有内存缓存，修改放行后系统框架可能读到旧值——状态页「配置同步」会显示不一致，重启手机后恢复。
 
 ---
@@ -568,7 +631,12 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 | 目标系统 | Android 10–15 通用 | 国行 ColorOS 16/17 | **OxygenOS 16 / ColorOS 16 系**（Android 16 实测） |
 | 启动闸门 | 1 处（旧路径） | 7 组 | **7 组（移植）+ 旧路径保留** |
 | GMS 侧修复 | ✗ | Google 联网 / Doze / 电池封网 | **同左（三组已移植，29 组 hook）** |
-| 诊断 | logcat | 状态/应用/时间线三页 + 报告导出 | **同左 + 连通性 / 声音 / 延迟 / 渠道 / 断线归因 / 命中计数 / 版本一致性** |
+| 诊断 | logcat | 状态/应用/时间线/诊断页 + 报告导出 | **同左 + 连通性 / 声音 / 延迟 / 渠道 / 断线归因 / 命中计数 / 版本一致性** |
+| 窗口按需续期 | ✗ | ✓ 初始 20 秒 → 按需续期，上限 45 秒（13.4） | **✓（移植）** |
+| 一键 GCM_RECONNECT | ✗ | ✓（13.4，Android 14+） | **✓（Android 14+，状态页 FCM 行）** |
+| 推送测试 / 夜间诊断 / 本地趋势 | ✗ | ✓（13.4） | **✓（诊断工具子页；支持分身目标、按 UID 分计、跨重启累加、清空历史）** |
+| OTA 后 Hook 差异 | ✗ | ✓（13.4） | **✓（完整状态基线：新增/恢复/仍失配/不适用/数量变化 + 兼容性报告复制）** |
+| **FCM 自愈（自动重连）** | ✗ | ✗（仅手动重连） | **✓ 本分支特色：亮屏连续 2 次异常自动 GCM_RECONNECT，10 分钟冷却 / 每小时 4 次，时间线与状态页可观测** |
 | 一键开启通知 | ✗ | ✗ | **✓** |
 | 自动放行 | ✗ | ✓ | **✓（含 excludeList）** |
 | 配置备份 | ✗ | ✗ | **✓** |
@@ -582,7 +650,7 @@ adb logcat | grep -iE "Skip broadcast to frozen|FCM推送"
 ## 参考引用
 
 1. **kooritea/fcmfix**（上游，MIT）— `Failed to broadcast to stopped app` 的原始分析与修复；本仓库的 hook 框架、BroadcastFix、KeepNotification 均源于此。<https://github.com/kooritea/fcmfix>
-2. **Artifical0/fcmfix-oneplus15-coloros16**（FCMFix ColorOS，MIT）— ColorOS 16/17 七组启动闸门的发现、`trustedDelivery` 信任模型、`OplusAttribution` 签名表、sock_diag 连接监测与 Compose UI 设计均来自该项目；本仓库在其 v13.2 基础上裁剪移植，2026-12 起同步到 v13.4 的变化（原仓库 `Artifical0/fcmfix-oneplus15-coloros16` 已改名为 `ByteJuno/fcmfix-coloros`）。**已移植** `b1e894b`（MultiApp 分身按广播目标用户解析 UID，免除窗口与 Hans 解冻不再只落在主用户）与 `bdb33d6`（cgroup eBPF 透明代理把连接改写到 127.128.0.0/9 时，不再误报"GMS 没有连接 FCM"，新增 `FCM 连接无法识别` 状态，报告脚本同时列出 GMS 的本机回环连接）。<https://github.com/ByteJuno/fcmfix-coloros> · 固件核对：<https://github.com/ByteJuno/fcmfix-coloros/blob/master/docs/firmware-notes.md> · 模块仓库：<https://github.com/Xposed-Modules-Repo/io.github.artifical0.fcmfix.coloros>
+2. **Artifical0/fcmfix-oneplus15-coloros16**（FCMFix ColorOS，MIT）— ColorOS 16/17 七组启动闸门的发现、`trustedDelivery` 信任模型、`OplusAttribution` 签名表、sock_diag 连接监测与 Compose UI 设计均来自该项目；本仓库在其 v13.2 基础上裁剪移植，2026-12 起同步到 v13.4 的变化（原仓库 `Artifical0/fcmfix-oneplus15-coloros16` 已改名为 `ByteJuno/fcmfix-coloros`）。**已移植** `b1e894b`（MultiApp 分身按广播目标用户解析 UID，免除窗口与 Hans 解冻不再只落在主用户）与 `bdb33d6`（cgroup eBPF 透明代理把连接改写到 127.128.0.0/9 时，不再误报"GMS 没有连接 FCM"，新增 `FCM 连接无法识别` 状态，报告脚本同时列出 GMS 的本机回环连接）；2026-12 继续同步 13.4-rc1 ~ rc4 的功能：投递窗口按需续期（20 秒 → 上限 45 秒）、状态页一键 `GCM_RECONNECT`、代理/VPN 保活提示、分身通知自查与时间线标注、单应用推送测试（5 分钟）、夜间诊断（4 小时出摘要、上限 16 小时）、今日/7 天/30 天本地趋势、OTA 后 Hook 差异对比。未移植 rc4 的纯 COUI 皮肤与本地演示预览版（本分支保留 ApkUiKit 与真实模块链路）。**本分支的增量与修正**：广播路径按目标 `userId` 只给对应副本开窗；计数按 UID 分开（主应用 / 分身）；趋势按启动 token 跨重启累加并支持清空；推送测试可选分身并展示最近一次测试；一键重连覆盖所有用户、带 5 秒冷却与复查提示；OTA 差异细化到原因与「变为不适用」并可复制兼容性报告；导出前强制重新自查；自动放行扫描失败有限重试 + 手动重扫；**新增 FCM 自愈（Auto-Heal）自动重连**。<https://github.com/ByteJuno/fcmfix-coloros> · 固件核对：<https://github.com/ByteJuno/fcmfix-coloros/blob/master/docs/firmware-notes.md> · 模块仓库：<https://github.com/Xposed-Modules-Repo/io.github.artifical0.fcmfix.coloros>
 3. **NoActive**（`cn.myflv.noactive`）— 墓碑冻结模块；本仓库在开发中对其 Pro v400 反编译确认了 cgroup freezer + `freezeBinder` 机制与 `"Skip broadcast to frozen process"` 广播丢弃行为，以及 `receiveFCM` 的 15 秒解冻窗口。<https://github.com/Xposed-Modules-Repo/cn.myflv.noactive>
 4. **libxposed 现代 API** — 模块基于 `io.github.libxposed:api`（本分支升至 102）。<https://github.com/libxposed/api> · <https://github.com/libxposed/service>
 5. **LSPosed** — 运行容器与远程配置 / 作用域服务。<https://github.com/LSPosed/LSPosed>

@@ -29,9 +29,19 @@ public class ConfigBackupTest {
         assertTrue(restore.adaptiveWifiHeartbeat);
         assertFalse(restore.autoUnstopGms);
         assertTrue(restore.noResponseNotification);
+        assertTrue("autoHealFcm defaults to on for older backups", restore.autoHealFcm);
         assertEquals("https://example.com/hosts", restore.hostsUrl);
         assertEquals(Arrays.asList("com.a", "com.b"), Arrays.asList(restore.allowList.toArray()));
         assertEquals(Collections.singleton("com.c"), restore.excludeList);
+    }
+
+    @Test
+    public void roundTripsSelfHealSwitch() {
+        String text = ConfigBackup.render(true, false, false, false, true, false, false,
+                null, Arrays.asList("com.a"), Collections.emptyList());
+        ConfigBackup.Restore restore = roundTrip(text);
+        assertNotNull(restore);
+        assertFalse(restore.autoHealFcm);
     }
 
     @Test
@@ -50,6 +60,7 @@ public class ConfigBackupTest {
         assertFalse(restore.adaptiveWifiHeartbeat);
         assertTrue(restore.autoUnstopGms);
         assertFalse(restore.noResponseNotification);
+        assertTrue("missing autoHealFcm defaults to on", restore.autoHealFcm);
         assertEquals(1, restore.allowList.size());
     }
 

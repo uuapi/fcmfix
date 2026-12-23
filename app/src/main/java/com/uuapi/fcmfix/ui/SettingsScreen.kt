@@ -237,7 +237,10 @@ private fun SettingsSummary(state: AppUiState) {
     val summary = when {
         bound -> {
             val version = state.versionName.ifBlank { "—" }
-            val allowed = state.config?.allowList?.size
+            // Count both manual and auto-allowed apps, matching the status page's allowed total.
+            val allowed = state.config?.let { cfg ->
+                state.apps?.count { cfg.allows(it.packageName, it.includeFcm) } ?: cfg.allowList.size
+            }
             if (allowed != null) L10n.f("版本 %s · 已放行 %s 个应用", version, allowed)
             else L10n.f("版本 %s", version)
         }
@@ -362,6 +365,14 @@ private fun LazyListScope.allowItems(
                 },
                 enabled = editable && (auto || !config?.allowList.isNullOrEmpty()),
             ) { onClearAll() }
+            if (auto) {
+                RowDivider()
+                ActionRow(
+                    R.drawable.ic_refresh, L10n.t("重新扫描 FCM 应用"),
+                    L10n.t("自动放行扫描失败或应用列表变化时手动触发"),
+                    editable,
+                ) { actions.rescanFcmApps() }
+            }
         }
     }
 }
@@ -385,6 +396,12 @@ private fun LazyListScope.compatItems(
                 R.drawable.ic_refresh, L10n.t("自适应 Wi-Fi 心跳"),
                 L10n.t("在 NAT / 代理导致断线的 Wi-Fi 上收紧心跳窗口"),
                 config?.adaptiveWifiHeartbeat == true, editable, actions::setAdaptiveWifiHeartbeat,
+            )
+            RowDivider()
+            SwitchRow(
+                R.drawable.ic_refresh, L10n.t("FCM 异常自动重连（自愈）"),
+                L10n.t("亮屏时连续 2 次检测到断线或假死，自动请求 GCM_RECONNECT（10 分钟冷却）"),
+                config?.autoHealFcm != false, editable, actions::setAutoHealFcm,
             )
             RowDivider()
             ActionRow(

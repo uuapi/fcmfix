@@ -18,6 +18,9 @@ sealed interface RowAction {
     data class RequestScope(val scopes: List<String>) : RowAction
     data class AppDetails(val packageName: String) : RowAction
     data object FcmDiagnostics : RowAction
+
+    /** One-tap GCM_RECONNECT from the FCM connection row (Android 14+). */
+    data object ReconnectFcm : RowAction
 }
 
 data class Row(
@@ -297,7 +300,7 @@ class StatusReport private constructor(
 
             section(L10n.t("Google 服务"))
             if (status.answered) {
-                add(L10n.t("FCM 连接（系统框架检测）"), status.fcmVerdict(env.now))
+                addFcmRow(status)
                 SelfCheck.wifiHeartbeat(status.hbEnabled, status.hbTier, status.hbLastClamp, env.now)
                     ?.let { add(L10n.t("Wi-Fi 心跳（自适应）"), it) }
                 status.reach?.let { add(L10n.t("Google 连通性"), it.verdict) }
@@ -317,7 +320,7 @@ class StatusReport private constructor(
                             (if (names.size > 3) L10n.f(" 等 %s 个", names.size) else ""),
                     ))
                 }
-                if (status.otaChanged) add(L10n.t("系统升级"), SelfCheck.otaChanged(true, env.display))
+                if (status.otaChanged) addOtaRow(status)
                 // Only when GMS is stopped: this is the one state where nothing else on this page
                 // can be true yet, so it goes before the policy rows.
                 // One row, not two: a disabled GMS usually carries FLAG_STOPPED as well, and two
@@ -448,6 +451,58 @@ class StatusReport private constructor(
             }
         }
 
+        /**
+         * FCM connection verdict plus two actionable add-ons: when the connection is not OK and
+         * the app-side probe saw a proxy/VPN carrying traffic, remind the user that the proxy
+         * app itself must be allowed to run in the background; and when the socket is down,
+         * connecting or stalled, make the row tappable for a one-tap GCM_RECONNECT (Android 14+).
+         */
+        private fun addFcmRow(status: StatusSnapshot) {
+            val verdict = status.fcmVerdict(env.now)
+            val stall = status.fcmStall != null && status.fcmState == SelfCheck.FCM_CONNECTED
+            val reconnectable = env.sdkInt >= 34 && (
+                status.fcmState == SelfCheck.FCM_NONE
+                    || status.fcmState == SelfCheck.FCM_CONNECTING
+                    || stall
+                )
+            val viaProxy = status.reach?.let { it.tunneled || it.proxied } == true
+            val hints = ArrayList<String>()
+            verdict.hint?.let { hints += it }
+            if (status.fcmAutoHeals > 0) {
+                hints += L10n.f("FCM 自愈已自动重连 %s 次，最近 %s",
+                    status.fcmAutoHeals, env.relativeTime(status.fcmLastAutoHeal))
+            }
+            if (verdict.level != Level.OK && viaProxy) {
+                hints += L10n.t("近期通过代理或 VPN 联网：请确认代理应用本身允许后台运行并关闭电池优化，否则代理断线时 FCM 也会断线")
+            }
+            if (reconnectable) {
+                hints += L10n.t("点此请求 GMS 重连 FCM；仍连不上请检查代理或切换一次网络")
+            } else if (env.sdkInt < 34 && verdict.level != Level.OK) {
+                hints += L10n.t("一键重连需要 Android 14 及以上；当前可切换一次网络或开关飞行模式")
+            }
+            add(
+                verdict.level, L10n.t("FCM 连接（系统框架检测）"), verdict.text,
+                hints.joinToString("\n").ifEmpty { null },
+                if (reconnectable) RowAction.ReconnectFcm else null,
+            )
+        }
+
+        /** The OTA warning, extended with the concrete hook diff against the confirmed baseline. */
+        private fun addOtaRow(status: StatusSnapshot) {
+            val verdict = SelfCheck.otaChanged(true, env.display)
+            if (status.hookDiff.isEmpty()) {
+                add(L10n.t("系统升级"), verdict)
+                return
+            }
+            add(
+                verdict.level, L10n.t("系统升级"),
+                verdict.text + "\n" + status.hookDiff.joinToString("\n"),
+                (verdict.hint ?: "") + "\n"
+                    + L10n.t("失配组保持系统原行为；恢复 Hook 后需重启系统框架或重启手机加载。")
+                    + L10n.t("确认后将以当前 Hook 状态作为新的对比基线"),
+            )
+        }
+
         private fun addConfigRows() {
             env.localConfig?.let { local ->
                 add(
@@ -460,7 +515,8 @@ class StatusReport private constructor(
             }
             if (status.autoAllow) {
                 if (status.fcmPackages < 0) {
-                    add(Level.WARN, L10n.t("自动放行"), L10n.t("已开启，系统框架还没有完成应用扫描"), L10n.t("稍后再查一次；一直如此请重启手机"))
+                    add(Level.WARN, L10n.t("自动放行"), L10n.t("已开启，系统框架还没有完成应用扫描"),
+                        L10n.t("稍后再查一次；仍为 0 可在设置 → 放行 中重新扫描或重启手机"))
                 } else {
                     add(Level.INFO, L10n.t("自动放行"), L10n.f("已开启，系统框架识别到 %s 个包含 FCM 的应用", status.fcmPackages), null)
                 }

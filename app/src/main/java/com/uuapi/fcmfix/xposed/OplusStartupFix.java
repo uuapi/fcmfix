@@ -299,7 +299,16 @@ public class OplusStartupFix extends XposedModule {
                         boolean selfInWindow = callerUid == appInfo.uid && OplusProxyFix.isInFcmDeliveryWindow(callerUid);
                         boolean gcmBind = "bind".equals(type) && gms;
                         if (FcmTrust.allowsService(intent.getAction(), gms, selfInWindow, gcmBind)) {
-                            if (gms) OplusProxyFix.beginFcmDeliveryWindow(target);
+                            if (gms) {
+                                // The ServiceRecord knows the exact user being started (MultiApp
+                                // clones included); use its UID instead of resolving every user.
+                                OplusProxyFix.beginFcmDeliveryWindowForUid(target, appInfo.uid);
+                            } else if (selfInWindow) {
+                                OplusProxyFix.renewFcmDeliveryWindowForUid(target, appInfo.uid);
+                                com.uuapi.fcmfix.util.PushDiagnostic.SHARED.record(
+                                        com.uuapi.fcmfix.util.PushDiagnostic.Kind.MESSAGING, target,
+                                        appInfo.uid, System.currentTimeMillis());
+                            }
                             printLog("Oplus malicious service bypass: pkg=" + target
                                     + ", action=" + intent.getAction(), true);
                             recordHookHit("malicious service check");

@@ -32,6 +32,7 @@ import com.uuapi.fcmfix.ui.data.RootShell
 import com.uuapi.fcmfix.ui.data.StandbyFix
 import com.uuapi.fcmfix.ui.data.StatusQuery
 import com.uuapi.fcmfix.ui.data.StyleStore
+import com.uuapi.fcmfix.ui.data.TrendStore
 import com.uuapi.fcmfix.ui.theme.AppearanceSettings
 import com.uuapi.apkuikit.theme.ColorMode
 import com.uuapi.fcmfix.util.ConfigBackup
@@ -43,6 +44,10 @@ import com.uuapi.fcmfix.ui.model.Reachability
 import com.uuapi.fcmfix.ui.model.ReportEnv
 import com.uuapi.fcmfix.ui.model.StatusReport
 import com.uuapi.fcmfix.ui.model.StatusSnapshot
+import com.uuapi.fcmfix.ui.model.TrendDay
+import com.uuapi.fcmfix.ui.model.hookDiffLines
+import com.uuapi.fcmfix.ui.model.hookStateLines
+import com.uuapi.fcmfix.util.HookDiff
 import com.uuapi.fcmfix.util.HookStatus
 import com.uuapi.fcmfix.util.HostsDecision
 import com.uuapi.fcmfix.util.HostsFile
@@ -135,6 +140,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     /** Packages whose on-demand query is in flight, so the sheet can say "正在查询…". */
     private val mutableAppCheckPending = MutableStateFlow<Set<String>>(emptySet())
     val appCheckPending: StateFlow<Set<String>> = mutableAppCheckPending.asStateFlow()
+
+    /** Merged local trend history (per-day counters), newest last. */
+    private val mutableTrend = MutableStateFlow<List<TrendDay>>(emptyList())
+    val trend: StateFlow<List<TrendDay>> = mutableTrend.asStateFlow()
 
     /** App-side Google reachability; refreshed at most once a minute, independent of the query. */
     private val mutableReach = MutableStateFlow<Reachability?>(null)
@@ -243,6 +252,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     init {
         ModuleConnection.start()
+        mutableTrend.value = TrendStore.load(app)
         // A package update can reset component states, so the stored choice is re-applied.
         IconStore.apply(app)
         // An OTA can move the hook signatures; warn until the new build is confirmed.
@@ -312,6 +322,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                 val snapshot = StatusSnapshot.from(bundle)
                 answer.value = Answer(snapshot, local)
                 mutableLastRefresh.value = System.currentTimeMillis()
+                // Keep the local trend and the confirmed hook baseline in step with the answer.
+                mutableTrend.value = withContext(Dispatchers.IO) { TrendStore.merge(app, snapshot.trend) }
+                ensureHookBaseline(snapshot)
                 if (announce) {
                     val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT)
                         .format(java.util.Date(mutableLastRefresh.value))
@@ -442,6 +455,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             ModuleConnection.moduleInfo(it.service, ModuleManifest.targetApiVersion(app))
         }
         val labels = apps?.associate { it.packageName to it.label }
+        // After an OTA, compare the full hook state (incl. reasons and skipped groups) with the
+        // baseline confirmed on the old build.
+        val baseline = OtaStore.loadHookBaseline(app)
+        val diffLines = if (otaChanged && baseline != null) {
+            hookDiffLines(HookDiff.compare(baseline, hookStateLines(snapshot)))
+        } else {
+            emptyList()
+        }
+        val finalSnapshot = snapshot.copy(hookDiff = diffLines)
         val env = ReportEnv(
             module = module,
             sdkInt = Build.VERSION.SDK_INT,
@@ -450,10 +472,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             localConfig = answer.local,
             now = System.currentTimeMillis(),
             label = { name -> labels?.get(name) ?: label(name) },
-            relativeTime = { time -> DateUtils.getRelativeTimeSpanString(time).toString() },
+            relativeTime = { time -> relativeTime(time) },
             versionCode = BuildConfig.VERSION_CODE,
         )
-        return StatusReport.build(env, snapshot)
+        return StatusReport.build(env, finalSnapshot)
+    }
+
+    /** Saves the current hook state as the comparison baseline on first run or after confirming an OTA. */
+    private suspend fun ensureHookBaseline(snapshot: StatusSnapshot) {
+        if (!snapshot.answered) return
+        val baseline = withContext(Dispatchers.IO) { OtaStore.loadHookBaseline(app) }
+        if (baseline != null) return
+        saveHookBaseline(snapshot)
+    }
+
+    private suspend fun saveHookBaseline(snapshot: StatusSnapshot) {
+        val lines = hookStateLines(snapshot)
+        withContext(Dispatchers.IO) { OtaStore.saveHookBaseline(app, lines) }
     }
 
     fun label(packageName: String): String = try {
@@ -539,6 +574,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
     override fun setNoResponseNotification(enabled: Boolean) =
         updateConfig { it.copy(noResponseNotification = enabled) }
 
+    override fun setAutoHealFcm(enabled: Boolean) = updateConfig { it.copy(autoHealFcm = enabled) }
+
+    override fun clearTrend() {
+        TrendStore.clear(app)
+        mutableTrend.value = emptyList()
+        message(L10n.t("本地趋势历史已清空"))
+    }
+
+    /** Re-triggers the framework's FCM app scan (auto-allow), e.g. after a failed early-boot scan. */
+    override fun rescanFcmApps() {
+        if (Build.VERSION.SDK_INT < 34) {
+            message(L10n.t("该功能需要 Android 14 及以上"))
+            return
+        }
+        if (ConfigStore.requestReload(app)) {
+            message(L10n.t("已请求系统框架重新扫描 FCM 应用"))
+            refreshAfter(1_500)
+        } else {
+            message(L10n.t("发送请求失败：需要 Android 14 及以上"))
+        }
+    }
+
     /** Undo the notification switches this module turned on (same channel as enabling them). */
     override fun revokeNotifications() {
         if (Build.VERSION.SDK_INT < 34) {
@@ -580,9 +637,93 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
 
     override fun acknowledgeOta() {
         OtaStore.confirm(app, Build.DISPLAY)
+        // The current hook state becomes the new baseline the next OTA is compared against.
+        answer.value?.snapshot?.let { snapshot ->
+            viewModelScope.launch { saveHookBaseline(snapshot) }
+        }
         mutableOtaChanged.value = false
         mutableOtaKnown.value = true
         message(L10n.f("已确认系统版本：%s", Build.DISPLAY))
+    }
+
+    /**
+     * Sends a checked action broadcast to the hooked system_server, the same channel config
+     * writes use (receiver-permission gated and sender-verified). Needs Android 14+.
+     */
+    private fun sendModuleAction(action: String, configure: Intent.() -> Unit = {}): Boolean {
+        if (Build.VERSION.SDK_INT < 34) {
+            message(L10n.t("该功能需要 Android 14 及以上"))
+            return false
+        }
+        return try {
+            app.sendBroadcast(
+                Intent(app.packageName + action).apply(configure),
+                "android.permission.WRITE_SECURE_SETTINGS",
+                BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle(),
+            )
+            true
+        } catch (e: Throwable) {
+            Log.e(TAG, "sendModuleAction $action", e)
+            message(L10n.t("发送请求失败：") + (e.message ?: e.toString()))
+            false
+        }
+    }
+
+    private fun refreshAfter(ms: Long) {
+        viewModelScope.launch {
+            delay(ms)
+            // Wait out a refresh already in flight so the re-check is never silently dropped.
+            refreshJob?.join()
+            refreshStatusSilently()
+        }
+    }
+
+    /** One-tap GCM_RECONNECT: the framework broadcasts it and GMS redials FCM if its link is dead. */
+    override fun reconnectFcm() {
+        if (!sendModuleAction(".reconnect.fcm")) return
+        message(L10n.t("已请求 GMS 重连 FCM，几秒后自动刷新"))
+        viewModelScope.launch {
+            delay(3_500)
+            refreshJob?.join()
+            refreshStatusSilently()
+            refreshJob?.join()
+            val snapshot = answer.value?.snapshot ?: return@launch
+            val stillBad = snapshot.fcmState == SelfCheck.FCM_NONE
+                || snapshot.fcmState == SelfCheck.FCM_CONNECTING
+                || (snapshot.fcmState == SelfCheck.FCM_CONNECTED && snapshot.fcmStall != null)
+            if (stillBad) {
+                message(L10n.t("已发送重连请求，复查仍异常：请检查代理或切换一次网络"))
+            } else if (snapshot.fcmState == SelfCheck.FCM_CONNECTED) {
+                message(L10n.t("已发送重连请求，FCM 连接已恢复"))
+            }
+        }
+    }
+
+    override fun startPushTest(packageName: String, uid: Int) {
+        if (!sendModuleAction(".push.test") {
+                putExtra("pkg", packageName)
+                putExtra("uid", uid)
+            }) return
+        message(L10n.f("已开始推送测试：%s（最长 5 分钟）", label(packageName)))
+        refreshAfter(400)
+    }
+
+    override fun stopPushTest() {
+        if (!sendModuleAction(".push.test")) return
+        message(L10n.t("已清除推送测试"))
+        refreshAfter(300)
+    }
+
+    override fun startNightDiagnostic() {
+        if (!sendModuleAction(".night.start")) return
+        message(L10n.t("夜间诊断已开始：满 4 小时后给出摘要，最长 16 小时"))
+        refreshAfter(400)
+    }
+
+    override fun stopNightDiagnostic() {
+        if (!sendModuleAction(".night.stop")) return
+        message(L10n.t("夜间诊断已提前结束，摘要已生成"))
+        refreshAfter(400)
     }
 
     override fun restartSystemServer() {
@@ -610,7 +751,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
             val text = ConfigBackup.render(
                 config.autoAllowFcm, config.autoEnableNotify, config.keepNotifications,
                 config.adaptiveWifiHeartbeat, config.autoUnstopGms,
-                config.noResponseNotification, mutableHosts.value.url, config.allowList, config.excludeList,
+                config.noResponseNotification, config.autoHealFcm,
+                mutableHosts.value.url, config.allowList, config.excludeList,
             )
             try {
                 file.writeText(text)
@@ -648,6 +790,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
                     adaptiveWifiHeartbeat = restore.adaptiveWifiHeartbeat,
                     autoUnstopGms = restore.autoUnstopGms,
                     noResponseNotification = restore.noResponseNotification,
+                    autoHealFcm = restore.autoHealFcm,
                 )
             }
             restore.hostsUrl?.let { setHostsUrl(it) }
@@ -925,8 +1068,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application), A
         if (mutableExport.value == ExportState.Running) return
         mutableExport.value = ExportState.Running
         viewModelScope.launch {
+            // Re-run the self-check first so the exported report never carries a stale summary.
+            val freshReport = try {
+                val bundle = queryWithRetry()
+                withContext(Dispatchers.IO) {
+                    val local = mutableConfig.value?.let {
+                        LocalConfig(it.allowList.size, it.autoAllowFcm, it.configFlags)
+                    }
+                    val snapshot = StatusSnapshot.from(bundle)
+                    val fresh = Answer(snapshot, local)
+                    answer.value = fresh
+                    mutableLastRefresh.value = System.currentTimeMillis()
+                    mutableTrend.value = TrendStore.merge(app, snapshot.trend)
+                    ensureHookBaseline(snapshot)
+                    buildReport(
+                        fresh, connection.value, apps.value, mutableAppChecks.value,
+                        mutableReach.value, mutableOtaChanged.value,
+                    )
+                }
+            } catch (e: CancellationException) {
+                mutableExport.value = ExportState.Idle
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "export refresh", e)
+                report.value
+            }
             // The module's own log lines outlive logcat; fetch them first, then append them.
-            val checkText = report.value?.toText().orEmpty()
+            val checkText = freshReport?.toText().orEmpty()
             val logs = StatusQuery.query(app, HookStatus.EXTRA_LOGS)
             val appendix = L10n.t("\n== 自查结果\n") + checkText + "\n" + ReportExporter.logsText(logs)
             mutableExport.value = try {

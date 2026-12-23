@@ -25,6 +25,8 @@ data class ModuleConfig(
     val autoUnstopGms: Boolean = true,
     /** Optional: notify when an allowed app's FCM broadcast returns without handling it. */
     val noResponseNotification: Boolean = false,
+    /** On by default: self-heal a dead FCM link with GCM_RECONNECT while the screen is on. */
+    val autoHealFcm: Boolean = true,
 ) {
     /** Same rule as ConfigSnapshot.allows in system_server. */
     fun allows(packageName: String, includeFcm: Boolean): Boolean =
@@ -45,6 +47,7 @@ data class ModuleConfig(
             if (adaptiveWifiHeartbeat) flags = flags or SelfCheck.CONFIG_FLAG_ADAPTIVE_WIFI_HEARTBEAT
             if (autoUnstopGms) flags = flags or SelfCheck.CONFIG_FLAG_AUTO_UNSTOP_GMS
             if (noResponseNotification) flags = flags or SelfCheck.CONFIG_FLAG_NO_RESPONSE_NOTIFICATION
+            if (autoHealFcm) flags = flags or SelfCheck.CONFIG_FLAG_AUTO_HEAL_FCM
             return flags
         }
 
@@ -83,6 +86,7 @@ object ConfigStore {
             adaptiveWifiHeartbeat = pref.getBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, false),
             autoUnstopGms = pref.getBoolean(ConfigSnapshot.AUTO_UNSTOP_GMS, true),
             noResponseNotification = pref.getBoolean(ConfigSnapshot.NO_RESPONSE_NOTIFICATION, false),
+            autoHealFcm = pref.getBoolean(ConfigSnapshot.AUTO_HEAL_FCM, true),
         )
     }
 
@@ -100,6 +104,7 @@ object ConfigStore {
             .putBoolean(ConfigSnapshot.ADAPTIVE_WIFI_HEARTBEAT, config.adaptiveWifiHeartbeat)
             .putBoolean(ConfigSnapshot.AUTO_UNSTOP_GMS, config.autoUnstopGms)
             .putBoolean(ConfigSnapshot.NO_RESPONSE_NOTIFICATION, config.noResponseNotification)
+            .putBoolean(ConfigSnapshot.AUTO_HEAL_FCM, config.autoHealFcm)
             .commit()
         check(saved) { L10n.t("配置写入失败") }
         if (Build.VERSION.SDK_INT < 34) return false

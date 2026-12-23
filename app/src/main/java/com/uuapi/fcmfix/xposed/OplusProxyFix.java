@@ -220,6 +220,13 @@ public class OplusProxyFix extends XposedModule {
         }
     }
 
+    /** Opens the window only for the user the broadcast was addressed to (userId -1 = all users). */
+    public static void beginFcmDeliveryWindowForUser(String target, int userId) {
+        for (int uid : resolveTargetUids(target, userId)) {
+            beginFcmDeliveryWindowForUid(target, uid);
+        }
+    }
+
     /**
      * Opens the window for one concrete UID. The service gates pass the callee's own {@code uid}
      * from its ServiceRecord, so the window is applied to the exact user that is being started
@@ -228,10 +235,37 @@ public class OplusProxyFix extends XposedModule {
     public static void beginFcmDeliveryWindowForUid(String target, int uid) {
         if (target == null || uid < 0) return;
 
-        sFcmDeliveryWindows.begin(uid, SystemClock.elapsedRealtime());
+        long now = SystemClock.elapsedRealtime();
+        sFcmDeliveryWindows.begin(uid, now);
         sFcmDeliveryPackages.put(uid, target);
+        com.uuapi.fcmfix.util.PushDiagnostic.SHARED.record(
+                com.uuapi.fcmfix.util.PushDiagnostic.Kind.WINDOW_OPEN, target, uid, System.currentTimeMillis());
         printLog("Oplus FCM delivery window: pkg=" + target + ", uid=" + uid
                 + ", duration=" + FCM_DELIVERY_WINDOW_MS + "ms", true);
+    }
+
+    /**
+     * On-demand renewal: the woken app is actually starting or binding its own messaging service
+     * inside the window, so keep the exemption alive up to the 45 s cap measured from the push.
+     * Only a copy of the window that is still open is extended; nothing is re-opened here.
+     */
+    public static void renewFcmDeliveryWindowForUid(String target, int uid) {
+        if (target == null || uid < 0) return;
+        long now = SystemClock.elapsedRealtime();
+        if (!sFcmDeliveryWindows.renew(uid, now)) return;
+        long wall = System.currentTimeMillis();
+        com.uuapi.fcmfix.util.PushDiagnostic.SHARED.record(
+                com.uuapi.fcmfix.util.PushDiagnostic.Kind.WINDOW_RENEW, target, uid, wall);
+        com.uuapi.fcmfix.util.DailyStats.SHARED.recordRenew(wall);
+        printLog("Oplus FCM delivery window renewed: pkg=" + target + ", uid=" + uid
+                + ", deadline+" + (sFcmDeliveryWindows.deadline(uid) - now) + "ms", true);
+    }
+
+    /** Renewal when the exact UID is not known (broadcast path): renew every open copy. */
+    public static void renewFcmDeliveryWindow(String target) {
+        for (int uid : resolveTargetUids(target, com.uuapi.fcmfix.util.TargetUids.ALL_USERS)) {
+            renewFcmDeliveryWindowForUid(target, uid);
+        }
     }
 
     static boolean isInFcmDeliveryWindow(int uid) {

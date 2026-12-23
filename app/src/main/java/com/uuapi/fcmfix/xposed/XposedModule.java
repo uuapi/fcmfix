@@ -95,6 +95,13 @@ public abstract class XposedModule {
     private static final String ACTION_ENABLE_NOTIFY = MODULE_PACKAGE_NAME + ".enable.notify";
     /** Same checked channel: undo the notification switches this module turned on. */
     private static final String ACTION_REVOKE_NOTIFY = MODULE_PACKAGE_NAME + ".revoke.notify";
+    /** One-tap GMS reconnect requested from the status page (Android 14+). */
+    private static final String ACTION_RECONNECT_FCM = MODULE_PACKAGE_NAME + ".reconnect.fcm";
+    /** Single-app push test: extra "pkg" starts it, a missing/empty pkg clears it. */
+    private static final String ACTION_PUSH_TEST = MODULE_PACKAGE_NAME + ".push.test";
+    /** Overnight diagnostics: start or stop the recording. */
+    private static final String ACTION_NIGHT_START = MODULE_PACKAGE_NAME + ".night.start";
+    private static final String ACTION_NIGHT_STOP = MODULE_PACKAGE_NAME + ".night.stop";
     private static final DiagnosticLogger diagnosticLogger = new DiagnosticLogger(
             text -> XposedBridge.log("[fcmfix] " + text),
             error -> Log.w(TAG, "Diagnostic logging failed; further warnings suppressed", error));
@@ -348,11 +355,49 @@ public abstract class XposedModule {
                 updateConfigIntentFilter.addAction(ACTION_QUERY_STATUS);
                 updateConfigIntentFilter.addAction(ACTION_ENABLE_NOTIFY);
                 updateConfigIntentFilter.addAction(ACTION_REVOKE_NOTIFY);
+                updateConfigIntentFilter.addAction(ACTION_RECONNECT_FCM);
+                updateConfigIntentFilter.addAction(ACTION_PUSH_TEST);
+                updateConfigIntentFilter.addAction(ACTION_NIGHT_START);
+                updateConfigIntentFilter.addAction(ACTION_NIGHT_STOP);
                 context.registerReceiver(new BroadcastReceiver() {
                     public void onReceive(Context receiverContext, Intent intent) {
                         String action = intent.getAction();
                         if (ACTION_UPDATE_CONFIG.equals(action) && isConfigSender(this)) {
                             onUpdateConfig();
+                        } else if (ACTION_RECONNECT_FCM.equals(action) && isConfigSender(this)) {
+                            if ("android".equals(getSelfPackageName())) {
+                                new Thread(OplusGoogleServiceFix::reconnectNow, "FCMFix-reconnect").start();
+                            }
+                        } else if (ACTION_PUSH_TEST.equals(action) && isConfigSender(this)) {
+                            if ("android".equals(getSelfPackageName())) {
+                                String pkg = intent.getStringExtra("pkg");
+                                int requestedUid = intent.getIntExtra("uid", -1);
+                                if (pkg == null || pkg.isEmpty()) {
+                                    com.uuapi.fcmfix.util.PushDiagnostic.SHARED.stop();
+                                    printLog("push test cleared", true);
+                                } else {
+                                    // uid -1 means the primary copy; clone tests carry the clone's UID.
+                                    int resolvedUid = requestedUid >= 0
+                                            ? requestedUid : getTargetUidFromPackageName(pkg);
+                                    if (resolvedUid < 0) {
+                                        printLog("push test ignored: unknown package " + pkg, true);
+                                    } else {
+                                        com.uuapi.fcmfix.util.PushDiagnostic.SHARED.start(
+                                                pkg, resolvedUid, System.currentTimeMillis());
+                                        printLog("push test started: pkg=" + pkg + ", uid=" + resolvedUid, true);
+                                    }
+                                }
+                            }
+                        } else if (ACTION_NIGHT_START.equals(action) && isConfigSender(this)) {
+                            if ("android".equals(getSelfPackageName())) {
+                                com.uuapi.fcmfix.util.NightDiagnostic.SHARED.start(System.currentTimeMillis());
+                                printLog("overnight diagnostics started", true);
+                            }
+                        } else if (ACTION_NIGHT_STOP.equals(action) && isConfigSender(this)) {
+                            if ("android".equals(getSelfPackageName())) {
+                                com.uuapi.fcmfix.util.NightDiagnostic.SHARED.stop(System.currentTimeMillis());
+                                printLog("overnight diagnostics stopped", true);
+                            }
                         } else if (ACTION_ENABLE_NOTIFY.equals(action) && isConfigSender(this)) {
                             String pkg = intent.getStringExtra("pkg");
                             if (pkg != null && !"android".equals(getSelfPackageName())) return;
@@ -632,8 +677,30 @@ public abstract class XposedModule {
                 XposedModule::allUserIds);
     }
 
+    /** UserHandle for a user id; reflection avoids the hidden UserHandle.of / constructor API. */
+    protected static android.os.UserHandle userHandleOf(int userId) {
+        try {
+            java.lang.reflect.Constructor<android.os.UserHandle> constructor =
+                    android.os.UserHandle.class.getDeclaredConstructor(int.class);
+            constructor.setAccessible(true);
+            return constructor.newInstance(userId);
+        } catch (Throwable e) {
+            return android.os.Process.myUserHandle();
+        }
+    }
+
+    /** The target user stored on a BroadcastRecord, or -1 when the field is absent/unknown. */
+    private static int broadcastUserId(Object record) {
+        try {
+            Object value = XposedHelpers.getObjectField(record, "userId");
+            return value instanceof Integer ? (Integer) value : -1;
+        } catch (Throwable e) {
+            return -1;
+        }
+    }
+
     /** Installed user ids, primary first handled by the caller; null when unreadable. */
-    private static int[] allUserIds() {
+    protected static int[] allUserIds() {
         if (context == null) return null;
         try {
             UserManager users = context.getSystemService(UserManager.class);
@@ -701,7 +768,9 @@ public abstract class XposedModule {
                     // the service gates would otherwise block) - only exists if it opens now;
                     // GMS-initiated service starts open it too, but a plain broadcast push never
                     // reached that path and the selfInWindow branch stayed unreachable.
-                    OplusProxyFix.beginFcmDeliveryWindow(target);
+                    // BroadcastRecord knows the target user (MultiApp clones live in user 999);
+                    // pass it so only the copy being delivered to gets the window.
+                    OplusProxyFix.beginFcmDeliveryWindowForUser(target, broadcastUserId(arg));
                 }
                 return trusted;
             }
@@ -749,15 +818,25 @@ public abstract class XposedModule {
                         // broadcast; without this the app list reports "no push yet" even though
                         // the notification was delivered. Only notification-type messages count
                         // as pushes; data-only deliveries are tracked separately.
-                        SelfCheckCollector.recordPush(target,
+                        SelfCheckCollector.recordPush(target, targetUid,
                                 com.uuapi.fcmfix.util.FcmMessageKind.classify(
                                         intent.getAction(), intentExtraKeys(intent)));
                     }
-                    if (trusted && gms) {
-                        // Exact user when the callee told us (service path), else every installed
-                        // copy — a MultiApp clone must not be left frozen behind the primary.
-                        if (targetUid >= 0) OplusProxyFix.beginFcmDeliveryWindowForUid(target, targetUid);
-                        else OplusProxyFix.beginFcmDeliveryWindow(target);
+                    if (trusted) {
+                        if (gms) {
+                            // Exact user when the callee told us (service path), else every
+                            // installed copy — a MultiApp clone must not be left frozen behind the primary.
+                            if (targetUid >= 0) OplusProxyFix.beginFcmDeliveryWindowForUid(target, targetUid);
+                            else OplusProxyFix.beginFcmDeliveryWindow(target);
+                        } else if (selfInWindow) {
+                            // The woken app is starting/binding its own messaging service inside
+                            // the window: renew on demand (capped at 45 s) and note the step.
+                            if (targetUid >= 0) OplusProxyFix.renewFcmDeliveryWindowForUid(target, targetUid);
+                            else OplusProxyFix.renewFcmDeliveryWindow(target);
+                            com.uuapi.fcmfix.util.PushDiagnostic.SHARED.record(
+                                    com.uuapi.fcmfix.util.PushDiagnostic.Kind.MESSAGING, target,
+                                    targetUid, System.currentTimeMillis());
+                        }
                     }
                     if (!trusted) logOnce("FCM rejected: untrusted service sender uid=" + callerUid
                             + ", target=" + target + ", method=" + methodName);

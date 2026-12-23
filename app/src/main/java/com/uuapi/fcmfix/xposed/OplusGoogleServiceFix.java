@@ -243,7 +243,7 @@ public class OplusGoogleServiceFix extends XposedModule {
                     }
                     // Give netd a moment to drop the whitelist chain before GMS reconnects.
                     new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                            OplusGoogleServiceFix::requestGmsReconnect, 3000);
+                            () -> requestGmsReconnect("night-restore"), 3000);
                 }
             });
             hooks++;
@@ -257,20 +257,57 @@ public class OplusGoogleServiceFix extends XposedModule {
      * Runs in system_server: lint reads the module manifest, so the host permission is
      * checked at runtime here instead of being requested by the module APK.
      */
+    /** Five-second guard so a burst of taps or auto-heal retries cannot spam GCM_RECONNECT. */
+    private static final long RECONNECT_COOLDOWN_MS = 5_000L;
+    private static long lastReconnectAttemptElapsed;
+
     @android.annotation.SuppressLint("MissingPermission")
-    private static void requestGmsReconnect() {
+    public static synchronized boolean reconnectNow() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (lastReconnectAttemptElapsed != 0L && now - lastReconnectAttemptElapsed < RECONNECT_COOLDOWN_MS) {
+            printLog("GCM_RECONNECT skipped: cooldown");
+            return false;
+        }
+        lastReconnectAttemptElapsed = now;
+        return requestGmsReconnect("user");
+    }
+
+    /**
+     * Sends GCM_RECONNECT to every user that has GMS installed (primary, work profile and
+     * MultiApp clones), so reconnecting from the UI also covers a clone's GMS.
+     */
+    @android.annotation.SuppressLint("MissingPermission")
+    private static boolean requestGmsReconnect(String reason) {
         try {
-            if (context.checkSelfPermission("android.permission.INTERACT_ACROSS_USERS")
+            if (context == null || context.checkSelfPermission("android.permission.INTERACT_ACROSS_USERS")
                     != PackageManager.PERMISSION_GRANTED) {
                 printLog("GCM_RECONNECT skipped: host cannot send a user-qualified broadcast");
-                return;
+                return false;
             }
             Intent reconnect = new Intent("com.google.android.intent.action.GCM_RECONNECT");
             reconnect.setPackage(GOOGLE_GMS_PACKAGE);
-            context.sendBroadcastAsUser(reconnect, android.os.Process.myUserHandle());
-            printLog("Oplus night network restored: GCM_RECONNECT sent", true);
+            int sent = 0;
+            int[] userIds = allUserIds();
+            if (userIds != null) {
+                for (int userId : userIds) {
+                    if (getPackageUidForUser(GOOGLE_GMS_PACKAGE, userId) < 0) continue;
+                    try {
+                        context.sendBroadcastAsUser(reconnect, userHandleOf(userId));
+                        sent++;
+                    } catch (Throwable e) {
+                        printLog("GCM_RECONNECT to user " + userId + " failed: " + e);
+                    }
+                }
+            }
+            if (sent == 0) {
+                context.sendBroadcastAsUser(reconnect, android.os.Process.myUserHandle());
+                sent = 1;
+            }
+            printLog("GCM_RECONNECT sent (" + reason + ") to " + sent + " user(s)", true);
+            return true;
         } catch (Throwable e) {
-            printLog("GCM_RECONNECT after night network restore failed: " + e);
+            printLog("GCM_RECONNECT (" + reason + ") failed: " + e);
+            return false;
         }
     }
 

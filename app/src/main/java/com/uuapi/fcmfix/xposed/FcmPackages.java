@@ -42,31 +42,53 @@ final class FcmPackages {
         return snapshot == null ? -1 : snapshot.size();
     }
 
+    /** Attempts per scan request; a busy PackageManager at early boot can fail transiently. */
+    private static final int SCAN_ATTEMPTS = 3;
+    private static final long SCAN_RETRY_DELAY_MS = 1500L;
+
     static synchronized void ensureScanned(Context context) {
         if (scanQueued || context == null) return;
         scanQueued = true;
         worker.execute(() -> {
-            try {
-                PackageManager pm = context.getPackageManager();
-                Set<String> found = new HashSet<>();
-                for (ResolveInfo info : pm.queryBroadcastReceivers(new Intent(FcmTrust.RECEIVE), FLAGS)) {
-                    if (info.activityInfo != null && FcmTrust.isAppUid(info.activityInfo.applicationInfo.uid)) {
-                        found.add(info.activityInfo.packageName);
+            Throwable last = null;
+            for (int attempt = 1; attempt <= SCAN_ATTEMPTS; attempt++) {
+                try {
+                    PackageManager pm = context.getPackageManager();
+                    Set<String> found = new HashSet<>();
+                    for (ResolveInfo info : pm.queryBroadcastReceivers(new Intent(FcmTrust.RECEIVE), FLAGS)) {
+                        if (info.activityInfo != null && FcmTrust.isAppUid(info.activityInfo.applicationInfo.uid)) {
+                            found.add(info.activityInfo.packageName);
+                        }
+                    }
+                    for (ResolveInfo info : pm.queryIntentServices(new Intent(MESSAGING_EVENT), FLAGS)) {
+                        if (info.serviceInfo != null && FcmTrust.isAppUid(info.serviceInfo.applicationInfo.uid)) {
+                            found.add(info.serviceInfo.packageName);
+                        }
+                    }
+                    packages = Collections.unmodifiableSet(found);
+                    // Allow a later config reload (manual rescan) to run the scan again.
+                    synchronized (FcmPackages.class) {
+                        scanQueued = false;
+                    }
+                    XposedModule.printLog("FCM apps scanned for auto-allow: " + found.size()
+                            + (attempt > 1 ? " (attempt " + attempt + ")" : ""));
+                    return;
+                } catch (Throwable e) {
+                    last = e;
+                    if (attempt < SCAN_ATTEMPTS) {
+                        try {
+                            Thread.sleep(SCAN_RETRY_DELAY_MS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
                     }
                 }
-                for (ResolveInfo info : pm.queryIntentServices(new Intent(MESSAGING_EVENT), FLAGS)) {
-                    if (info.serviceInfo != null && FcmTrust.isAppUid(info.serviceInfo.applicationInfo.uid)) {
-                        found.add(info.serviceInfo.packageName);
-                    }
-                }
-                packages = Collections.unmodifiableSet(found);
-                XposedModule.printLog("FCM apps scanned for auto-allow: " + found.size());
-            } catch (Throwable e) {
-                synchronized (FcmPackages.class) {
-                    scanQueued = false;
-                }
-                XposedModule.printLog("FCM app scan failed: " + e);
             }
+            synchronized (FcmPackages.class) {
+                scanQueued = false;
+            }
+            XposedModule.printLog("FCM app scan failed after " + SCAN_ATTEMPTS + " attempts: " + last);
         });
     }
 

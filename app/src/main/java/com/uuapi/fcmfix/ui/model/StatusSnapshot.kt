@@ -98,6 +98,17 @@ data class StatusSnapshot(
     val reach: Reachability? = null,
     /** True when the build id changed since the user last confirmed it (OTA). */
     val otaChanged: Boolean = false,
+    /** Automatic self-heal reconnects sent since boot and the wall time of the last one. */
+    val fcmAutoHeals: Int = 0,
+    val fcmLastAutoHeal: Long = 0,
+    /** Single-app push test reported by system_server; null before the first answer with keys. */
+    val diag: PushDiag? = null,
+    val night: NightState = NightState.NONE,
+    /** Delivery counters by day and top apps from the hooked process. */
+    val trend: List<TrendDay> = emptyList(),
+    val trendApps: List<TrendApp> = emptyList(),
+    /** Compatibility diff against the confirmed hook baseline after an OTA; empty otherwise. */
+    val hookDiff: List<String> = emptyList(),
 ) {
     fun hooks(process: String): HookGroups = hooks[process] ?: HookGroups(null, null, null)
 
@@ -170,6 +181,32 @@ data class StatusSnapshot(
                 events = status.getStringArrayList(SelfCheck.KEY_EVENTS),
                 pushEvents = status.getStringArrayList(SelfCheck.KEY_PUSH_EVENTS),
                 configError = status.getString(PROCESSES.first().first + HookStatus.CONFIG_ERROR_SUFFIX),
+                fcmAutoHeals = status.getInt(SelfCheck.KEY_FCM_AUTO_HEALS, 0),
+                fcmLastAutoHeal = status.getLong(SelfCheck.KEY_FCM_LAST_AUTOHEAL, 0L),
+                diag = parseDiag(status),
+                night = NightState(
+                    active = status.getInt(SelfCheck.KEY_NIGHT_ACTIVE, 0) == 1,
+                    startedAt = status.getLong(SelfCheck.KEY_NIGHT_STARTED, 0L),
+                    endsAt = status.getLong(SelfCheck.KEY_NIGHT_ENDS, 0L),
+                    ready = status.getInt(SelfCheck.KEY_NIGHT_READY, 0) == 1,
+                    summary = status.getStringArrayList(SelfCheck.KEY_NIGHT_SUMMARY)?.toList().orEmpty(),
+                ),
+                trend = status.getStringArrayList(SelfCheck.KEY_TREND)
+                    ?.mapNotNull { parseTrendDay(it) }.orEmpty(),
+                trendApps = parseTrendApps(status.getStringArrayList(SelfCheck.KEY_TREND_APPS)),
+            )
+        }
+
+        private fun parseDiag(status: Bundle): PushDiag? {
+            if (!status.containsKey(SelfCheck.KEY_DIAG_ACTIVE)) return null
+            return PushDiag(
+                active = status.getInt(SelfCheck.KEY_DIAG_ACTIVE, 0) == 1,
+                packageName = status.getString(SelfCheck.KEY_DIAG_PKG),
+                uid = status.getInt(SelfCheck.KEY_DIAG_UID, -1),
+                startedAt = status.getLong(SelfCheck.KEY_DIAG_STARTED, 0L),
+                endsAt = status.getLong(SelfCheck.KEY_DIAG_ENDS, 0L),
+                steps = parseDiagSteps(status.getStringArrayList(SelfCheck.KEY_DIAG_STEPS)),
+                latencyMs = status.getLong(SelfCheck.KEY_DIAG_LATENCY, -1L),
             )
         }
 

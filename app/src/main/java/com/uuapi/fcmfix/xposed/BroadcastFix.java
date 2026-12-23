@@ -224,6 +224,18 @@ public class BroadcastFix extends XposedModule {
         printLog("hook target: " + method.getDeclaringClass().getName());
         final int finalIntent_args_index = intent_args_index;
         final int finalAppOp_args_index = appOp_args_index;
+        // Locate the target user id by parameter name (disambiguates MultiApp clone pushes for
+        // counters). Obfuscated/unusual signatures simply leave it at -1 (primary fallback).
+        int userArgsIndex = -1;
+        java.lang.reflect.Parameter[] declaredParams = method.getParameters();
+        for (int i = 0; i < declaredParams.length; i++) {
+            if ("userId".equals(declaredParams[i].getName())
+                    && declaredParams[i].getType() == int.class) {
+                userArgsIndex = i;
+                break;
+            }
+        }
+        final int finalUser_args_index = userArgsIndex;
 
         XposedBridge.hookMethod(method,new XC_MethodHook() {
             @Override
@@ -261,13 +273,22 @@ public class BroadcastFix extends XposedModule {
                         com.uuapi.fcmfix.util.FcmMessageKind.Kind kind =
                                 com.uuapi.fcmfix.util.FcmMessageKind.classify(
                                         intent.getAction(), intentExtraKeys(intent));
+                        int targetUid = -1;
+                        if (finalUser_args_index >= 0 && finalUser_args_index < methodHookParam.args.length
+                                && methodHookParam.args[finalUser_args_index] instanceof Integer) {
+                            int targetUser = (Integer) methodHookParam.args[finalUser_args_index];
+                            if (targetUser >= 0) {
+                                int[] uids = resolveTargetUids(target, targetUser);
+                                if (uids.length > 0) targetUid = uids[0];
+                            }
+                        }
                         if (senderUid == null) {
                             logOnce("FCM broadcast sender unattributed, freeze window kept: " + target);
                             OplusProxyFix.unfreeze(target);
-                            SelfCheckCollector.recordPush(target, kind);
+                            SelfCheckCollector.recordPush(target, targetUid, kind);
                         } else if (isGmsUid(senderUid)) {
                             OplusProxyFix.unfreeze(target);
-                            SelfCheckCollector.recordPush(target, kind);
+                            SelfCheckCollector.recordPush(target, targetUid, kind);
                         } else {
                             logOnce("FCM broadcast not from GMS (uid=" + senderUid
                                     + "), freeze window not opened: " + target);

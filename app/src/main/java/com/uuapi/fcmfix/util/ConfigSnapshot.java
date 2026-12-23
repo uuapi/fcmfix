@@ -27,6 +27,8 @@ public final class ConfigSnapshot {
     public static final String AUTO_UNSTOP_GMS = "autoUnstopGms";
     /** Optional: notify the user when an FCM broadcast comes back without the target responding. */
     public static final String NO_RESPONSE_NOTIFICATION = "noResponseNotification";
+    /** On by default: automatically send GCM_RECONNECT after two bad samples while the screen is on. */
+    public static final String AUTO_HEAL_FCM = "autoHealFcm";
 
     /** Apps the user ticked by hand. */
     public final Set<String> allowList;
@@ -45,7 +47,7 @@ public final class ConfigSnapshot {
         notifyJournal = packageSet(values, NOTIFY_JOURNAL);
         Map<String, Boolean> flags = new HashMap<>();
         for (String key : new String[]{"disableAutoCleanNotification", AUTO_ALLOW_FCM,
-                ADAPTIVE_WIFI_HEARTBEAT, AUTO_UNSTOP_GMS, NO_RESPONSE_NOTIFICATION}) {
+                ADAPTIVE_WIFI_HEARTBEAT, AUTO_UNSTOP_GMS, NO_RESPONSE_NOTIFICATION, AUTO_HEAL_FCM}) {
             Object value = values.get(key);
             if (value != null && !(value instanceof Boolean)) throw new IllegalArgumentException("Invalid " + key);
             flags.put(key, Boolean.TRUE.equals(value));
@@ -64,6 +66,11 @@ public final class ConfigSnapshot {
      */
     public boolean noResponseNotification() {
         return options.get(NO_RESPONSE_NOTIFICATION);
+    }
+
+    /** On unless explicitly stored as off; older configs without the key keep self-heal on. */
+    public boolean autoHealFcm() {
+        return optionOr(AUTO_HEAL_FCM, true);
     }
 
     public boolean optionOr(String key, boolean fallback) {
@@ -85,6 +92,9 @@ public final class ConfigSnapshot {
         }
         if (Boolean.TRUE.equals(options.get(NO_RESPONSE_NOTIFICATION))) {
             flags |= SelfCheck.CONFIG_FLAG_NO_RESPONSE_NOTIFICATION;
+        }
+        if (autoHealFcm()) {
+            flags |= SelfCheck.CONFIG_FLAG_AUTO_HEAL_FCM;
         }
         return flags;
     }

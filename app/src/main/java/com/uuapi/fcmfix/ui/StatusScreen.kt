@@ -120,6 +120,7 @@ fun StatusTab(
     nav: Navigation,
     modifier: Modifier = Modifier,
     onOpenTab: (Tab) -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
 ) {
     val subtitle = when {
         state.loading -> L10n.t("正在检测…")
@@ -139,7 +140,7 @@ fun StatusTab(
             onRefresh = actions::refreshStatus,
             modifier = Modifier.padding(padding).fillMaxSize(),
         ) {
-            HomeContent(state, actions, nav, onOpenTab)
+            HomeContent(state, actions, nav, onOpenTab, onOpenDiagnostics)
         }
     }
 }
@@ -150,6 +151,7 @@ private fun HomeContent(
     actions: AppActions,
     nav: Navigation,
     onOpenTab: (Tab) -> Unit,
+    onOpenDiagnostics: () -> Unit,
 ) {
     val data = remember(state.report) { snapshot(state.report) }
     val loading = state.report == null || state.loading
@@ -224,6 +226,13 @@ private fun HomeContent(
                     title = L10n.t("导出完整报告"),
                     summary = L10n.t("包含自查与各进程日志（需 Root）"),
                     onClick = actions::startExport,
+                )
+                RowDivider()
+                SettingsActionRow(
+                    icon = R.drawable.ic_dashboard,
+                    title = L10n.t("诊断工具"),
+                    summary = L10n.t("推送测试、夜间诊断、本地趋势与一键重连"),
+                    onClick = onOpenDiagnostics,
                 )
                 RowDivider()
                 SettingsActionRow(

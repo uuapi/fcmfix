@@ -60,6 +60,7 @@ final class FcmConnectionMonitor {
     private static final long MTALK_RESOLVE_INTERVAL_MS = 10 * 60_000;
 
     private static Handler handler;
+    private static Context appContext;
     private static int gmsUid = -1;
     private static int sequence;
 
@@ -87,12 +88,18 @@ final class FcmConnectionMonitor {
     private static volatile long lastPushAt;
     /** elapsedRealtime of the last completed sample, for requestSample's freshness check. */
     private static volatile long lastSampleAt;
+    /** Self-heal: automatic GCM_RECONNECT after repeated bad samples while the screen is on. */
+    private static final com.uuapi.fcmfix.util.AutoHealPolicy autoHeal =
+            new com.uuapi.fcmfix.util.AutoHealPolicy();
+    private static int autoHeals;
+    private static long lastAutoHealWall;
 
     private FcmConnectionMonitor() {
     }
 
     static synchronized void start(Context context) {
         if (handler != null || context == null) return;
+        appContext = context;
         try {
             gmsUid = context.getPackageManager().getPackageUid("com.google.android.gms", 0);
         } catch (Throwable e) {
@@ -292,6 +299,8 @@ final class FcmConnectionMonitor {
             stall = null;
             if (connectionKey != null) {
                 reconnects++;
+                com.uuapi.fcmfix.util.DailyStats.SHARED.recordReconnect(now);
+                com.uuapi.fcmfix.util.NightDiagnostic.SHARED.recordReconnect();
                 String unseen = now - lastSeen > QUICK_RECONNECT_MS
                         ? L10n.t("，旧连接最后一次见到于 ") + format(lastSeen) : "";
                 event(SelfCheck.EVENT_FCM_RECONNECT + " " + address + L10n.t("（旧连接持续 ") + SelfCheck.duration(lastSeen - since) + unseen + L10n.t("）"));
@@ -314,6 +323,8 @@ final class FcmConnectionMonitor {
             }
         } else if (key == null && connectionKey != null) {
             outages++;
+            com.uuapi.fcmfix.util.DailyStats.SHARED.recordOutage(now);
+            com.uuapi.fcmfix.util.NightDiagnostic.SHARED.recordOutage();
             event(SelfCheck.EVENT_FCM_DOWN + L10n.t("（") + L10n.f("%s 时还在线，此前已连接 ", format(lastSeen))
                     + SelfCheck.duration(lastSeen - since) + L10n.t("）") + disconnectReason());
         }
@@ -338,6 +349,31 @@ final class FcmConnectionMonitor {
         } else {
             state = SelfCheck.FCM_NONE;
             remote = null;
+        }
+        boolean doze = false;
+        boolean screenOn = true;
+        try {
+            PowerManager power = appContext == null ? null : appContext.getSystemService(PowerManager.class);
+            if (power != null) {
+                doze = power.isDeviceIdleMode();
+                screenOn = power.isInteractive();
+            }
+        } catch (Throwable ignored) {
+        }
+        com.uuapi.fcmfix.util.NightDiagnostic.SHARED.recordSample(now, doze, screenOn, state);
+        try {
+            com.uuapi.fcmfix.util.ConfigSnapshot cfg = XposedModule.currentConfig();
+            boolean enabled = cfg != null && cfg.autoHealFcm();
+            boolean bad = com.uuapi.fcmfix.util.AutoHealPolicy.isBad(state, stall);
+            boolean canHeal = enabled && screenOn && !networkLost;
+            if (autoHeal.observe(android.os.SystemClock.elapsedRealtime(), bad, canHeal)
+                    && OplusGoogleServiceFix.reconnectNow()) {
+                autoHeals++;
+                lastAutoHealWall = now;
+                event(SelfCheck.EVENT_FCM_AUTOHEAL + " " + (remote != null ? remote : L10n.t("（连接异常）")));
+            }
+        } catch (Throwable e) {
+            XposedModule.logOnce("FCM auto-heal failed: " + e);
         }
     }
 
@@ -395,6 +431,15 @@ final class FcmConnectionMonitor {
 
     static synchronized long startedAt() {
         return startedAt;
+    }
+
+    /** Self-heal reconnects sent since boot and the wall time of the most recent one. */
+    static synchronized int autoHeals() {
+        return autoHeals;
+    }
+
+    static synchronized long lastAutoHealWall() {
+        return lastAutoHealWall;
     }
 
     private static List<InetDiag.Socket> dumpTcp() throws Exception {

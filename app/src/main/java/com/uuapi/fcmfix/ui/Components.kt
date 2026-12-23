@@ -58,8 +58,10 @@ import com.uuapi.fcmfix.util.SelfCheck.Level
 
 val LocalIconSource = compositionLocalOf<IconSource> { IconSource.None }
 
-/** "5 分钟前". */
-fun relativeTime(time: Long): String = DateUtils.getRelativeTimeSpanString(time).toString()
+/** "刚刚" / "5 分钟前". */
+fun relativeTime(time: Long): String =
+    if (time > 0 && System.currentTimeMillis() - time < 60_000) L10n.t("刚刚")
+    else DateUtils.getRelativeTimeSpanString(time).toString()
 
 /** Short freshness label: "刚刚" / "3 分钟前" / "2 小时前". */
 fun freshnessText(time: Long): String {

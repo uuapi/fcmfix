@@ -75,5 +75,39 @@ public class RingBuffersTest {
         FcmDeliveryWindow window = new FcmDeliveryWindow();
         window.begin(-1, 0);
         assertFalse(window.contains(-1, 0));
+        assertFalse(window.renew(-1, 0));
+    }
+
+    @Test
+    public void renewalExtendsAnActiveWindowByOneStep() {
+        FcmDeliveryWindow window = new FcmDeliveryWindow();
+        window.begin(10001, 0);
+        assertTrue(window.renew(10001, 10_000));
+
+        assertTrue(window.contains(10001, 29_000));
+        assertFalse(window.contains(10001, 30_000));
+    }
+
+    @Test
+    public void renewalNeverMovesPastTheCap() {
+        FcmDeliveryWindow window = new FcmDeliveryWindow();
+        window.begin(10001, 0);
+        // First renewal at 15 s moves the deadline to 35 s.
+        assertTrue(window.renew(10001, 15_000));
+        assertEquals(35_000, window.deadline(10001));
+        // A renewal at 30 s would reach 50 s but is clipped to the 45 s cap.
+        assertTrue(window.renew(10001, 30_000));
+        assertEquals(FcmDeliveryWindow.RENEW_CAP_MS, window.deadline(10001));
+        // Nothing left to extend once the cap is reached.
+        assertFalse(window.renew(10001, 35_000));
+        assertFalse("expired windows are not renewed", window.renew(10001, 45_000));
+        assertFalse(window.contains(10001, 45_000));
+    }
+
+    @Test
+    public void renewalOfUnknownUidDoesNothing() {
+        FcmDeliveryWindow window = new FcmDeliveryWindow();
+        assertFalse(window.renew(20002, 100));
+        assertEquals(-1, window.deadline(20002));
     }
 }
